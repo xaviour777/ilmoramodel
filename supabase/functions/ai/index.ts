@@ -1,4 +1,4 @@
-// Every AI call in Ilmora goes through here. It checks who is asking, keeps the campus inside
+// Every AI call in Prinqo AI goes through here. It checks who is asking, keeps the campus inside
 // its daily budget, calls the AI company the principal chose, and writes down the cost.
 // The API key is read with the service role and never leaves this function.
 import { createClient } from "npm:@supabase/supabase-js@2.58.0";
@@ -16,6 +16,12 @@ const FEATURE_ROLES: Record<string, string[]> = {
   quiz: ["teacher", "principal", "owner"],
   ask: ["principal", "owner", "accountant"],
 };
+
+// The principal's on/off switch for each job (campus_settings.ai_features; missing = on).
+const SWITCH: Record<string, string> = { tutor: "homework", marks: "paper", notice: "notice", quiz: "qpaper" };
+
+// Calls one person may make in a day, so nobody can use up the whole school's budget.
+const DAILY_PER_PERSON: Record<string, number> = { student: 30, parent: 30, teacher: 150, principal: 300, owner: 300, accountant: 50 };
 
 // Companies that speak the OpenAI chat format, and where.
 const OPENAI_STYLE: Record<string, string> = {
@@ -116,10 +122,22 @@ Deno.serve(async (req) => {
   if (!Array.isArray(b.messages) || !b.messages.length || b.messages.some((m) => typeof m.text !== "string" || m.text.length > 8000)) {
     return reply({ ok: false, reason: "error", message: "Bad request." }, 400);
   }
+  if (b.messages.length > 40 || (b.system != null && (typeof b.system !== "string" || b.system.length > 12000))) {
+    return reply({ ok: false, reason: "error", message: "Bad request." }, 400);
+  }
   if (b.image && (typeof b.image !== "string" || b.image.length > 1_500_000)) b.image = null;
 
   const { data: s } = await service.from("ai_settings").select("*").eq("campus_id", me.campus_id).maybeSingle();
   if (!s?.enabled) return reply({ ok: false, reason: "off" });
+  // the switch is checked here too, not only on the screen
+  const { data: cs } = await service.from("campus_settings").select("ai_features").eq("campus_id", me.campus_id).maybeSingle();
+  const sw = (cs?.ai_features as Record<string, unknown> | null)?.[SWITCH[b.feature]];
+  if (sw === false || sw === "false") return reply({ ok: false, reason: "off", message: "This AI feature is switched off." });
+  const dayStart = new Date(new Date().toLocaleString("en-US", { timeZone: "Asia/Karachi" }).split(",")[0] + " 00:00:00 GMT+0500").toISOString();
+  const { count: mine } = await service.from("ai_usage").select("id", { count: "exact", head: true }).eq("profile_id", me.id).gte("at", dayStart);
+  if ((mine ?? 0) >= (DAILY_PER_PERSON[me.role] ?? 30)) {
+    return reply({ ok: false, reason: "budget", message: "You have used today's AI limit. Try again tomorrow." });
+  }
   const { data: k } = await service.from("ai_keys").select("api_key").eq("campus_id", me.campus_id).eq("provider", s.provider).maybeSingle();
   if (!k?.api_key) return reply({ ok: false, reason: "off" });
   const { data: spent } = await service.rpc("ai_spent_today", { p_campus: me.campus_id });

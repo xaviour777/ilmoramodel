@@ -2,7 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { getBranding } from "@/lib/branding";
+import { getBranding, schoolDomain } from "@/lib/branding";
 
 // A typed mobile number (03xx…, +92 3xx…) signs in as the phone login the super admin made
 // for it (see app.phone_login in the database). Anything with an @ is an email.
@@ -15,8 +15,14 @@ function loginName(raw: string) {
 
 export async function signIn(formData: FormData) {
   const supabase = await createClient();
+  let email = loginName(String(formData.get("email") ?? ""));
+  // A student ID (e.g. MS-0001) works on the school's own web address; see class_make_logins.
+  if (/^[A-Za-z]{1,6}-\d{3,6}$/.test(email)) {
+    const { data } = await supabase.rpc("student_login_for", { p_domain: await schoolDomain(), p_code: email });
+    if (typeof data === "string" && data) email = data;
+  }
   const { data: auth, error } = await supabase.auth.signInWithPassword({
-    email: loginName(String(formData.get("email") ?? "")),
+    email,
     password: String(formData.get("password") ?? "").trim(),
   });
   if (error) redirect("/login?error=" + encodeURIComponent(error.message));

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { SchoolSetup } from "@/components/school-setup";
 import { requireRole } from "@/lib/me";
 import { createClient } from "@/lib/supabase/server";
 import { LiveRefresh } from "@/components/live-refresh";
@@ -140,6 +141,8 @@ export default async function PrincipalToday() {
         <h1 className="h1 mt-1" style={{ fontSize: 30 }}>Assalamu Alaikum, {me.full_name}</h1>
         <p className="muted mt-0.5 text-[15px]">{todo.length ? `${todo.length} thing${todo.length === 1 ? "" : "s"} need${todo.length === 1 ? "s" : ""} you today.` : "Nothing urgent right now."} {sub}</p>
       </section>
+
+      <SchoolSetup />
 
       {/* the few numbers that matter today */}
       <section className="grid gap-3.5" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))" }}>

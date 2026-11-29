@@ -47,7 +47,7 @@ export default async function FeeSetupPage({ searchParams }: { searchParams: Pro
       )}
 
       <div className="flex flex-col gap-5 xl:flex-row xl:items-start">
-        <form action={saveFeeStructure} className="card flex-[2]">
+        <form action={saveFeeStructure} className="card flex-[2]" data-guide="fees">
           <h2 className="h2">Fee for each class (Rs)</h2>
           <div className="overflow-x-auto">
             <table className="tbl">

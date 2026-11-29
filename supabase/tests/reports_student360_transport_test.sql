@@ -1,4 +1,4 @@
--- Checks for the Report Center, student 360 and transport (20261129000001..3). Run on a LOCAL Postgres only, never on live:
+-- Checks for the Report Center, student 360 and transport (20261130000001..3). Run on a LOCAL Postgres only, never on live:
 -- the Supabase shim, every migration, seed.sql + seed_demo_all.sql, demo_users.sql (session_replication_role = replica), then this file.
 -- Each check prints ok = t or a NOTICE "ok: ..."; any ERROR or ok = f is a failure.
 \set ON_ERROR_STOP 1
