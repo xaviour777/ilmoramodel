@@ -13,7 +13,11 @@ alter function app.result_code(uuid, uuid) set search_path = public;
 alter function app.school_prefixes() set search_path = public;
 
 -- 4. event trigger function: nobody needs to call it through the API
-revoke execute on function public.rls_auto_enable() from anon, authenticated, public;
+do $$ begin
+  if to_regprocedure('public.rls_auto_enable()') is not null then
+    revoke execute on function public.rls_auto_enable() from anon, authenticated, public;
+  end if;
+end $$;
 
 -- 5. per-person AI limit: the AI function counts each person's calls today
 create index if not exists ai_usage_profile_at on public.ai_usage (profile_id, at);

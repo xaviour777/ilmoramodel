@@ -12,6 +12,8 @@ import { todayPK } from "@/lib/format";
 import { getBranding } from "@/lib/branding";
 import { PlatformBanner } from "@/components/platform-banner";
 import { Guide } from "@/components/guide";
+import { Pointer } from "@/components/pointer";
+import { Suspense } from "react";
 import { moduleOn } from "@/lib/modules";
 import { PRINCIPAL_GROUPS } from "@/components/principal-groups";
 import { cookies } from "next/headers";
@@ -101,6 +103,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       </aside>
       <main className="flex min-w-0 flex-1 flex-col gap-5">{STAFF.includes(me.role) && <PlatformBanner />}{children}</main>
       <Guide role={me.role} />
+      <Suspense fallback={null}><Pointer /></Suspense>
     </div>
   );
 }
@@ -167,6 +170,7 @@ async function PrincipalShell({ me, children }: { me: Awaited<ReturnType<typeof 
       </div>
       <PrincipalBottomBar badges={badges} groups={groups} tabs={owner ? OWNER_TABS : undefined} />
       <Guide role={me.role} />
+      <Suspense fallback={null}><Pointer /></Suspense>
     </div>
   );
 }
