@@ -11,6 +11,7 @@ const P = (href: string) => `a[href="${href}"]`;
 export const TOURS: Record<Role, Step[]> = {
   principal: [
     { title: "Welcome to your school", body: "A one-minute tour of the places you will use every day. You can open it again any time from the ? button." },
+    { sel: '[data-guide="setup-card"]', title: "Start here", body: "Get your school ready step by step: year, classes, teachers, fees, then teachers add their children and logins. Press Show me and a hand points to the place to press." },
     { sel: P("/principal"), title: "Home", body: "Today at a glance: attendance, fees that came in, and anything that needs you." },
     { sel: P("/principal/attendance"), title: "Attendance", body: "See which classes have marked attendance and remind the teachers who have not." },
     { sel: P("/accounts"), title: "Fees", body: "Challans, payments by cash, JazzCash or Easypaisa, and families who still owe." },
