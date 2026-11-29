@@ -15,6 +15,7 @@ const FEATURE_ROLES: Record<string, string[]> = {
   notice: ["principal", "owner"],
   quiz: ["teacher", "principal", "owner"],
   ask: ["principal", "owner", "accountant"],
+  bform: ["teacher", "principal", "owner", "accountant"],
 };
 
 // The principal's on/off switch for each job (campus_settings.ai_features; missing = on).
@@ -142,7 +143,10 @@ Deno.serve(async (req) => {
   if (!k?.api_key) return reply({ ok: false, reason: "off" });
   const { data: spent } = await service.rpc("ai_spent_today", { p_campus: me.campus_id });
   if (Number(spent ?? 0) >= Number(s.daily_budget_usd)) return reply({ ok: false, reason: "budget" });
-  if (!s.vision) b.image = null;
+  if (!s.vision) {
+    if (b.feature === "bform") return reply({ ok: false, reason: "error", message: "The AI model chosen in Settings can't read photos. Pick one that can, or type the details." });
+    b.image = null;
+  }
 
   const maxTokens = Math.min(Math.max(Number(b.maxTokens) || 1500, 256), 8000);
   const log = (r: Partial<Result>, ok: boolean) => {

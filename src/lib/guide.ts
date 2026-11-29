@@ -3,8 +3,12 @@
 // or set NEXT_PUBLIC_GUIDE_VIDEO in Vercel. The default is a placeholder video.
 export const GUIDE_VIDEO = process.env.NEXT_PUBLIC_GUIDE_VIDEO || "aqz-KE-bpKQ";
 
-export type Step = { sel?: string; title: string; body: string };
 type Role = "owner" | "principal" | "accountant" | "teacher" | "parent" | "student";
+
+// Our own guide videos (in public/guide), shown instead of the YouTube one for these roles.
+export const ROLE_VIDEO: Partial<Record<Role, string>> = { principal: "/guide/principal.mp4", owner: "/guide/principal.mp4" };
+
+export type Step = { sel?: string; title: string; body: string };
 
 const P = (href: string) => `a[href="${href}"]`;
 
