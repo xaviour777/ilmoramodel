@@ -14,6 +14,7 @@ const FEATURE_ROLES: Record<string, string[]> = {
   marks: ["teacher", "principal", "owner"],
   notice: ["principal", "owner"],
   quiz: ["teacher", "principal", "owner"],
+  ask: ["principal", "owner", "accountant"],
 };
 
 // The principal's on/off switch for each job (campus_settings.ai_features; missing = on).
