@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { alertFamily, alertSos } from "./actions";
+import { alertNear } from "@/lib/transport-live";
 
 type Stu = { id: string; gr: string | null; name: string; class: string | null; stop: string | null; stop_sort: number; pickup: string | null; drop: string | null; legs: string; phone: string | null; photo: string | null; on_leave: boolean };
 type Trip = { id: string; leg: string; status: string; started_at: string | null; ended_at: string | null };
@@ -107,7 +108,7 @@ export function DriverBoard({ initial, driverId }: { initial: Board; driverId: s
       lastPing.current = Date.now();
       for (const v of board.vans) for (const l of ["morning", "afternoon"]) {
         if ((tripState[`${v.id}:${l}`] ?? v.trips.find((t) => t.leg === l)?.status) !== "open") continue;
-        supabase.rpc("trip_ping", { p_van: v.id, p_date: date, p_leg: l, p_lat: g.lat, p_lng: g.lng, p_accuracy: g.acc, p_speed: p.coords.speed }).then(() => {}, () => {});
+        supabase.rpc("trip_ping", { p_van: v.id, p_date: date, p_leg: l, p_lat: g.lat, p_lng: g.lng, p_accuracy: g.acc, p_speed: p.coords.speed }).then(({ error }) => { if (!error) alertNear(v.id, v.name, date, l).catch(() => {}); }, () => {});
       }
     }, (e) => setGpsError(e.code === 1 ? "Location is blocked. Allow location for this site so parents can see the van." : "Looking for GPS signal…"), { enableHighAccuracy: true, maximumAge: 10000, timeout: 30000 });
     // keep the screen on during the trip, where the phone allows it
