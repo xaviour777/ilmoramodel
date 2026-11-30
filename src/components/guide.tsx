@@ -11,8 +11,8 @@ const write = (k: string, v: string) => { try { localStorage.setItem(k, v); } ca
 
 // First visit: a welcome video, then a short tour that points at the real menu items.
 // The ? button brings either back. Seen-state is kept on this device only.
-export function Guide({ role }: { role: Role }) {
-  const steps = TOURS[role] ?? [];
+export function Guide({ role }: { role: string }) {
+  const steps = TOURS[role as Role] ?? [];
   const [mode, setMode] = useState<"off" | "video" | "tour" | "menu">("off");
   const [i, setI] = useState(0);
 
@@ -30,7 +30,7 @@ export function Guide({ role }: { role: Role }) {
           {steps.length > 0 && <button className="rounded-xl px-3 py-2.5 text-left font-black hover:bg-[#f1f5f9]" onClick={startTour}>➜ Take the tour</button>}
         </div>
       )}
-      {mode === "video" && <Video src={ROLE_VIDEO[role]} onClose={done} onTour={steps.length ? startTour : undefined} />}
+      {mode === "video" && <Video src={ROLE_VIDEO[role as Role]} onClose={done} onTour={steps.length ? startTour : undefined} />}
       {mode === "tour" && <Tour steps={steps} i={i} setI={setI} onClose={done} />}
     </>
   );
