@@ -1,10 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { GUIDE_VIDEO, TOURS, type Step } from "@/lib/guide";
+import { GUIDE_VIDEO, ROLE_VIDEO, TOURS, type Step } from "@/lib/guide";
 
 type Role = keyof typeof TOURS;
-const KEY = (role: string) => `prinqo-guide-${role}`;
+// "-v2" for roles with the new video, so everyone sees it once more
+const KEY = (role: string) => `prinqo-guide-${role}${role in ROLE_VIDEO ? "-v2" : ""}`;
 const read = (k: string) => { try { return localStorage.getItem(k); } catch { return "1"; } };
 const write = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* private mode */ } };
 
@@ -29,13 +30,13 @@ export function Guide({ role }: { role: string }) {
           {steps.length > 0 && <button className="rounded-xl px-3 py-2.5 text-left font-black hover:bg-[#f1f5f9]" onClick={startTour}>➜ Take the tour</button>}
         </div>
       )}
-      {mode === "video" && <Video onClose={done} onTour={steps.length ? startTour : undefined} />}
+      {mode === "video" && <Video src={ROLE_VIDEO[role as Role]} onClose={done} onTour={steps.length ? startTour : undefined} />}
       {mode === "tour" && <Tour steps={steps} i={i} setI={setI} onClose={done} />}
     </>
   );
 }
 
-function Video({ onClose, onTour }: { onClose: () => void; onTour?: () => void }) {
+function Video({ src, onClose, onTour }: { src?: string; onClose: () => void; onTour?: () => void }) {
   useEffect(() => {
     const k = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
     addEventListener("keydown", k); return () => removeEventListener("keydown", k);
@@ -48,8 +49,10 @@ function Video({ onClose, onTour }: { onClose: () => void; onTour?: () => void }
           <button type="button" onClick={onClose} aria-label="Close" className="flex h-10 w-10 items-center justify-center rounded-full text-2xl font-black hover:bg-[#f1f5f9]">×</button>
         </div>
         <div className="relative aspect-video bg-black">
-          <iframe className="absolute inset-0 h-full w-full" src={`https://www.youtube-nocookie.com/embed/${GUIDE_VIDEO}?rel=0`} title="Guide video"
-            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowFullScreen />
+          {src
+            ? <video className="absolute inset-0 h-full w-full" src={src} poster={src.replace(/\.mp4$/, ".jpg")} controls playsInline preload="metadata" title="Guide video" />
+            : <iframe className="absolute inset-0 h-full w-full" src={`https://www.youtube-nocookie.com/embed/${GUIDE_VIDEO}?rel=0`} title="Guide video"
+                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowFullScreen />}
         </div>
         <div className="flex flex-wrap justify-end gap-2 px-4 py-3">
           <button type="button" className="btn-ghost" onClick={onClose}>Close</button>
