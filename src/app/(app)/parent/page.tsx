@@ -1,4 +1,5 @@
 import { requireRole } from "@/lib/me";
+import { GetStarted } from "@/components/school-setup";
 import { createClient } from "@/lib/supabase/server";
 import { ChildToday } from "@/components/child-today";
 import { NoticesList } from "@/components/notices-list";
@@ -31,6 +32,7 @@ export default async function ParentHome({ searchParams }: { searchParams: Promi
         <LiveRefresh tables={["attendance", "homework", "notices", "payments"]} />
       </div>
       <ParentTabs current="today" child={child?.id} ur={ur} />
+      <GetStarted role="parent" />
       <ChildSwitch kids={list} current={child?.id} path="/parent" />
       {child ? <ChildToday kid={child} ur={ur} due={due} challan={invoice ?? null} /> : <p className="muted">No children linked to your account yet. Please contact the school office.</p>}
       <NoticesList />

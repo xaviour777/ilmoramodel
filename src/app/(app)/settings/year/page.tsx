@@ -62,7 +62,7 @@ export default async function SchoolYearPage({ searchParams }: { searchParams: P
               {s.is_current ? <span className="pill pill-green">Current</span> : <button className="btn-ghost min-h-10 px-3 text-sm" type="submit">Make current</button>}
             </form>
           ))}
-          <form action={addSession} className="flex flex-col gap-3">
+          <form action={addSession} className="flex flex-col gap-3" data-guide="year">
             <div className="grid grid-cols-3 gap-3">
               <label className="field">Name<input className="input" name="name" required placeholder={`${y}-${String(y + 1).slice(2)}`} /></label>
               <label className="field">Starts<input className="input" type="date" name="starts_on" required defaultValue={`${y}-04-01`} /></label>

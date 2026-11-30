@@ -12,6 +12,8 @@ import { todayPK } from "@/lib/format";
 import { getBranding } from "@/lib/branding";
 import { PlatformBanner } from "@/components/platform-banner";
 import { Guide } from "@/components/guide";
+import { Pointer } from "@/components/pointer";
+import { Suspense } from "react";
 import { moduleOn } from "@/lib/modules";
 import { PRINCIPAL_GROUPS } from "@/components/principal-groups";
 import { cookies } from "next/headers";
@@ -35,10 +37,12 @@ const NAV: Record<Role, NavItem[]> = {
     { href: "/settings", label: "Settings", icon: "gear", also: ["/profile", "/principal/ai"] },
   ],
   owner: [],
+  driver: [{ href: "/driver", label: "Trip board", icon: "home" }],
   accountant: [
     { href: "/accounts", label: "Fee desk", icon: "coin", also: ["/accounts/setup", "/principal/staff/salaries"] },
     { href: "/accounts/messages", label: "Messages", icon: "chat", also: ["/whatsapp"] },
     { href: "/principal/admissions", label: "Admissions", icon: "door" },
+    { href: "/principal/reports", label: "Reports", icon: "star" },
   ],
   teacher: [
     { href: "/teacher", label: "Attendance", icon: "check", also: ["/teacher/scan"] },
@@ -59,6 +63,7 @@ const NAV: Record<Role, NavItem[]> = {
     { href: "/parent/board", label: "Board exam prep", icon: "book" },
     { href: "/parent/requests", label: "Leave & meetings", icon: "clock" },
     { href: "/parent/shop", label: "Book shop", icon: "book" },
+    { href: "/parent/bus", label: "School van", icon: "door" },
     { href: "/feedback", label: "Complaints & ideas", icon: "chat" },
   ],
   student: [
@@ -75,7 +80,7 @@ NAV.owner = NAV.principal;
 
 const ROLE_LABEL: Record<Role, string> = {
   owner: "Owner", principal: "Principal", accountant: "Accountant",
-  teacher: "Teacher", parent: "Parent", student: "Student",
+  teacher: "Teacher", parent: "Parent", student: "Student", driver: "Driver",
 };
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
@@ -102,7 +107,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         </div>
       </aside>
       <main className="flex min-w-0 flex-1 flex-col gap-5">{STAFF.includes(me.role) && <PlatformBanner />}{children}</main>
-      <Guide role={me.role} />
+      {me.role !== "driver" && <Guide role={me.role} />}
+      <Suspense fallback={null}><Pointer /></Suspense>
     </div>
   );
 }
@@ -170,6 +176,7 @@ async function PrincipalShell({ me, children }: { me: Awaited<ReturnType<typeof 
       </div>
       <PrincipalBottomBar badges={badges} groups={groups} tabs={owner ? OWNER_TABS : undefined} />
       <Guide role={me.role} />
+      <Suspense fallback={null}><Pointer /></Suspense>
     </div>
   );
 }

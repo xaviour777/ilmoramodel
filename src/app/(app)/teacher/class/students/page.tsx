@@ -1,0 +1,84 @@
+import Link from "next/link";
+import { headers } from "next/headers";
+import { moduleOn } from "@/lib/modules";
+import { requireRole } from "@/lib/me";
+import { createClient } from "@/lib/supabase/server";
+import { getBranding } from "@/lib/branding";
+import { Tabs } from "@/components/tabs";
+import { ClassAddStudent } from "@/components/class-add-student";
+import { ClassLogins } from "@/components/login-slips";
+import { classExtraTabs } from "../extra-tabs";
+import { classSections } from "../sections";
+
+type Kid = { id: string; full_name: string; father_name: string | null; roll_no: string | null; admission_no: string | null; photo_url: string | null; profile_id: string | null; family_id: string; families: { phone: string | null } | null };
+
+// The class teacher registers their own children (name, father, mobile, camera photo),
+// then makes every student and parent login for the class at once and hands out slips.
+export default async function ClassStudents({ searchParams }: { searchParams: Promise<{ section?: string }> }) {
+  const me = await requireRole("teacher", "principal", "owner");
+  const sp = await searchParams;
+  const sections = await classSections(me);
+  const sec = sections.find((s) => s.id === sp.section) ?? sections[0];
+  if (!sec) return <><h1 className="h1">My class</h1><p className="muted">You don&apos;t teach any section yet. The principal makes you class teacher in Classes.</p></>;
+  const tabs = [["grades", "Gradebook"], ["analysis", "Test analysis"], ["remedial", "Remedial"], ["message", "Message parents"]]
+    .map(([t, label]) => ({ id: t, label, href: `/teacher/class?section=${sec.id}&tab=${t}` })).concat(classExtraTabs(sec.id, await moduleOn("passport")));
+  const supabase = await createClient();
+  const [{ data: kidsRaw }, { data: own }, brand, h] = await Promise.all([
+    supabase.from("students").select("id, full_name, father_name, roll_no, admission_no, photo_url, profile_id, family_id, families(phone)")
+      .eq("section_id", sec.id).eq("status", "enrolled").limit(300),
+    supabase.from("sections").select("class_teacher_id, campus_id").eq("id", sec.id).maybeSingle(),
+    getBranding(),
+    headers(),
+  ]);
+  const kids = ((kidsRaw ?? []) as unknown as Kid[]).sort((a, b) => (Number(a.roll_no) || 999) - (Number(b.roll_no) || 999) || a.full_name.localeCompare(b.full_name));
+  const famIds = Array.from(new Set(kids.map((k) => k.family_id)));
+  const { data: guard } = famIds.length
+    ? await supabase.from("family_guardians").select("family_id, profiles(role)").in("family_id", famIds)
+    : { data: [] };
+  const withParent = new Set(((guard ?? []) as unknown as { family_id: string; profiles: { role: string } | null }[]).filter((g) => g.profiles?.role === "parent").map((g) => g.family_id));
+  const kidNoLogin = kids.filter((k) => !k.profile_id && k.admission_no).length;
+  const famNoLogin = famIds.filter((f) => !withParent.has(f) && kids.find((k) => k.family_id === f)?.families?.phone).length;
+  const canEdit = me.role !== "teacher" || own?.class_teacher_id === me.id;
+  const host = h.get("x-school-domain") || h.get("host") || "";
+  const label = sec.label;
+  return (
+    <>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div><h1 className="h1">My class</h1><p className="muted text-base">Students of {label}: add each child, then make logins for the whole class.</p></div>
+        <Tabs current="students" tabs={tabs} />
+      </div>
+      <div className="flex flex-wrap gap-2">{sections.map((s) => <Link key={s.id} href={`/teacher/class/students?section=${s.id}`} className="chip" style={s.id === sec.id ? { borderColor: "var(--blue-ring)", background: "var(--blue-soft)" } : undefined}>{s.label}</Link>)}</div>
+      {canEdit ? (
+        <>
+          <section className="card">
+            <h2 className="h2">1. Add a child</h2>
+            <p className="muted text-sm">Take the photo with the phone camera, in front of a plain wall.</p>
+            <ClassAddStudent section={sec.id} campusId={own?.campus_id ?? me.campus_id} />
+          </section>
+          <section className="card flex flex-col gap-2">
+            <h2 className="h2">2. Make logins for {label}</h2>
+            <p className="muted text-sm">One login for each child (their student ID) and one for each family (father&apos;s mobile). Print the slips to give in class, or send each parent on WhatsApp.</p>
+            <ClassLogins section={sec.id} label={label} school={brand?.name ?? me.campus_name} site={host} missing={kidNoLogin + famNoLogin} />
+          </section>
+        </>
+      ) : <p className="notice-warn">Only the class teacher of {label} can add children and make logins here.</p>}
+      <section className="card">
+        <h2 className="h2">{label}: {kids.length} {kids.length === 1 ? "child" : "children"}</h2>
+        {kids.length === 0 && <p className="muted">No children yet.</p>}
+        {kids.map((k) => (
+          <div key={k.id} className="row-box">
+            <div className="flex h-12 w-9 flex-none items-center justify-center overflow-hidden rounded-lg bg-[#f1f5f9]">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              {k.photo_url ? <img src={k.photo_url} alt="" className="h-full w-full object-cover" /> : <span className="muted text-[10px]">No photo</span>}
+            </div>
+            <div className="flex-1">
+              <div className="font-extrabold">{k.roll_no ? `${k.roll_no}. ` : ""}{k.full_name}</div>
+              <div className="muted text-xs">{k.father_name ?? "Father not added"}{k.families?.phone ? ` · ${k.families.phone}` : ""}{k.admission_no ? ` · ${k.admission_no}` : ""}</div>
+            </div>
+            <span className="muted text-xs font-bold">{k.profile_id ? "Has login" : "No login yet"}{withParent.has(k.family_id) ? " · parent ✓" : ""}</span>
+          </div>
+        ))}
+      </section>
+    </>
+  );
+}

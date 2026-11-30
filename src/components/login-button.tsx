@@ -24,7 +24,7 @@ export function LoginButton({ action, fields, name, hasLogin }: {
     <form action={run} className="flex flex-col items-start gap-1">
       {Object.entries(fields).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
       <input type="hidden" name="name" value={name} />
-      <button className="btn-ghost" style={{ minHeight: 36, padding: "0 12px", fontSize: 12 }} type="submit" disabled={pending}>
+      <button className="btn-ghost" style={{ minHeight: 36, padding: "0 12px", fontSize: 12 }} type="submit" disabled={pending} data-guide={hasLogin ? undefined : "create-login"}>
         {pending ? "Working…" : hasLogin ? "Reset password" : "Create login"}
       </button>
       {state?.error && <span className="text-[12px] font-bold text-[#b91c1c]">{state.error}</span>}

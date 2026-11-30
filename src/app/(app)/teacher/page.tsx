@@ -1,4 +1,5 @@
 import { requireRole } from "@/lib/me";
+import { GetStarted } from "@/components/school-setup";
 import { AttendanceTabs } from "@/components/attendance-tabs";
 import { createClient } from "@/lib/supabase/server";
 import { mySections } from "@/lib/teacher";
@@ -66,6 +67,7 @@ export default async function TeacherAttendance({ searchParams }: { searchParams
           <button className="btn-ghost" type="submit">Go</button>
         </form>
       </div>
+      {me.role === "teacher" && <GetStarted role="teacher" />}
       <AttendanceTabs current="mark" />
 
       {ask?.status === "pending" && <TimetableAsk ack={ask} compact />}
@@ -95,7 +97,7 @@ export default async function TeacherAttendance({ searchParams }: { searchParams
               <Count n={counts.late} label="Late" bg="var(--orange-soft)" ink="var(--orange-ink)" />
               <Count n={counts.leave} label="On leave" bg="var(--purple-soft)" ink="var(--purple-ink)" />
             </div>
-            <form action={saveAttendance} className="flex flex-col gap-2">
+            <form action={saveAttendance} className="flex flex-col gap-2" data-guide="t-attendance">
               <input type="hidden" name="section_id" value={section!.id} />
               <input type="hidden" name="date" value={date} />
               {(students ?? []).map((s) => {
