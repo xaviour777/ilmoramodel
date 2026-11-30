@@ -2,8 +2,10 @@ import Link from "next/link";
 import { requireRole } from "@/lib/me";
 import { createClient } from "@/lib/supabase/server";
 import { Empty } from "@/components/ilm";
-import { mapLink, mapSrc } from "@/lib/transport";
+import { mapLink } from "@/lib/transport";
 import { AutoRefresh } from "./refresh";
+import { LiveBus } from "./live";
+import type { BusLive } from "@/lib/transport-live";
 
 type Bus = {
   van: string; plate: string | null; driver: string | null; driver_phone: string | null; attendant: string | null; attendant_phone: string | null;
@@ -25,6 +27,8 @@ export default async function ParentBus({ searchParams }: { searchParams: Promis
   const { data } = child ? await supabase.rpc("my_child_bus", { p_student: child.id }) : { data: null };
   const bus = data as Bus | null;
   const live = bus?.trip?.status === "open" && bus.trip.lat != null && bus.trip.lng != null;
+  const { data: liveRaw } = live ? await supabase.rpc("my_child_bus_live", { p_student: child!.id }) : { data: null };
+  const liveData = liveRaw as BusLive;
   return (
     <>
       <div className="flex flex-wrap items-end justify-between gap-3">
@@ -39,12 +43,7 @@ export default async function ParentBus({ searchParams }: { searchParams: Promis
               <h2 className="h2">{bus.van}{bus.plate ? ` · ${bus.plate}` : ""}</h2>
               <span className={`pill ${bus.trip?.status === "open" ? "pill-green" : "pill-gray"}`}>{bus.trip?.status === "open" ? `${bus.trip.leg} trip on the way` : bus.trip ? `${bus.trip.leg} trip finished ${hhmm(bus.trip.ended_at)}` : "No trip yet today"}</span>
             </div>
-            {live ? (
-              <>
-                <iframe title="Where the van is" src={mapSrc(bus.trip!.lat!, bus.trip!.lng!)} className="h-72 w-full rounded-xl border-2 border-[#e5e7eb]" loading="lazy" />
-                <p className="muted text-sm">Updated {hhmm(bus.trip!.seen_at)}. This page refreshes by itself. <a className="underline" href={mapLink(bus.trip!.lat!, bus.trip!.lng!)} target="_blank" rel="noreferrer">Open in Google Maps</a></p>
-              </>
-            ) : bus.trip?.status === "open" ? <p className="muted">The trip has started. The van&apos;s location shows here once the driver&apos;s phone finds GPS.</p>
+            {live ? <LiveBus student={child!.id} initial={liveData} /> : bus.trip?.status === "open" ? <p className="muted">The trip has started. The van&apos;s location shows here once the driver&apos;s phone finds GPS.</p>
               : <p className="muted">The van&apos;s location shows here only while a trip is on the road. It is never shared at other times.</p>}
           </section>
           <div className="flex flex-col gap-5">

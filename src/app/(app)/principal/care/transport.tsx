@@ -3,6 +3,8 @@ import { createClient } from "@/lib/supabase/server";
 import { rupees, todayPK } from "@/lib/format";
 import { Empty } from "@/components/ilm";
 import { LiveRefresh } from "@/components/live-refresh";
+import { VansLiveMap } from "./vans-live";
+import type { VanLive } from "@/lib/transport-live";
 import { mapLink, mapSrc } from "@/lib/transport";
 import { addDriver, addStop, addVehicleCost, answerSos, assignRider, deleteStop, saveRoute, saveVehicle, setDriverLogin } from "./transport-actions";
 
@@ -40,6 +42,7 @@ async function Live() {
     sb.from("transport_sos").select("id, van_id, lat, lng, note, status, created_at, acked_at, profiles:driver_id(full_name, phone)").neq("status", "closed").order("created_at", { ascending: false }),
     sb.from("van_students").select("van_id, student_id, students(full_name, status)"),
   ]);
+  const { data: onRoad } = await sb.rpc("transport_live");
   const ids = (trips ?? []).map((x) => x.id);
   const { data: events } = ids.length ? await sb.from("trip_events").select("trip_id, student_id, kind, at").in("trip_id", ids).order("at") : { data: [] };
   type V = { id: string; name: string; plate: string | null; driver_name: string | null; driver_phone: string | null; seats: number | null; profiles: { full_name: string; phone: string | null } | null; transport_routes: { name: string } | null };
@@ -63,6 +66,7 @@ async function Live() {
           </div>
         </section>
       ))}
+      <VansLiveMap initial={(onRoad ?? []) as VanLive[]} />
       {V.length === 0 && <Empty>No vehicles yet. Add one on “Vehicles & drivers”.</Empty>}
       <div className="grid gap-4 xl:grid-cols-2">
         {V.map((v) => {
