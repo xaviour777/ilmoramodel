@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { GetStarted } from "@/components/school-setup";
 import { FeesTabs } from "@/components/fees-tabs";
 import { PageHead } from "@/components/ilm";
 import { FeesOverview } from "./overview";
@@ -88,6 +89,7 @@ export default async function FeeDesk({ searchParams }: { searchParams: Promise<
           {canSend && <AutoSend waiting={waiting ?? 0} />}
         </div>
       </div>
+      {me.role === "accountant" && <GetStarted role="accountant" />}
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         <div className="tile"><span className="muted">Collected today</span><b>{rupees(total)}</b><span className="text-xs font-extrabold" style={{ color: "var(--green-ink)" }}>{todayPayments?.length ?? 0} receipts</span></div>
         <div className="tile"><span className="muted">Cash at counter</span><b>{rupees(cash)}</b><span className="muted text-xs">deposit before the deadline</span></div>
@@ -96,7 +98,7 @@ export default async function FeeDesk({ searchParams }: { searchParams: Promise<
       </div>
       <div className="flex flex-col gap-5 xl:flex-row xl:items-start">
         <section className="card flex-[2]">
-          <form className="flex items-end gap-2">
+          <form className="flex items-end gap-2" data-guide="a-find">
             <input type="hidden" name="view" value="desk" />
             <label className="field flex-1">Find a family<input className="input" name="q" defaultValue={sp.q} placeholder="Name or phone number" /></label>
             <button className="btn-ghost" type="submit">Search</button>

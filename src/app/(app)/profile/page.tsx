@@ -50,7 +50,7 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
             <button className="btn self-start" type="submit">Save</button>
           </form>
         </section>
-        <form action={changePassword} className="card">
+        <form action={changePassword} className="card" data-guide="password">
           <h2 className="h2">Change password</h2>
           <label className="field">New password<input className="input" name="password" type="password" autoComplete="new-password" minLength={8} required /></label>
           <label className="field">New password again<input className="input" name="confirm" type="password" autoComplete="new-password" minLength={8} required /></label>
