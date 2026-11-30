@@ -14,6 +14,11 @@ select pg_temp.as_user((select uid from t));
 select 'add' t, class_add_student((select sec from t), 'Test Child', 'Test Father', '0333-1234567', 'boy', null, null) is not null ok;
 select 'sibling same family' t, (select count(distinct family_id) = 1 from students where full_name in ('Test Child', 'Test Sister'))
   from (select class_add_student((select sec from t), 'Test Sister', 'Test Father', '+92 333 1234567', 'girl', null, null)) x;
+select class_add_student((select sec from t), 'Test Bform', 'Test Father', '03331234567', 'boy', '2018-05-01', null,
+        '{"b_form":"3520212345671","father_cnic":"35202-7654321-3","mother_name":"Test Mother","address":"Street 1"}'::jsonb) is not null added;
+select 'b-form saved' t, b_form = '35202-1234567-1' and father_cnic = '35202-7654321-3' and mother_name = 'Test Mother' ok from students where full_name = 'Test Bform';
+do $$ begin perform class_add_student((select sec from t), 'Dup', 'Y', '03331234567', null, null, null, '{"b_form":"35202-1234567-1"}'::jsonb); raise exception 'should have failed'; exception when others then if sqlerrm like 'should%' then raise; end if; end $$;
+select 'duplicate b-form refused' t, true ok;
 do $$ begin perform class_add_student((select other from t2), 'X', 'Y', '03331234567'); raise exception 'should have failed'; exception when others then if sqlerrm like 'should%' then raise; end if; end $$;
 select 'other class refused' t, true ok;
 create temp table out1 as select * from class_make_logins((select sec from t));
@@ -22,7 +27,7 @@ select 'one parent for siblings' t, count(*) = 1 ok from out1 where kind = 'pare
 select 'password shape' t, bool_and(password ~ '^[a-z]{4}-[2-9]{4}$') ok from out1;
 select 'second run makes nothing' t, count(*) = 0 ok from class_make_logins((select sec from t));
 reset role;
-select 'parent linked to both' t, count(*) = 2 ok from students s join family_guardians g on g.family_id = s.family_id join profiles p on p.id = g.profile_id
-  where s.full_name in ('Test Child', 'Test Sister') and p.phone = '03331234567';
+select 'parent linked to both' t, count(*) = 3 ok from students s join family_guardians g on g.family_id = s.family_id join profiles p on p.id = g.profile_id
+  where s.full_name in ('Test Child', 'Test Sister', 'Test Bform') and p.phone = '03331234567';
 select 'student login works' t, exists (select 1 from auth.users u join profiles p on p.user_id = u.id join students s on s.profile_id = p.id
   where s.full_name = 'Test Child' and u.email like 's-%@id.prinqo.app' and u.encrypted_password = extensions.crypt((select password from out1 where student_name = 'Test Child' and kind = 'student'), u.encrypted_password)) ok;

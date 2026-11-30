@@ -25,7 +25,7 @@ export default async function HomeworkPage({ searchParams }: { searchParams: Pro
         <p className="muted text-base">Give a task once. Students see it in their app and parents get one message per family.</p>
       </div>
       <div className="flex flex-col gap-5 xl:flex-row xl:items-start">
-        <form action={createHomework} className="card xl:w-[400px]">
+        <form action={createHomework} className="card xl:w-[400px]" data-guide="t-homework">
           <h2 className="h2">New task</h2>
           {sp.saved && <div className="notice-ok">Assigned. It&apos;s now at the top of the list.</div>}
           {sp.error && <div className="notice-bad">{sp.error}</div>}

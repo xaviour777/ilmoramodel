@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
-import { SETUP_STEPS } from "@/lib/setup-steps";
+import { ALL_STEPS } from "@/lib/setup-steps";
 
 type Box = { top: number; left: number; width: number; height: number };
 
@@ -11,7 +11,7 @@ type Box = { top: number; left: number; width: number; height: number };
 export function Pointer() {
   const show = useSearchParams().get("show");
   const path = usePathname();
-  const step = SETUP_STEPS.find((s) => s.key === show);
+  const step = ALL_STEPS.find((s) => s.key === show);
   const [box, setBox] = useState<Box | null>(null);
   const [closed, setClosed] = useState<string | null>(null);
 
