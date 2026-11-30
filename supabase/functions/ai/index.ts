@@ -19,7 +19,7 @@ const FEATURE_ROLES: Record<string, string[]> = {
 };
 
 // The principal's on/off switch for each job (campus_settings.ai_features; missing = on).
-const SWITCH: Record<string, string> = { tutor: "homework", marks: "paper", notice: "notice", quiz: "qpaper" };
+const SWITCH: Record<string, string> = { tutor: "homework", marks: "paper", notice: "notice", quiz: "qpaper", ask: "ask" };
 
 // Calls one person may make in a day, so nobody can use up the whole school's budget.
 const DAILY_PER_PERSON: Record<string, number> = { student: 30, parent: 30, teacher: 150, principal: 300, owner: 300, accountant: 50 };

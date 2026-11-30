@@ -80,7 +80,7 @@ const MARKING_SCHEMA = {
 };
 
 export type AiRequest = {
-  feature: "tutor" | "marks" | "notice" | "quiz" | "bform";
+  feature: "tutor" | "marks" | "notice" | "quiz" | "ask" | "bform";
   system?: string;
   messages: { role: "user" | "assistant"; text: string }[];
   image?: string | null;
@@ -94,7 +94,7 @@ export type AiAnswer =
 /** One AI call through the edge function, as the signed-in person. */
 export async function callAi(supabase: SupabaseClient, req: AiRequest): Promise<AiAnswer> {
   // the principal can switch each AI feature off in AI tools
-  const SWITCH: Partial<Record<AiRequest["feature"], string>> = { tutor: "homework", marks: "paper", notice: "notice", quiz: "qpaper" };
+  const SWITCH: Partial<Record<AiRequest["feature"], string>> = { tutor: "homework", marks: "paper", notice: "notice", quiz: "qpaper", ask: "ask" };
   const sw = SWITCH[req.feature];
   const { data: on } = sw ? await supabase.rpc("ai_feature_enabled", { p_feature: sw }) : { data: true };
   if (on === false) return { ok: false, reason: "off", message: "This AI feature is switched off in AI tools." };
