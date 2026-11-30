@@ -41,3 +41,19 @@ export async function evoRemove(instance: string) {
 export async function evoSend(instance: string, to: string, text: string) {
   return evo(`/message/sendText/${encodeURIComponent(instance)}`, { method: "POST", body: { number: to, text, delay: 1200 + Math.floor(Math.random() * 1800) } });
 }
+
+// Sends every new message on this number to the WhatsApp assistant. Tries the v2 body first,
+// then the v1 body, because Evolution changed the shape between versions.
+export async function evoSetWebhook(instance: string, url: string) {
+  const path = `/webhook/set/${encodeURIComponent(instance)}`;
+  try {
+    await evo(path, { method: "POST", body: { webhook: { enabled: true, url, byEvents: false, base64: true, events: ["MESSAGES_UPSERT"] } } });
+  } catch {
+    await evo(path, { method: "POST", body: { enabled: true, url, webhook_by_events: false, webhook_base64: true, events: ["MESSAGES_UPSERT"] } });
+  }
+}
+// a voice note (or other media) of a received message, as base64
+export async function evoMedia(instance: string, messageId: string) {
+  const r = await evo<{ base64?: string; mimetype?: string }>(`/chat/getBase64FromMediaMessage/${encodeURIComponent(instance)}`, { method: "POST", body: { message: { key: { id: messageId } }, convertToMp4: false } });
+  return r.base64 ? { base64: r.base64, mime: r.mimetype ?? "audio/ogg" } : null;
+}

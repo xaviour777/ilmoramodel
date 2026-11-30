@@ -16,6 +16,10 @@ const FEATURE_ROLES: Record<string, string[]> = {
   quiz: ["teacher", "principal", "owner"],
   ask: ["principal", "owner", "accountant"],
   bform: ["teacher", "principal", "owner", "accountant"],
+  // WhatsApp: "wa" reads what a staff member asked; "admissions" answers new parents and is called
+  // with the principal's login, so it does not count toward the principal's own daily limit
+  wa: ["principal", "owner", "accountant"],
+  admissions: ["principal", "owner"],
 };
 
 // The principal's on/off switch for each job (campus_settings.ai_features; missing = on).
@@ -136,7 +140,7 @@ Deno.serve(async (req) => {
   if (sw === false || sw === "false") return reply({ ok: false, reason: "off", message: "This AI feature is switched off." });
   const dayStart = new Date(new Date().toLocaleString("en-US", { timeZone: "Asia/Karachi" }).split(",")[0] + " 00:00:00 GMT+0500").toISOString();
   const { count: mine } = await service.from("ai_usage").select("id", { count: "exact", head: true }).eq("profile_id", me.id).gte("at", dayStart);
-  if ((mine ?? 0) >= (DAILY_PER_PERSON[me.role] ?? 30)) {
+  if (b.feature !== "admissions" && (mine ?? 0) >= (DAILY_PER_PERSON[me.role] ?? 30)) {
     return reply({ ok: false, reason: "budget", message: "You have used today's AI limit. Try again tomorrow." });
   }
   const { data: k } = await service.from("ai_keys").select("api_key").eq("campus_id", me.campus_id).eq("provider", s.provider).maybeSingle();
