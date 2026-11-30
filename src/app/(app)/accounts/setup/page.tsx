@@ -47,7 +47,7 @@ export default async function FeeSetupPage({ searchParams }: { searchParams: Pro
       )}
 
       <div className="flex flex-col gap-5 xl:flex-row xl:items-start">
-        <form action={saveFeeStructure} className="card flex-[2]">
+        <form action={saveFeeStructure} className="card flex-[2]" data-guide="fees">
           <h2 className="h2">Fee for each class (Rs)</h2>
           <div className="overflow-x-auto">
             <table className="tbl">
@@ -84,7 +84,7 @@ export default async function FeeSetupPage({ searchParams }: { searchParams: Pro
         </form>
 
         <div className="flex flex-1 flex-col gap-5">
-          <form action={generateChallans} className="card">
+          <form action={generateChallans} className="card" data-guide="a-challans">
             <h2 className="h2">Make this month&apos;s challans</h2>
             <div className="grid grid-cols-2 gap-3">
               <label className="field">Month<input className="input" type="month" name="month" defaultValue={nextMonth} required /></label>
