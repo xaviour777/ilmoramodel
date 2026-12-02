@@ -4,13 +4,13 @@ import { rupees } from "@/lib/format";
 import type { Plan } from "@/lib/super";
 import { createSchool } from "../actions";
 
-type Demo = { id: string; school_name: string; contact_name: string; phone: string; email: string | null; city: string | null; students: string | null; message: string | null; status: string };
+type Demo = { id: string; kind: string; ref_name: string | null; ref_phone: string | null; school_name: string; contact_name: string; phone: string; email: string | null; city: string | null; students: string | null; message: string | null; status: string };
 
 export default async function NewSchool({ searchParams }: { searchParams: Promise<{ error?: string; demo?: string }> }) {
   const { error, demo: demoId } = await searchParams;
   const supabase = await createClient();
   // started from a website demo request: fill in what the school told us
-  const demo = demoId ? (((await supabase.rpc("super_demo_requests")).data ?? []) as Demo[]).find((d) => d.id === demoId && d.status !== "approved") ?? null : null;
+  const demo = demoId ? (((await supabase.rpc("super_demo_requests")).data ?? []) as Demo[]).find((d) => d.id === demoId && d.status !== "approved" && d.kind !== "affiliate") ?? null : null;
   const plans = ((await supabase.rpc("super_plans")).data ?? []) as Plan[];
   return (
     <>
@@ -29,7 +29,7 @@ export default async function NewSchool({ searchParams }: { searchParams: Promis
             <label className="field">Logo link<input className="input" name="logo_url" type="url" placeholder="https://…/logo.png" /></label>
             <label className="field">Brand colour<input className="input" name="primary_color" type="color" defaultValue="#16a34a" /></label>
             <label className="field">Support email<input className="input" name="support_email" type="email" placeholder="help@azenu.edu.pk" /></label>
-            <label className="field">Notes (only you see these)<input className="input" name="notes" placeholder="Met at expo, wants fees module" defaultValue={demo ? [`Website demo: ${demo.contact_name} ${demo.phone}`, demo.students && `${demo.students} students`, demo.message].filter(Boolean).join(" · ").slice(0, 300) : ""} /></label>
+            <label className="field">Notes (only you see these)<input className="input" name="notes" placeholder="Met at expo, wants fees module" defaultValue={demo ? [`Website ${demo.kind === "referral" ? "referral" : "demo"}: ${demo.contact_name} ${demo.phone}`, demo.ref_name && `referred by ${demo.ref_name} ${demo.ref_phone ?? ""}`, demo.students && `${demo.students} students`, demo.message].filter(Boolean).join(" · ").slice(0, 300) : ""} /></label>
           </div>
         </section>
         <div className="flex min-w-0 flex-[2_1_320px] flex-col gap-5">
