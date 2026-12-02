@@ -1,5 +1,6 @@
 /**
- * "Book a demo" from the Prinqo AI website (any site can post here).
+ * "Book a demo" and "Refer a school" from the Prinqo AI website (any site can post here).
+ * kind: "demo" (default), "referral" (ref_* = who refers) or "affiliate" (wants to join as an affiliate).
  * JSON: fetch(".../api/demo", { method: "POST", body: JSON.stringify({ school_name, contact_name, phone, ... }) })
  * A plain HTML form also works: it is sent back to the page it came from with ?demo=ok or ?demo=<error>.
  * The request shows up for the platform admin under Trials and setup.
@@ -7,13 +8,18 @@
 import { createClient } from "@supabase/supabase-js";
 import { SUPABASE_URL, SUPABASE_KEY } from "@/lib/supabase/env";
 
-const FIELDS = ["school_name", "contact_name", "phone", "email", "city", "students", "campuses", "message", "preferred_time", "source"] as const;
+const FIELDS = ["kind", "school_name", "contact_name", "phone", "email", "city", "students", "campuses", "message", "preferred_time", "source",
+  "ref_name", "ref_phone", "ref_email", "ref_type"] as const;
 const MSG: Record<string, string> = {
   school: "Please write your school's name.",
   name: "Please write your name.",
   phone: "Please write a mobile number like 0300 1234567.",
   email: "Please check the email address.",
   busy: "Too many requests. Please try again in an hour or WhatsApp us.",
+  ref_name: "Please write your own name.",
+  ref_phone: "Please write your own mobile number like 0300 1234567.",
+  same_phone: "The school's number and your number are the same. Please write the school contact's number.",
+  kind: "Something went wrong. Please try again.",
 };
 const CORS = {
   "Access-Control-Allow-Origin": "*",

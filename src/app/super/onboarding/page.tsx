@@ -5,8 +5,10 @@ import { todayPK, shortDate } from "@/lib/format";
 import { PageHead, Stats, Stat, Empty, Insight } from "@/components/ilm";
 import { setStatus, setDemo } from "../actions";
 
-type D = { id: string; school_name: string; contact_name: string; phone: string; email: string | null; city: string | null; students: string | null; campuses: number | null;
+type D = { id: string; kind: string; ref_name: string | null; ref_phone: string | null; ref_email: string | null; ref_type: string | null; school_name: string; contact_name: string; phone: string; email: string | null; city: string | null; students: string | null; campuses: number | null;
   message: string | null; preferred_time: string | null; source: string | null; status: string; admin_note: string | null; school_id: string | null; school: string | null; created_at: string };
+
+const REF_TYPE: Record<string, string> = { school_owner: "school owner", principal: "principal", teacher: "teacher", influencer: "influencer", other: "other" };
 
 type O = { id: string; name: string; status: string; trial_ends_on: string | null; created_at: string; classes: number; students: number; teachers: number; fee_rows: number; attendance_days_14: number; payments: number };
 
@@ -43,17 +45,20 @@ export default async function Onboarding({ searchParams }: { searchParams: Promi
       </Stats>
 
       <section className="card" id="demos">
-        <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="h2">Demo requests from the website</h2>
+        <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="h2">Demo requests and referrals from the website</h2>
           <span className="muted text-[12px]">{demos.filter((d) => d.status === "new").length} new · Create school makes a new, empty school with its own logins</span></div>
-        {openDemos.length === 0 && <div className="mt-2"><Empty>No demo request waiting.</Empty></div>}
+        {openDemos.length === 0 && <div className="mt-2"><Empty>No demo request or referral waiting.</Empty></div>}
         {openDemos.map((d) => {
           const wa = `https://wa.me/92${d.phone.replace(/^0/, "")}`;
           return (
             <div key={d.id} className="flex flex-wrap items-start gap-2.5 border-t-2 border-[#f1f5f9] py-2.5">
               <div className="min-w-0 flex-[1_1_260px]">
-                <div className="font-black">{d.school_name} <span className={`tagx ${d.status === "new" ? "r" : "g"}`}>{d.status === "new" ? "New" : "Contacted"}</span></div>
+                <div className="font-black">{d.school_name} <span className={`tagx ${d.status === "new" ? "r" : "g"}`}>{d.status === "new" ? "New" : "Contacted"}</span>
+                  {d.kind !== "demo" && <span className="tagx g ml-1">{d.kind === "referral" ? "Referral" : "Wants to be an affiliate"}</span>}</div>
                 <div className="text-[13px]">{d.contact_name} · <a className="font-bold text-[#0369a1]" href={`tel:${d.phone}`}>{d.phone}</a> · <a className="font-bold text-[#15803d]" href={wa} target="_blank" rel="noreferrer">WhatsApp</a>{d.email ? ` · ${d.email}` : ""}</div>
                 <div className="muted text-[12px]">{[d.city, d.students && `${d.students} students`, d.campuses && `${d.campuses} campus${d.campuses === 1 ? "" : "es"}`, d.preferred_time && `call: ${d.preferred_time}`, `asked ${shortDate(d.created_at.slice(0, 10))}`].filter(Boolean).join(" · ")}</div>
+                {d.kind === "referral" && d.ref_name && <div className="mt-1 text-[13px]">Referred by <b>{d.ref_name}</b>{d.ref_type ? ` (${REF_TYPE[d.ref_type] ?? d.ref_type})` : ""} · <a className="font-bold text-[#0369a1]" href={`tel:${d.ref_phone}`}>{d.ref_phone}</a>{d.ref_email ? ` · ${d.ref_email}` : ""}</div>}
+                {d.kind === "affiliate" && d.ref_type && <div className="mt-1 text-[13px]">Is a {REF_TYPE[d.ref_type] ?? d.ref_type}</div>}
                 {d.message && <div className="mt-1 text-[13px]">“{d.message}”</div>}
                 {d.admin_note && <div className="muted mt-1 text-[12px]">Note: {d.admin_note}</div>}
               </div>
@@ -62,7 +67,7 @@ export default async function Onboarding({ searchParams }: { searchParams: Promi
                 {d.status === "new" && <button className="btn-ghost" style={btn} type="submit" name="status" value="contacted">Contacted</button>}
                 <button className="btn-ghost" style={btn} type="submit" name="status" value="rejected">Not now</button>
               </form>
-              <Link href={`/super/new?demo=${d.id}`} className="btn" style={btn}>Create school</Link>
+              {d.kind !== "affiliate" && <Link href={`/super/new?demo=${d.id}`} className="btn" style={btn}>Create school</Link>}
             </div>
           );
         })}
@@ -70,7 +75,7 @@ export default async function Onboarding({ searchParams }: { searchParams: Promi
           <details className="mt-2"><summary className="muted cursor-pointer text-[12px] font-bold">Done ({doneDemos.length})</summary>
             {doneDemos.map((d) => (
               <div key={d.id} className="flex flex-wrap items-center gap-2 border-t-2 border-[#f1f5f9] py-2 text-[13px]">
-                <span className="font-bold">{d.school_name}</span><span className="muted">{d.contact_name} · {d.phone}</span>
+                <span className="font-bold">{d.school_name}</span><span className="muted">{d.contact_name} · {d.phone}{d.ref_name ? ` · referred by ${d.ref_name}` : ""}</span>
                 {d.status === "approved" && d.school_id
                   ? <Link href={`/super/${d.school_id}`} className="tagx g">School made: {d.school ?? "open"}</Link>
                   : <span className="tagx r">Not now</span>}
