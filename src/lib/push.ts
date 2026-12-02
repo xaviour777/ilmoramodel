@@ -1,14 +1,16 @@
 import webpush from "web-push";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
 
 // Phone alerts. Needs NEXT_PUBLIC_VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY in the server env;
 // without them nothing is sent and nothing fails.
 export const pushReady = () => !!(process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY);
 
-export async function pushTo(to: { profiles?: string[]; students?: string[]; sections?: string[] }, msg: { title: string; body: string; url?: string }) {
+// `client` is given by callers outside a page request (the WhatsApp assistant acts as a person).
+export async function pushTo(to: { profiles?: string[]; students?: string[]; sections?: string[] }, msg: { title: string; body: string; url?: string }, client?: SupabaseClient) {
   if (!pushReady()) return 0;
   try {
-    const sb = await createClient();
+    const sb = client ?? await createClient();
     const { data } = await sb.rpc("push_targets", { p_profiles: to.profiles ?? [], p_students: to.students ?? [], p_sections: to.sections ?? [] });
     if (!data?.length) return 0;
     webpush.setVapidDetails("mailto:support@ilmora.pk", process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY!, process.env.VAPID_PRIVATE_KEY!);

@@ -6,9 +6,8 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { requireRole } from "@/lib/me";
-import { mobilePK, noticeText } from "@/lib/messages";
-import { familiesForAudience, queueForFamilies } from "@/lib/outbox";
-import { deliverQueued } from "@/lib/deliver";
+import { mobilePK } from "@/lib/messages";
+import { publishNotice } from "@/lib/publish-notice";
 import { firstChallan } from "@/lib/challan";
 import { writeNotice, type NoticeDraft } from "@/lib/notice-writer";
 import { allWeeks } from "@/lib/timetable";
@@ -341,31 +340,6 @@ export async function createNotice(f: FormData) {
     toPhones: f.get("send_phone") === "on", kind: "notice",
   });
   back("/principal/notices", res.error ?? undefined, res.saved);
-}
-
-type Me = Awaited<ReturnType<typeof admin>>;
-// Saves the notice for the app and, when asked, puts a WhatsApp or SMS for each family in the outbox.
-async function publishNotice(supabase: Awaited<ReturnType<typeof createClient>>, me: Me, n: {
-  title: string; body: string; audience: string; classId: string | null; sectionId: string | null; toPhones: boolean; kind: "notice" | "holiday";
-}) {
-  const { data: notice, error } = await supabase.from("notices").insert({
-    campus_id: me.campus_id, title: n.title, body: n.body, audience: n.audience,
-    class_id: n.classId, section_id: n.sectionId, created_by: me.id,
-  }).select("id").single();
-  if (error) return { error: error.message, saved: "" };
-  if (n.audience !== "staff") {
-    const { data: secs } = n.sectionId ? { data: [{ id: n.sectionId }] } : n.classId ? await supabase.from("sections").select("id").eq("class_id", n.classId) : await supabase.from("sections").select("id");
-    await pushTo({ sections: (secs ?? []).map((x) => x.id) }, { title: n.title, body: n.body, url: "/" });
-  }
-  if (!n.toPhones) return { error: null, saved: "notice" };
-  const families = await familiesForAudience(supabase, n.audience, n.classId, n.sectionId);
-  const q = await queueForFamilies(supabase, {
-    campusId: me.campus_id, families, kind: n.kind, noticeId: notice.id,
-    text: () => noticeText({ title: n.title, body: n.body, campus: me.campus_name }),
-  });
-  if (q.error) return { error: q.error, saved: "" };
-  const d = await deliverQueued(supabase);
-  return { error: null, saved: `phones-${q.queued}-${q.skipped}-${d.sent}-${d.failed}` };
 }
 
 export async function deleteNotice(f: FormData) {
