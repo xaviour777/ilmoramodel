@@ -4,6 +4,7 @@ import { requireRole } from "@/lib/me";
 import { loadSheets, loadTest, maxMarksOf, testLabel } from "@/lib/paper-check/data";
 import { BUBBLE_R, MARKERS, MARKER_SIZE, OPTION_LETTERS, PAGE_H, PAGE_W, QR_BOX, buildSheetLayout, sheetQrPayload } from "@/lib/paper-check/layout";
 import { PrintButton } from "./print-button";
+import { createClient } from "@/lib/supabase/server";
 
 const mm = (v: number) => `${v}mm`;
 
@@ -15,9 +16,15 @@ export default async function PrintSheetsPage({ params }: { params: Promise<{ id
   if (!test) notFound();
   const sheets = await loadSheets(id);
   const layout = buildSheetLayout(test.mcq_key.length, test.options_per_mcq, test.questions.length);
+  // AI test maker papers carry the school logo, the child's ID (MS-0001) and the version (A or B) in the QR
+  const maker = !!test.maker;
+  const versioned = maker && !!test.maker?.versions;
   const codes = await Promise.all(
-    sheets.map((s) => QRCode.toString(sheetQrPayload(test.id, s.student_id), { type: "svg", margin: 0, errorCorrectionLevel: "M" })),
+    sheets.map((s) => QRCode.toString(sheetQrPayload(test.id, s.student_id, versioned ? s.version : undefined), { type: "svg", margin: 0, errorCorrectionLevel: "M" })),
   );
+  const school = maker
+    ? ((await (await createClient()).from("campuses").select("name, schools(name, logo_url)").eq("id", test.campus_id).maybeSingle()).data as unknown as { name: string; schools: { name: string; logo_url: string | null } | null } | null)
+    : null;
 
   return (
     <div style={{ background: "#e5e5e5", minHeight: "100vh", padding: "24px 0" }} className="print-root">
@@ -31,17 +38,29 @@ export default async function PrintSheetsPage({ params }: { params: Promise<{ id
           {Object.values(MARKERS).map((m, k) => (
             <div key={k} className="absolute bg-black" style={{ left: mm(m.x), top: mm(m.y), width: mm(MARKER_SIZE), height: mm(MARKER_SIZE) }} />
           ))}
-          <div className="absolute" style={{ left: mm(22), top: mm(10), width: mm(120) }}>
-            <div style={{ fontSize: "13pt", fontWeight: 800 }}>{test.title}</div>
-            <div style={{ fontSize: "9pt" }}>{testLabel(test)} · {test.test_date} · Total {maxMarksOf(test)}</div>
+          <div className="absolute flex items-center gap-[2mm]" style={{ left: mm(22), top: mm(maker ? 8 : 10), width: mm(124) }}>
+            {maker && school?.schools?.logo_url && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={school.schools.logo_url} alt="" style={{ width: mm(11), height: mm(11), objectFit: "contain" }} />
+            )}
+            <div className="min-w-0">
+              {maker && <div style={{ fontSize: "8pt", fontWeight: 800, letterSpacing: "0.04em", textTransform: "uppercase" }}>{school?.schools?.name ?? ""}</div>}
+              <div style={{ fontSize: maker ? "11.5pt" : "13pt", fontWeight: 800, lineHeight: 1.15 }}>{test.title}{versioned ? ` · Version ${s.version ?? "A"}` : ""}</div>
+              <div style={{ fontSize: "9pt" }}>{testLabel(test)} · {test.test_date} · Total {maxMarksOf(test)}{test.maker?.minutes ? ` · ${test.maker.minutes} min` : ""}</div>
+            </div>
           </div>
           <div className="absolute border border-black" style={{ left: mm(22), top: mm(24), width: mm(120), height: mm(28), padding: "2mm", fontSize: "10pt" }}>
             <div>Name: <b>{s.students?.full_name}</b></div>
-            <div>Roll No: <b>{s.students?.roll_no ?? ""}</b></div>
+            <div>{maker && s.students?.admission_no ? <>ID: <b>{s.students.admission_no}</b> · </> : null}Roll No: <b>{s.students?.roll_no ?? ""}</b></div>
             <div style={{ fontSize: "8pt", marginTop: "2mm" }}>Fill one bubble per MCQ completely. Write answers only inside the boxes. Do not fold.</div>
           </div>
           <div className="absolute" style={{ left: mm(QR_BOX.x), top: mm(QR_BOX.y), width: mm(QR_BOX.size), height: mm(QR_BOX.size) }}
             dangerouslySetInnerHTML={{ __html: codes[i] }} />
+          {maker && (
+            <div className="absolute text-center" style={{ left: mm(QR_BOX.x), top: mm(QR_BOX.y + QR_BOX.size + 1), width: mm(QR_BOX.size), fontSize: "8pt", fontWeight: 800 }}>
+              {s.students?.admission_no ?? ""}{versioned ? ` · ${s.version ?? "A"}` : ""}
+            </div>
+          )}
           {layout.rowLabels.map((r) => (
             <div key={`l${r.question}`} className="absolute" style={{ left: mm(r.x), top: mm(r.y - 2), fontSize: "8pt", width: mm(6), textAlign: "right" }}>{r.question}</div>
           ))}
@@ -59,7 +78,7 @@ export default async function PrintSheetsPage({ params }: { params: Promise<{ id
               </div>
             );
           })}
-          <div className="absolute" style={{ left: mm(22), bottom: mm(9), fontSize: "7pt", color: "#555" }}>Prinqo answer sheet · checked by your teacher</div>
+          <div className="absolute" style={{ left: mm(22), bottom: mm(9), fontSize: "7pt", color: "#555" }}>{maker ? "Keep the QR clean. Do not fold. · Prinqo AI test maker" : "Prinqo answer sheet · checked by your teacher"}</div>
         </div>
       ))}
     </div>
