@@ -18,8 +18,20 @@ export async function createSchool(f: FormData) {
   const { data, error } = await supabase.rpc("super_create_school", { p });
   if (error) fail("/super/new", error.message);
   if (f.get("owner_is_principal") === "1") await supabase.rpc("super_update_school", { p_school: data, p: { owner_is_principal: "true", _action: "owner is also the principal" } });
+  // made from a website demo request: mark it approved and link the new school
+  if (str(f, "demo_id")) await supabase.rpc("super_demo_set", { p_id: str(f, "demo_id"), p_status: "approved", p_school: data });
   revalidatePath("/super");
   redirect(`/super/${data}?saved=created`);
+}
+
+// A website demo request: contacted, rejected or back to new.
+export async function setDemo(f: FormData) {
+  await requireSuper();
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("super_demo_set", { p_id: str(f, "id"), p_status: str(f, "status"), p_note: str(f, "note") || null });
+  if (error) fail("/super/onboarding", error.message);
+  revalidatePath("/super", "layout");
+  redirect("/super/onboarding?saved=1#demos");
 }
 
 export async function updateSchool(f: FormData) {

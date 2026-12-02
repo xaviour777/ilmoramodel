@@ -11,10 +11,11 @@ export default async function SuperLayout({ children }: { children: React.ReactN
   const supabase = await createClient();
   const { data } = await supabase.rpc("super_schools");
   const rows = (data ?? []) as (SchoolRow & { overdue?: number })[];
+  const demos = ((await supabase.rpc("super_demo_requests")).data ?? []) as { status: string }[];
   const today = todayPK();
   const week = new Date(Date.parse(today) + 7 * 86400000).toISOString().slice(0, 10);
   const badges: Record<string, number> = {
-    "/super/onboarding": rows.filter((s) => s.status === "trial" && !!s.trial_ends_on && s.trial_ends_on <= week).length,
+    "/super/onboarding": rows.filter((s) => s.status === "trial" && !!s.trial_ends_on && s.trial_ends_on <= week).length + demos.filter((d) => d.status === "new").length,
     "/super/billing": rows.filter((s) => (s.overdue ?? 0) > 0).length,
   };
   return (

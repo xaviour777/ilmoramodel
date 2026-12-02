@@ -3,7 +3,10 @@ import { createClient } from "@/lib/supabase/server";
 import { stateOf } from "@/lib/super";
 import { todayPK, shortDate } from "@/lib/format";
 import { PageHead, Stats, Stat, Empty, Insight } from "@/components/ilm";
-import { setStatus } from "../actions";
+import { setStatus, setDemo } from "../actions";
+
+type D = { id: string; school_name: string; contact_name: string; phone: string; email: string | null; city: string | null; students: string | null; campuses: number | null;
+  message: string | null; preferred_time: string | null; source: string | null; status: string; admin_note: string | null; school_id: string | null; school: string | null; created_at: string };
 
 type O = { id: string; name: string; status: string; trial_ends_on: string | null; created_at: string; classes: number; students: number; teachers: number; fee_rows: number; attendance_days_14: number; payments: number };
 
@@ -11,6 +14,9 @@ export default async function Onboarding({ searchParams }: { searchParams: Promi
   const sp = await searchParams;
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("super_onboarding");
+  const demos = ((await supabase.rpc("super_demo_requests")).data ?? []) as D[];
+  const openDemos = demos.filter((d) => d.status === "new" || d.status === "contacted");
+  const doneDemos = demos.filter((d) => d.status === "approved" || d.status === "rejected").slice(0, 10);
   const today = todayPK();
   const rows = ((data ?? []) as O[]).map((s) => {
     const steps = [s.classes > 0, s.students > 0, s.teachers > 0, s.fee_rows > 0, s.attendance_days_14 > 0];
@@ -35,6 +41,44 @@ export default async function Onboarding({ searchParams }: { searchParams: Promi
         <Stat label="Stuck in setup" value={stuck.length} tone={stuck.length ? "#c2410c" : undefined} sub="no students added" />
         <Stat label="Trials to paid" value={rows.filter((s) => s.st.id === "active").length} sub="schools now active" />
       </Stats>
+
+      <section className="card" id="demos">
+        <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="h2">Demo requests from the website</h2>
+          <span className="muted text-[12px]">{demos.filter((d) => d.status === "new").length} new · Create school makes a new, empty school with its own logins</span></div>
+        {openDemos.length === 0 && <div className="mt-2"><Empty>No demo request waiting.</Empty></div>}
+        {openDemos.map((d) => {
+          const wa = `https://wa.me/92${d.phone.replace(/^0/, "")}`;
+          return (
+            <div key={d.id} className="flex flex-wrap items-start gap-2.5 border-t-2 border-[#f1f5f9] py-2.5">
+              <div className="min-w-0 flex-[1_1_260px]">
+                <div className="font-black">{d.school_name} <span className={`tagx ${d.status === "new" ? "r" : "g"}`}>{d.status === "new" ? "New" : "Contacted"}</span></div>
+                <div className="text-[13px]">{d.contact_name} · <a className="font-bold text-[#0369a1]" href={`tel:${d.phone}`}>{d.phone}</a> · <a className="font-bold text-[#15803d]" href={wa} target="_blank" rel="noreferrer">WhatsApp</a>{d.email ? ` · ${d.email}` : ""}</div>
+                <div className="muted text-[12px]">{[d.city, d.students && `${d.students} students`, d.campuses && `${d.campuses} campus${d.campuses === 1 ? "" : "es"}`, d.preferred_time && `call: ${d.preferred_time}`, `asked ${shortDate(d.created_at.slice(0, 10))}`].filter(Boolean).join(" · ")}</div>
+                {d.message && <div className="mt-1 text-[13px]">“{d.message}”</div>}
+                {d.admin_note && <div className="muted mt-1 text-[12px]">Note: {d.admin_note}</div>}
+              </div>
+              <form action={setDemo} className="flex flex-wrap items-center gap-2"><input type="hidden" name="id" value={d.id} />
+                <input className="input" style={{ minHeight: 34, width: 170, fontSize: 12 }} name="note" placeholder="Note (optional)" />
+                {d.status === "new" && <button className="btn-ghost" style={btn} type="submit" name="status" value="contacted">Contacted</button>}
+                <button className="btn-ghost" style={btn} type="submit" name="status" value="rejected">Not now</button>
+              </form>
+              <Link href={`/super/new?demo=${d.id}`} className="btn" style={btn}>Create school</Link>
+            </div>
+          );
+        })}
+        {doneDemos.length > 0 && (
+          <details className="mt-2"><summary className="muted cursor-pointer text-[12px] font-bold">Done ({doneDemos.length})</summary>
+            {doneDemos.map((d) => (
+              <div key={d.id} className="flex flex-wrap items-center gap-2 border-t-2 border-[#f1f5f9] py-2 text-[13px]">
+                <span className="font-bold">{d.school_name}</span><span className="muted">{d.contact_name} · {d.phone}</span>
+                {d.status === "approved" && d.school_id
+                  ? <Link href={`/super/${d.school_id}`} className="tagx g">School made: {d.school ?? "open"}</Link>
+                  : <span className="tagx r">Not now</span>}
+              </div>
+            ))}
+          </details>
+        )}
+      </section>
 
       <section className="card">
         <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="h2">Setup checklist per school</h2><span className="muted text-[12px]">what each school has done</span></div>
