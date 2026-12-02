@@ -4,26 +4,32 @@ import { rupees } from "@/lib/format";
 import type { Plan } from "@/lib/super";
 import { createSchool } from "../actions";
 
-export default async function NewSchool({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
-  const { error } = await searchParams;
+type Demo = { id: string; school_name: string; contact_name: string; phone: string; email: string | null; city: string | null; students: string | null; message: string | null; status: string };
+
+export default async function NewSchool({ searchParams }: { searchParams: Promise<{ error?: string; demo?: string }> }) {
+  const { error, demo: demoId } = await searchParams;
   const supabase = await createClient();
+  // started from a website demo request: fill in what the school told us
+  const demo = demoId ? (((await supabase.rpc("super_demo_requests")).data ?? []) as Demo[]).find((d) => d.id === demoId && d.status !== "approved") ?? null : null;
   const plans = ((await supabase.rpc("super_plans")).data ?? []) as Plan[];
   return (
     <>
       <PageHead kick="Platform" title="Add a school" sub="One form makes the school ready to use: campus, school year and terms, bell timings, Class 1 to 10, subjects, grading, fee heads and the principal's login." />
       {error && <div className="notice-bad">{error}</div>}
+      {demo && <div className="notice-ok">From the demo request of {demo.contact_name} ({demo.phone}). The new school starts empty: no other school&apos;s data is copied.</div>}
       <form action={createSchool} className="flex flex-wrap items-start gap-5">
+        {demo && <input type="hidden" name="demo_id" value={demo.id} />}
         <section className="card flex min-w-0 flex-[3_1_480px] flex-col gap-3">
           <h2 className="h2">School</h2>
           <div className="grid gap-3 sm:grid-cols-2">
-            <label className="field">School name<input className="input" name="name" required placeholder="Azenu School" /></label>
-            <label className="field">City<input className="input" name="city" placeholder="Lahore" /></label>
+            <label className="field">School name<input className="input" name="name" required placeholder="Azenu School" defaultValue={demo?.school_name ?? ""} /></label>
+            <label className="field">City<input className="input" name="city" placeholder="Lahore" defaultValue={demo?.city ?? ""} /></label>
             <label className="field">First campus<input className="input" name="campus_name" placeholder="Main Campus" /></label>
             <label className="field">Domain<input className="input" name="custom_domain" placeholder="lms.azenu.edu.pk" /></label>
             <label className="field">Logo link<input className="input" name="logo_url" type="url" placeholder="https://…/logo.png" /></label>
             <label className="field">Brand colour<input className="input" name="primary_color" type="color" defaultValue="#16a34a" /></label>
             <label className="field">Support email<input className="input" name="support_email" type="email" placeholder="help@azenu.edu.pk" /></label>
-            <label className="field">Notes (only you see these)<input className="input" name="notes" placeholder="Met at expo, wants fees module" /></label>
+            <label className="field">Notes (only you see these)<input className="input" name="notes" placeholder="Met at expo, wants fees module" defaultValue={demo ? [`Website demo: ${demo.contact_name} ${demo.phone}`, demo.students && `${demo.students} students`, demo.message].filter(Boolean).join(" · ").slice(0, 300) : ""} /></label>
           </div>
         </section>
         <div className="flex min-w-0 flex-[2_1_320px] flex-col gap-5">
@@ -41,9 +47,9 @@ export default async function NewSchool({ searchParams }: { searchParams: Promis
             <h2 className="h2">Principal&apos;s login</h2>
             <label className="flex items-start gap-2.5 text-[14px] font-bold"><input type="checkbox" name="owner_is_principal" value="1" defaultChecked className="mt-1 h-5 w-5" />
               <span>The owner is also the principal<span className="muted block text-[12px] font-semibold">One dashboard with a Director section. Untick if the owner will have a separate login.</span></span></label>
-            <label className="field">Full name<input className="input" name="principal_name" required /></label>
-            <label className="field">Email<input className="input" name="principal_email" type="email" required /></label>
-            <label className="field">Phone<input className="input" name="principal_phone" inputMode="tel" placeholder="03001234567" /></label>
+            <label className="field">Full name<input className="input" name="principal_name" required defaultValue={demo?.contact_name ?? ""} /></label>
+            <label className="field">Email<input className="input" name="principal_email" type="email" required defaultValue={demo?.email ?? ""} /></label>
+            <label className="field">Phone<input className="input" name="principal_phone" inputMode="tel" placeholder="03001234567" defaultValue={demo?.phone ?? ""} /></label>
             <label className="field">Password (8 characters or more)<input className="input" name="principal_password" type="text" minLength={8} required autoComplete="off" /></label>
             <button className="btn" type="submit">Create school</button>
           </section>
