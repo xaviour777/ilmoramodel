@@ -9,7 +9,7 @@ import Link from "next/link";
 import { PrincipalSidebar, PrincipalBottomBar } from "@/components/principal-nav";
 import { createClient } from "@/lib/supabase/server";
 import { todayPK } from "@/lib/format";
-import { getBranding } from "@/lib/branding";
+import { getSchoolBranding } from "@/lib/branding";
 import { PlatformBanner } from "@/components/platform-banner";
 import { Guide } from "@/components/guide";
 import { Pointer } from "@/components/pointer";
@@ -88,7 +88,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     <div className="mx-auto flex max-w-[1440px] flex-col gap-6 p-4 lg:flex-row lg:items-start lg:p-6">
       <aside className="flex flex-col gap-2 lg:sticky lg:top-6 lg:w-56 lg:shrink-0">
         <div className="flex items-center justify-between lg:block">
-          <div className="px-3 pb-2 text-3xl font-black tracking-tight lg:pb-4" style={{ color: "var(--green)" }}>{(await getBranding())?.name ?? "Prinqo AI"}</div>
+          <SchoolMark />
           <div className="flex items-center gap-1 lg:hidden">
             <Link href="/profile" aria-label="My profile" className="p-1"><Avatar name={me.full_name} url={me.avatar_url} size={36} /></Link>
             <form action={signOut}><button className="muted px-3 py-2 underline" type="submit">Sign out</button></form>
@@ -137,7 +137,7 @@ async function PrincipalShell({ me, children }: { me: Awaited<ReturnType<typeof 
     : owner ? OWNER_GROUPS : hasOwner || ownerErr ? PRINCIPAL_GROUPS
     : PRINCIPAL_GROUPS.map((g) => ({ ...g, items: g.items.filter((i) => i.id !== "ask") }));
   const campusList = me.combined ? ((await supabase.from("campuses").select("id, name").eq("school_id", me.school_id ?? "").order("name")).data ?? []) : [];
-  const brand = await getBranding();
+  const brand = await getSchoolBranding();
   const schoolName = brand?.name || (campus.data?.schools as unknown as { name: string } | null)?.name || me.campus_name || "Prinqo AI";
   const initials = me.full_name.replace(/^(dr|mr|mrs|ms|miss)\.?\s+/i, "").split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("") || "?";
   return (
@@ -147,7 +147,10 @@ async function PrincipalShell({ me, children }: { me: Awaited<ReturnType<typeof 
       </div>
       {/* phone header */}
       <header className="sticky top-0 z-30 flex items-center gap-2.5 border-b-2 border-[#e5e7eb] bg-white px-4 pt-4 pb-2.5 lg:hidden">
-        <div className="flex h-10 w-10 flex-none items-center justify-center rounded-xl text-xl font-black text-white" style={{ background: "var(--brand, #16a34a)", boxShadow: "0 3px 0 var(--brand-lip, #15803d)" }}>{schoolName[0].toUpperCase()}</div>
+        {brand?.logo_url
+          // eslint-disable-next-line @next/next/no-img-element
+          ? <img src={brand.logo_url} alt="" className="h-10 w-10 flex-none rounded-xl object-contain" />
+          : <div className="flex h-10 w-10 flex-none items-center justify-center rounded-xl text-xl font-black text-white" style={{ background: "var(--brand, #16a34a)", boxShadow: "0 3px 0 var(--brand-lip, #15803d)" }}>{schoolName[0].toUpperCase()}</div>}
         <div className="min-w-0 flex-1"><div className="truncate text-[17px] font-black">{schoolName}</div>
           <div className="truncate text-[12px] font-bold text-[#6b7280]">{me.campus_name}{year.data?.name ? ` · ${year.data.name}` : ""}</div></div>
         {me.combined && <CampusSwitch campuses={campusList} current={me.campus_id} />}
@@ -174,6 +177,18 @@ async function PrincipalShell({ me, children }: { me: Awaited<ReturnType<typeof 
       <PrincipalBottomBar badges={badges} groups={groups} tabs={owner ? OWNER_TABS : undefined} />
       <Guide role={me.role} loginAt={me.role === "principal" && !director ? me.login_at : undefined} />
       <Suspense fallback={null}><Pointer /></Suspense>
+    </div>
+  );
+}
+
+// School name (and logo, when the school has one) at the top of the teacher, parent and student menu.
+async function SchoolMark() {
+  const brand = await getSchoolBranding();
+  return (
+    <div className="flex items-center gap-2.5 px-3 pb-2 lg:pb-4">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      {brand?.logo_url && <img src={brand.logo_url} alt="" className="h-11 w-11 flex-none rounded-xl object-contain" />}
+      <div className={`${brand?.logo_url ? "text-xl leading-tight" : "text-3xl"} font-black tracking-tight`} style={{ color: "var(--green)" }}>{brand?.name ?? "Prinqo AI"}</div>
     </div>
   );
 }
