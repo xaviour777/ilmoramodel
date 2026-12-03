@@ -172,7 +172,7 @@ async function PrincipalShell({ me, children }: { me: Awaited<ReturnType<typeof 
         <main className="mx-auto flex w-full max-w-[1220px] min-w-0 flex-col gap-5 px-4 pt-4 pb-28 lg:px-7 lg:pt-2 lg:pb-12"><PlatformBanner />{children}</main>
       </div>
       <PrincipalBottomBar badges={badges} groups={groups} tabs={owner ? OWNER_TABS : undefined} />
-      <Guide role={me.role} />
+      <Guide role={me.role} loginAt={me.role === "principal" && !director ? me.login_at : undefined} />
       <Suspense fallback={null}><Pointer /></Suspense>
     </div>
   );

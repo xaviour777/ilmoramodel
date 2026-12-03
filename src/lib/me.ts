@@ -15,6 +15,8 @@ export type Me = {
   // owner, or a principal at a school where the owner is also the principal
   is_owner: boolean;
   combined: boolean;
+  // when this person last signed in (changes on every login)
+  login_at: string;
 };
 
 // The signed-in person's profile. Sends them to /login when there is none.
@@ -48,6 +50,7 @@ export async function getMe(): Promise<Me> {
     avatar_url: data.avatar_url ?? null,
     is_owner: data.role === "owner" || (data.role === "principal" && !!sch?.owner_is_principal),
     combined: data.role === "principal" && !!sch?.owner_is_principal,
+    login_at: user.last_sign_in_at ?? "",
   };
 }
 

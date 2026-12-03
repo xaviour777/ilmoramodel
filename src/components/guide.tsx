@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { GUIDE_VIDEO, ROLE_VIDEO, TOURS, type Step } from "@/lib/guide";
+import { setupStillOpen } from "@/app/(app)/guide-actions";
 
 type Role = keyof typeof TOURS;
 // "-v2" for roles with the new video, so everyone sees it once more
@@ -11,12 +12,24 @@ const write = (k: string, v: string) => { try { localStorage.setItem(k, v); } ca
 
 // First visit: a welcome video, then a short tour that points at the real menu items.
 // The ? button brings either back. Seen-state is kept on this device only.
-export function Guide({ role }: { role: string }) {
+// loginAt (principal only): the video comes back once after every login until the school setup is done.
+export function Guide({ role, loginAt }: { role: string; loginAt?: string }) {
   const steps = TOURS[role as Role] ?? [];
   const [mode, setMode] = useState<"off" | "video" | "tour" | "menu">("off");
   const [i, setI] = useState(0);
 
-  useEffect(() => { if (!read(KEY(role))) setMode("video"); }, [role]);
+  useEffect(() => {
+    const k = `prinqo-guide-login-${role}`;
+    if (!read(KEY(role))) { if (loginAt) write(k, loginAt); setMode("video"); return; }
+    if (!loginAt) return;
+    let seen: string | null = loginAt;
+    try { seen = localStorage.getItem(k); } catch { /* private mode: don't ask again */ }
+    if (seen === loginAt) return;
+    write(k, loginAt);
+    let live = true;
+    setupStillOpen().then((open) => { if (live && open) setMode("video"); }).catch(() => {});
+    return () => { live = false; };
+  }, [role, loginAt]);
   const done = useCallback(() => { write(KEY(role), "1"); setMode("off"); }, [role]);
   const startTour = () => { setI(0); setMode(steps.length ? "tour" : "off"); write(KEY(role), "1"); };
 
