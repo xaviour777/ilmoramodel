@@ -12,7 +12,8 @@ const num = (f: FormData, k: string) => (str(f, k) === "" ? null : Number(str(f,
 const admin = () => requireRole("principal", "owner");
 const go = (t: string, error?: string, q: Record<string, string> = {}): never => {
   revalidatePath("/principal/care");
-  redirect(`/principal/care?${new URLSearchParams({ tab: "transport", t, ...q, ...(error ? { error } : { saved: "1" }) })}`);
+  revalidatePath("/principal/transport");
+  redirect(`/principal/transport?${new URLSearchParams({ tab: "transport", t, ...q, ...(error ? { error } : { saved: "1" }) })}`);
 };
 
 export async function saveRoute(f: FormData) {

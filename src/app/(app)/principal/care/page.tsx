@@ -1,14 +1,13 @@
 import { requireRole } from "@/lib/me";
 import { createClient } from "@/lib/supabase/server";
 import { shortDate } from "@/lib/format";
-import { Tabs } from "@/components/tabs";
 import { replyFeedback } from "./actions";
 import { TransportTab } from "./transport";
 
 type Search = { tab?: string; van?: string; saved?: string; error?: string; t?: string; route?: string; login?: string };
 const STATUS: Record<string, string> = { open: "pill-orange", in_progress: "pill-blue", resolved: "pill-green" };
 
-// Complaints box and transport.
+// Complaints box; /principal/transport shows the vans part on its own (Services → Vans).
 export default async function Care({ searchParams }: { searchParams: Promise<Search> }) {
   await requireRole("principal", "owner");
   const sp = await searchParams;
@@ -47,8 +46,9 @@ export default async function Care({ searchParams }: { searchParams: Promise<Sea
   return (
     <>
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <div><h1 className="h1">Complaints &amp; transport</h1><p className="muted text-base">The complaints box, and transport: routes, vehicles, drivers, riders and live trips. Lesson observations are in Staff &amp; pay, the morning brief in Messages.</p></div>
-        <Tabs current={tab} tabs={[["feedback", "Complaints"], ["transport", "Transport"]].map(([id, label]) => ({ id, label, href: `/principal/care?tab=${id}` }))} />
+        {tab === "transport"
+          ? <div><h1 className="h1">Vans</h1><p className="muted text-base">Routes, vehicles, drivers, riders and live trips.</p></div>
+          : <div><h1 className="h1">Complaints</h1><p className="muted text-base">The complaints box. Lesson observations are in Staff &amp; pay, the morning brief in Messages.</p></div>}
       </div>
       {sp.error && <div className="notice-bad">{sp.error}</div>}
       {sp.saved && <div className="notice-ok">Saved.</div>}
