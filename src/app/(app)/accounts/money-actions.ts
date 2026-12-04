@@ -128,3 +128,44 @@ export async function editCategory(f: FormData) {
     .update({ name: str(f, "name"), is_active: f.get("is_active") === "on" }).eq("id", str(f, "category_id"));
   go("/accounts/expenses/categories", error?.message, "category");
 }
+
+// ---------- Old dues (before Prinqo) ----------
+// Each family's dues from before the school started on Prinqo, typed class by class.
+// The ledger never changes, so a new amount is saved as the difference from what is already there.
+export async function saveOldDues(f: FormData) {
+  const me = await office();
+  const supabase = await createClient();
+  const back = `/accounts/old-dues?class=${encodeURIComponent(str(f, "class_id"))}`;
+  const want = new Map<string, number>();
+  for (const [k, v] of f.entries()) {
+    if (!k.startsWith("due_")) continue;
+    const raw = String(v).replace(/[,\s]/g, "");
+    if (raw === "") { want.set(k.slice(4), 0); continue; }
+    const rs = Number(raw);
+    if (!Number.isFinite(rs) || rs < 0 || rs > 10_000_000 || Math.round(rs) !== rs) go(back, `"${String(v)}" is not a whole number of rupees.`);
+    want.set(k.slice(4), rs * 100);
+  }
+  const ids = [...want.keys()];
+  if (!ids.length) go(back);
+  // only this campus's families (RLS), and what is already saved for them
+  const [{ data: fams }, { data: have }] = await Promise.all([
+    supabase.from("families").select("id").in("id", ids).eq("campus_id", me.campus_id),
+    supabase.from("ledger_entries").select("family_id, amount_paisa").in("family_id", ids).eq("kind", "opening_balance"),
+  ]);
+  const mine = new Set((fams ?? []).map((x) => x.id as string));
+  const now = new Map<string, number>();
+  for (const r of have ?? []) now.set(r.family_id, (now.get(r.family_id) ?? 0) + Number(r.amount_paisa));
+  const rows = ids.filter((id) => mine.has(id) && want.get(id)! !== (now.get(id) ?? 0)).map((id) => {
+    const before = now.get(id) ?? 0;
+    return {
+      campus_id: me.campus_id, family_id: id, kind: "opening_balance", amount_paisa: want.get(id)! - before, created_by: me.id,
+      note: before ? `Old dues changed from Rs ${before / 100} to Rs ${want.get(id)! / 100}` : "Old dues before Prinqo",
+    };
+  });
+  if (rows.length) {
+    const { error } = await supabase.from("ledger_entries").insert(rows);
+    if (error) go(back, error.message);
+  }
+  revalidatePath("/accounts");
+  go(back, undefined, String(rows.length));
+}

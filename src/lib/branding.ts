@@ -20,6 +20,21 @@ export const getBranding = cache(async (): Promise<Branding | null> => {
   return (row as Branding | undefined) ?? null;
 });
 
+// Branding for the signed-in person's own school, so their logo and colour show
+// even when the app is opened on the plain Prinqo address. The school's own domain wins.
+export const getSchoolBranding = cache(async (): Promise<Branding | null> => {
+  const byDomain = await getBranding();
+  if (byDomain) return byDomain;
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return null;
+  const { data } = await supabase.from("profiles")
+    .select("campuses(schools(id, name, logo_url, primary_color, support_email))")
+    .eq("user_id", user.id).eq("is_active", true).limit(1).maybeSingle();
+  const school = (data?.campuses as unknown as { schools: Branding | null } | null)?.schools;
+  return school ?? null;
+});
+
 // A darker shade of the brand colour, for the flat shadow under buttons and tiles.
 export function shade(hex: string, by = 0.18) {
   const n = parseInt(hex.slice(1), 16);
