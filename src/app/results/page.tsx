@@ -55,10 +55,10 @@ export default async function ResultsPage({ searchParams }: { searchParams: Prom
       <main className="mx-auto flex max-w-[960px] flex-col gap-5 px-4 py-6">
         <section className="no-print">
           <h1 className="h1">Check your result</h1>
-          <p className="muted mt-1 text-[15px]">Enter the student ID from the admit card (for example MS-0001), pick the exam and give the date of birth. The date of birth keeps results private.</p>
+          <p className="muted mt-1 text-[15px]">Enter the student ID from the admit card (for example MS-26-0001), pick the exam and give the date of birth. The date of birth keeps results private.</p>
         </section>
         <form className="card no-print grid items-end gap-3" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))" }}>
-          <label className="field">Student ID / roll number<input className="input" name="roll" required defaultValue={sp.roll} placeholder="MS-0001" autoComplete="off" /></label>
+          <label className="field">Student ID / roll number<input className="input" name="roll" required defaultValue={sp.roll} placeholder="MS-26-0001" autoComplete="off" /></label>
           <label className="field">Exam<select className="input" name="exam" required defaultValue={sp.exam ?? list[0]?.id}>
             {list.length === 0 && <option value="">No results published yet</option>}
             {list.map((e) => <option key={e.id} value={e.id}>{e.name}{multi ? ` · ${e.school}` : ""}</option>)}</select></label>

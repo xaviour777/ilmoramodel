@@ -16,8 +16,8 @@ function loginName(raw: string) {
 export async function signIn(formData: FormData) {
   const supabase = await createClient();
   let email = loginName(String(formData.get("email") ?? ""));
-  // A student ID (e.g. MS-0001) works on the school's own web address; see class_make_logins.
-  if (/^[A-Za-z]{1,6}-\d{3,6}$/.test(email)) {
+  // A student ID (e.g. MSS-26-0001, or an older MS-0001) works on the school's own web address; see class_make_logins.
+  if (/^[A-Za-z]{1,6}(-\d{2})?-\d{3,6}$/.test(email)) {
     const { data } = await supabase.rpc("student_login_for", { p_domain: await schoolDomain(), p_code: email });
     if (typeof data === "string" && data) email = data;
   }
