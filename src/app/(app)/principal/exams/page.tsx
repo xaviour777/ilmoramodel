@@ -8,13 +8,17 @@ import { fetchAll } from "@/lib/fetch-all";
 import { BoardTarget, ExamDayTab, ExamGapsTab, MarksLogTab } from "./day";
 import { ExamFlow } from "./flow";
 import { RoadTab } from "./road";
+import { NavigatorTab } from "./navigator";
+import { moduleOn } from "@/lib/modules";
 import { PrintButton } from "@/app/print/paper-check/[id]/print-button";
 
-type Search = { tab?: string; term?: string; exam?: string; cls?: string; view?: string; show?: string; grade?: string; saved?: string; error?: string; session?: string; sec?: string; subj?: string; teacher?: string; date?: string; room?: string; q?: string; step?: string; tpl?: string; new?: string };
+type Search = { tab?: string; term?: string; exam?: string; cls?: string; view?: string; show?: string; grade?: string; saved?: string; error?: string; session?: string; sec?: string; subj?: string; teacher?: string; date?: string; room?: string; q?: string; step?: string; tpl?: string; new?: string; target?: string };
 export default async function ExamsPage({ searchParams }: { searchParams: Promise<Search> }) {
   await requireRole("principal", "owner");
   const sp = await searchParams;
-  const tab = ["results", "road", "board", "day", "gaps", "log"].includes(sp.tab ?? "") ? sp.tab! : "plan";
+  // the high-mark navigator tab comes with the AI test maker premium module
+  const nav = await moduleOn("testmaker");
+  const tab = ["results", "road", "board", "day", "gaps", "log", ...(nav ? ["nav"] : [])].includes(sp.tab ?? "") ? sp.tab! : "plan";
   const q = (o: Record<string, string | undefined>) => "/principal/exams?" + new URLSearchParams(Object.entries({ ...o }).filter(([, v]) => v) as [string, string][]);
   return (
     <>
@@ -30,6 +34,7 @@ export default async function ExamsPage({ searchParams }: { searchParams: Promis
         { id: "day", label: "Exam day", href: q({ tab: "day" }) },
         { id: "gaps", label: "Gaps and checks", href: q({ tab: "gaps" }) },
         { id: "log", label: "Marks log", href: q({ tab: "log" }) },
+        ...(nav ? [{ id: "nav", label: "High-mark navigator", href: q({ tab: "nav" }) }, { id: "maker", label: "AI test maker", href: "/teacher/paper-check/maker" }] : []),
       ]} />
       {sp.error && <div className="notice-bad">{sp.error}</div>}
       {sp.saved && tab !== "plan" && <div className="notice-ok">Saved.</div>}
@@ -40,6 +45,7 @@ export default async function ExamsPage({ searchParams }: { searchParams: Promis
       {tab === "day" && <ExamDayTab date={sp.date} roomId={sp.room} />}
       {tab === "gaps" && <ExamGapsTab />}
       {tab === "log" && <MarksLogTab q={sp.q} />}
+      {tab === "nav" && <NavigatorTab target={sp.target} cls={sp.cls} />}
     </>
   );
 }

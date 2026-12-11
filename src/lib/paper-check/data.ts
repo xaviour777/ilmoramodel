@@ -1,6 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import type { McqAnswer } from "./omr";
 import type { McqQuestion } from "./quiz";
+import type { VersionB } from "./versions";
 import { sheetTotals, testMaxMarks, type WrittenAnswer, type WrittenQuestion } from "./rubric";
 
 // Reading and saving paper-check rows. Every query runs as the signed-in person,
@@ -24,8 +25,21 @@ export type PaperTest = {
   mcq_questions: McqQuestion[];
   auto_publish: boolean;
   status: TestStatus;
+  maker: TestMakerInfo | null;
   sections: { name: string; classes: { name: string } } | null;
   subjects: { name: string } | null;
+};
+
+/** What the AI test maker saved about a test it made (null for tests typed by hand). */
+export type TestMakerInfo = {
+  chapter?: string;
+  topics?: string[];
+  language?: "en" | "ur" | "both";
+  difficulty?: string;
+  mcq_topics?: string[];
+  versions?: boolean;
+  minutes?: number;
+  b?: VersionB | null;
 };
 
 export type PaperSheet = {
@@ -38,7 +52,8 @@ export type PaperSheet = {
   answers: WrittenAnswer[];
   total: number | null;
   status: SheetStatus;
-  students: { full_name: string; roll_no: string | null } | null;
+  version?: "A" | "B";
+  students: { full_name: string; roll_no: string | null; admission_no?: string | null } | null;
 };
 
 /** Flags that keep a sheet in the check list until the teacher fixes it. */
@@ -48,7 +63,7 @@ export const hasBlockingFlag = (flags: string[]) => flags.some((f) => BLOCKING_F
 export { FLAG_LABEL } from "./data-labels";
 
 const TEST_COLS =
-  "id, campus_id, section_id, subject_id, exam_id, title, test_date, mcq_key, mcq_marks_each, options_per_mcq, questions, mcq_questions, auto_publish, status, sections(name, classes(name)), subjects(name)";
+  "id, campus_id, section_id, subject_id, exam_id, title, test_date, mcq_key, mcq_marks_each, options_per_mcq, questions, mcq_questions, auto_publish, status, maker, sections(name, classes(name)), subjects(name)";
 
 export function testLabel(t: PaperTest) {
   return `${t.sections?.classes.name ?? ""}-${t.sections?.name ?? ""} · ${t.subjects?.name ?? ""}`;
@@ -68,7 +83,7 @@ export async function loadSheets(testId: string): Promise<PaperSheet[]> {
   const supabase = await createClient();
   const { data } = await supabase
     .from("paper_sheets")
-    .select("id, test_id, student_id, mcq_answers, mcq_score, flags, answers, total, status, students(full_name, roll_no)")
+    .select("id, test_id, student_id, mcq_answers, mcq_score, flags, answers, total, status, version, students(full_name, roll_no, admission_no)")
     .eq("test_id", testId);
   return ((data ?? []) as unknown as PaperSheet[]).sort((a, b) =>
     (a.students?.roll_no ?? "").localeCompare(b.students?.roll_no ?? "", undefined, { numeric: true }),
