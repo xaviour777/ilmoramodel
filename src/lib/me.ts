@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getBranding } from "@/lib/branding";
@@ -20,7 +21,8 @@ export type Me = {
 };
 
 // The signed-in person's profile. Sends them to /login when there is none.
-export async function getMe(): Promise<Me> {
+// Cached per request, so the layout and the page share one lookup.
+export const getMe = cache(async function getMe(): Promise<Me> {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) redirect("/login");
@@ -52,7 +54,7 @@ export async function getMe(): Promise<Me> {
     combined: data.role === "principal" && !!sch?.owner_is_principal,
     login_at: user.last_sign_in_at ?? "",
   };
-}
+});
 
 // Stops a page from rendering for the wrong role.
 export async function requireRole(...roles: Role[]): Promise<Me> {
