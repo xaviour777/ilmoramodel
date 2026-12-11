@@ -7,7 +7,7 @@ import { getBranding } from "@/lib/branding";
 import { Tabs } from "@/components/tabs";
 import { ClassAddStudent } from "@/components/class-add-student";
 import { ClassLogins } from "@/components/login-slips";
-import { classExtraTabs } from "../extra-tabs";
+import { classTabs } from "../extra-tabs";
 import { classSections } from "../sections";
 
 type Kid = { id: string; full_name: string; father_name: string | null; roll_no: string | null; admission_no: string | null; photo_url: string | null; profile_id: string | null; family_id: string; families: { phone: string | null } | null };
@@ -20,8 +20,7 @@ export default async function ClassStudents({ searchParams }: { searchParams: Pr
   const sections = await classSections(me);
   const sec = sections.find((s) => s.id === sp.section) ?? sections[0];
   if (!sec) return <><h1 className="h1">My class</h1><p className="muted">You don&apos;t teach any section yet. The principal makes you class teacher in Classes.</p></>;
-  const tabs = [["grades", "Gradebook"], ["analysis", "Test analysis"], ["remedial", "Remedial"], ["message", "Message parents"]]
-    .map(([t, label]) => ({ id: t, label, href: `/teacher/class?section=${sec.id}&tab=${t}` })).concat(classExtraTabs(sec.id, await moduleOn("passport")));
+  const tabs = classTabs(sec.id, await moduleOn("passport"));
   const supabase = await createClient();
   const [{ data: kidsRaw }, { data: own }, brand, h] = await Promise.all([
     supabase.from("students").select("id, full_name, father_name, roll_no, admission_no, photo_url, profile_id, family_id, families(phone)")
@@ -44,7 +43,7 @@ export default async function ClassStudents({ searchParams }: { searchParams: Pr
   return (
     <>
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <div><h1 className="h1">My class</h1><p className="muted text-base">Students of {label}: add each child, then make logins for the whole class.</p></div>
+        <div><h1 className="h1">Students</h1><p className="muted text-base">Students of {label}: add each child, then make logins for the whole class.</p></div>
         <Tabs current="students" tabs={tabs} />
       </div>
       <div className="flex flex-wrap gap-2">{sections.map((s) => <Link key={s.id} href={`/teacher/class/students?section=${s.id}`} className="chip" style={s.id === sec.id ? { borderColor: "var(--blue-ring)", background: "var(--blue-soft)" } : undefined}>{s.label}</Link>)}</div>

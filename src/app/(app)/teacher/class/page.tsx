@@ -7,7 +7,7 @@ import { pct, shortDate, todayPK } from "@/lib/format";
 import { mobilePK, whatsappLink } from "@/lib/messages";
 import { Tabs } from "@/components/tabs";
 import { addRemedial, endRemedial, noticeToSection } from "./actions";
-import { classExtraTabs } from "./extra-tabs";
+import { classTabs } from "./extra-tabs";
 
 type Search = { section?: string; tab?: string; exam?: string; hw?: string; saved?: string; error?: string };
 type M = { exam_id: string; student_id: string; subject_id: string; obtained: number | null; is_absent: boolean };
@@ -49,13 +49,13 @@ export default async function TeacherClass({ searchParams }: { searchParams: Pro
   const avg = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
   const stuAvg = (id: string) => avg(mine.filter((m) => m.student_id === id).map(r));
   const hwDone = (id: string) => { const n = (hws ?? []).length; return n ? (hsub ?? []).filter((h) => h.student_id === id && h.submitted_at).length / n : null; };
-  const saved = sp.saved?.startsWith("remedial-") ? `${sp.saved.slice(9)} added to the remedial list.` : sp.saved === "notice" ? "Sent to the parents of the section in the app." : sp.saved ? "Saved." : null;
+  const saved = sp.saved?.startsWith("remedial-") ? `${sp.saved.slice(9)} added to the extra help list.` : sp.saved === "notice" ? "Sent to the parents of the section in the app." : sp.saved ? "Saved." : null;
 
   return (
     <>
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <div><h1 className="h1">My class</h1><p className="muted text-base">Gradebook, test analysis, remedial list and messages to parents.</p></div>
-        <Tabs current={tab} tabs={[...[["grades", "Gradebook"], ["analysis", "Test analysis"], ["remedial", "Remedial"], ["message", "Message parents"]].map(([id, label]) => ({ id, label, href: base({ tab: id }) })), ...classExtraTabs(sec.id, await moduleOn("passport"))]} />
+        <div><h1 className="h1">My class</h1><p className="muted text-base">Your class: results, children who need extra help, and messages to parents.</p></div>
+        <Tabs current={tab} tabs={classTabs(sec.id, await moduleOn("passport"))} />
       </div>
       <div className="flex flex-wrap gap-2">{sections.map((s) => <Link key={s.id} href={`/teacher/class?section=${s.id}&tab=${tab}`} className="chip" style={s.id === sec.id ? { borderColor: "var(--blue-ring)", background: "var(--blue-soft)" } : undefined}>{s.label}</Link>)}</div>
       {sp.error && <div className="notice-bad">{sp.error}</div>}
@@ -63,7 +63,7 @@ export default async function TeacherClass({ searchParams }: { searchParams: Pro
 
       {tab === "grades" && (
         <section className="card">
-          <h2 className="h2">Gradebook · {sec.label}</h2>
+          <h2 className="h2">Results · {sec.label}</h2>
           <p className="muted text-sm">Every test of this session in {subjects.map((s) => s.subjects.name).join(", ") || "your subjects"}, homework handed in, and the overall: tests 80% + homework 20%.</p>
           {K.length === 0 ? <p className="muted">No students.</p> : (
             <div className="overflow-x-auto"><table className="tbl min-w-[640px]">
@@ -110,7 +110,7 @@ export default async function TeacherClass({ searchParams }: { searchParams: Pro
                 {rows.filter((x) => x.v < 0.5 || (x.p != null && x.v - x.p <= -0.1)).sort((p, q) => p.v - q.v).map((x) => (
                   <div key={x.k.id} className="flex justify-between text-sm font-bold"><span>{x.k.full_name}</span><span style={{ color: "var(--red-ink)" }}>{pct(x.v)}{x.p != null ? ` (was ${pct(x.p)})` : ""}</span></div>
                 ))}
-                <Link href={base({ tab: "remedial" })} className="eyebrow mt-2 inline-block">Add them to the remedial list ›</Link></div>
+                <Link href={base({ tab: "remedial" })} className="eyebrow mt-2 inline-block">Add them to the extra help list ›</Link></div>
             </div>
             <p className="muted text-xs">Question-by-question detail is on the test in AI paper checking.</p>
           </section>
@@ -141,11 +141,11 @@ export default async function TeacherClass({ searchParams }: { searchParams: Pro
               {cand.length > 0 && <>
                 <label className="field">Subject<select className="input" name="subject_id"><option value="">All my subjects</option>{subjects.map((s) => <option key={s.subject_id} value={s.subject_id}>{s.subjects.name}</option>)}</select></label>
                 <label className="field">Plan<input className="input" name="plan" placeholder="Extra class Tue/Thu after school, 5 sums a day" /></label>
-                <button className="btn self-start" type="submit">Add to remedial list</button>
+                <button className="btn self-start" type="submit">Add to extra help list</button>
               </>}
             </form>
             <section className="card">
-              <h2 className="h2">Remedial list · {active.length}</h2>
+              <h2 className="h2">Extra help list · {active.length}</h2>
               {(rem ?? []).length === 0 && <p className="muted">No one yet.</p>}
               {(rem ?? []).map((x) => {
                 const k = K.find((q) => q.id === x.student_id); const b = before(x.student_id, x.started_on), s = since(x.student_id, x.started_on);

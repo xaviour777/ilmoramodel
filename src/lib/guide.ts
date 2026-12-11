@@ -38,9 +38,9 @@ export const TOURS: Record<Role, Step[]> = {
     { title: "Welcome", body: "A quick tour of your day." },
     { sel: '[data-guide="setup-card"]', title: "Start here", body: "Your first things to do, in order. Press Show me and a hand points to the place to press." },
     { sel: P("/teacher"), title: "Attendance", body: "Mark your class every morning. Parents of absent children get a message." },
+    { sel: P("/teacher/class/students"), title: "Students", body: "Add the children of your class, make their logins and message parents." },
     { sel: P("/teacher/homework"), title: "Homework", body: "Give homework; it reaches every parent's phone." },
     { sel: P("/teacher/marks"), title: "Marks", body: "Enter test and exam marks." },
-    { sel: P("/teacher/plans"), title: "Lessons", body: "Weekly plans, the whole-year syllabus and today's lesson diary." },
     { sel: "[data-guide-help]", title: "Help is here", body: "Press ? to see this again." },
   ],
   parent: [
