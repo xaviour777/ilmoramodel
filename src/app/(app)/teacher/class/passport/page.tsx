@@ -7,7 +7,7 @@ import { Tabs } from "@/components/tabs";
 import { Flash } from "@/components/flash";
 import { KIND_ICON, KIND_LABEL } from "@/lib/learning";
 import { addPassportItem, decidePassportItem } from "@/app/(app)/passport/actions";
-import { classExtraTabs } from "../extra-tabs";
+import { classTabs } from "../extra-tabs";
 import { classSections } from "../sections";
 
 type Item = { id: string; kind: string; title: string; body: string | null; happened_on: string; status: string; link_url: string | null; student_id: string; subjects: { name: string } | null; students: { full_name: string } | null };
@@ -19,8 +19,7 @@ export default async function ClassPassport({ searchParams }: { searchParams: Pr
   const sp = await searchParams;
   const sections = await classSections(me);
   const sec = sections.find((s) => s.id === sp.section) ?? sections[0];
-  const tabs = (id: string) => [["grades", "Gradebook"], ["analysis", "Test analysis"], ["remedial", "Remedial"], ["message", "Message parents"]]
-    .map(([t, label]) => ({ id: t, label, href: `/teacher/class?section=${id}&tab=${t}` })).concat(classExtraTabs(id));
+  const tabs = (id: string) => classTabs(id);
   if (!sec) return <><h1 className="h1">My class</h1><p className="muted">You don&apos;t teach any section yet.</p></>;
   const supabase = await createClient();
   const back = `/teacher/class/passport?section=${sec.id}`;

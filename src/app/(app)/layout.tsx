@@ -15,6 +15,7 @@ import { Guide } from "@/components/guide";
 import { Pointer } from "@/components/pointer";
 import { Suspense } from "react";
 import { moduleOn } from "@/lib/modules";
+import { aiStatus } from "@/lib/ai";
 import { PRINCIPAL_GROUPS } from "@/components/principal-groups";
 import { cookies } from "next/headers";
 import { switchMode } from "./mode-actions";
@@ -45,12 +46,13 @@ const NAV: Record<Role, NavItem[]> = {
     { href: "/principal/reports", label: "Reports", icon: "star" },
   ],
   teacher: [
+    // first four are the phone's bottom bar; the rest sit under "More"
     { href: "/teacher", label: "Attendance", icon: "check", also: ["/teacher/scan"] },
+    { href: "/teacher/class/students", label: "Students", icon: "people", also: ["/teacher/class"] },
     { href: "/teacher/homework", label: "Homework", icon: "book" },
     { href: "/teacher/marks", label: "Marks", icon: "star" },
-    { href: "/teacher/class", label: "My class", icon: "people" },
-    { href: "/teacher/plans", label: "Lessons", icon: "book", also: ["/teacher/diary"] },
-    { href: "/teacher/paper-check", label: "Papers & AI", icon: "pencil", also: ["/teacher/tutor-report"] },
+    { href: "/teacher/plans", label: "Lesson plans", icon: "book", also: ["/teacher/diary"] },
+    { href: "/teacher/paper-check", label: "AI paper checking", icon: "pencil", also: ["/teacher/tutor-report"] },
     { href: "/teacher/leave", label: "Leave & pay", icon: "clock" },
     { href: "/teacher/requests", label: "Parents' requests", icon: "people" },
     { href: "/feedback", label: "Suggestions", icon: "chat" },
@@ -94,7 +96,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             <form action={signOut}><button className="muted px-3 py-2 underline" type="submit">Sign out</button></form>
           </div>
         </div>
-        <Nav items={(await moduleOn("board")) ? NAV[me.role] : NAV[me.role].filter((i) => !i.href.endsWith("/board"))} />
+        <Nav bar={me.role === "teacher"} items={await navFor(me.role)} />
         <div className="flex flex-wrap items-center gap-2 px-3">{(me.role === "parent" || me.role === "student") && <UrduSwitch urduFirst={me.role === "parent"} />}<PushToggle /></div>
         <div className="mt-4 hidden border-t-2 px-3 pt-3 text-[13px] font-bold lg:block" style={{ borderColor: "var(--line)", color: "var(--muted)" }}>
           <Link href="/profile" className="flex items-center gap-2.5 hover:underline">
@@ -104,11 +106,20 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           <div className="mt-2 flex gap-3"><Link href="/profile" className="underline">My profile</Link><form action={signOut}><button className="underline" type="submit">Sign out</button></form></div>
         </div>
       </aside>
-      <main className="flex min-w-0 flex-1 flex-col gap-5">{STAFF.includes(me.role) && <PlatformBanner />}{children}</main>
+      <main className={`flex min-w-0 flex-1 flex-col gap-5 ${me.role === "teacher" ? "pb-24 lg:pb-0" : ""}`}>{STAFF.includes(me.role) && <PlatformBanner />}{children}</main>
       {me.role !== "driver" && <Guide role={me.role} />}
       <Suspense fallback={null}><Pointer /></Suspense>
     </div>
   );
+}
+
+// Pages a module or setting has switched off are left out of the menu.
+async function navFor(role: Role) {
+  let items = NAV[role];
+  if (!(await moduleOn("board"))) items = items.filter((i) => !i.href.endsWith("/board"));
+  // AI paper checking only once the school has turned AI on (Settings → AI)
+  if (role === "teacher" && !(await aiStatus(await createClient()))?.ready) items = items.filter((i) => i.href !== "/teacher/paper-check");
+  return items;
 }
 
 async function PrincipalShell({ me, children }: { me: Awaited<ReturnType<typeof getMe>>; children: React.ReactNode }) {
