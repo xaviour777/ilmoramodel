@@ -6,7 +6,7 @@ import { pushVia } from "@/lib/push";
 // Phone alerts after the board has saved a mark or an SOS (the database picks who gets them).
 export async function alertSos(sosId: string, van: string) {
   await requireRole("driver", "principal", "owner");
-  return pushVia("sos_push_targets", { p_sos: sosId }, { title: `SOS from ${van}`, body: "The driver pressed SOS. Open Transport to see where the van is and call the driver.", url: "/principal/care?tab=transport" });
+  return pushVia("sos_push_targets", { p_sos: sosId }, { title: `SOS from ${van}`, body: "The driver pressed SOS. Open Transport to see where the van is and call the driver.", url: "/principal/transport?tab=transport" });
 }
 
 export async function alertFamily(van: string, vanName: string, student: string, name: string, kind: string) {
