@@ -59,8 +59,6 @@ export async function ClassesOverview({ classId, level }: { classId?: string; le
   const total = s.sections.reduce((t, x) => t + x.students, 0), seats = s.sections.reduce((t, x) => t + (x.capacity ?? 0), 0);
   const teachers = s.staff.filter((t) => t.role === "teacher").length;
   const notStarted = groups.filter((g) => !g.started).length;
-  const offered = new Set(s.classes.map((c) => c.program).filter(Boolean));
-  const ideas = PROGRAMS.filter((x) => !offered.has(x.program));
   const href = (o: { lv?: string; class?: string }) => "/principal/classes?" + new URLSearchParams(Object.entries({ tab: "classes", lv: lv === "all" ? undefined : lv, ...o }).filter(([, v]) => v) as [string, string][]);
   const insight = sel && [
     sel.started ? `${sel.students} of ${sel.seats || "—"} seats taken in ${sel.secs.length} section${sel.secs.length === 1 ? "" : "s"}.` : "Not started yet: add a section to open admissions.",
@@ -190,20 +188,6 @@ export async function ClassesOverview({ classId, level }: { classId?: string; le
           <button className="btn self-start" type="submit">Add</button>
         </form>
         <div className="flex min-w-0 flex-[2_1_320px] flex-col gap-5">
-          <div className="card">
-            <h2 className="h2">Programs you could offer</h2>
-            <p className="muted text-[13px]">Added as &ldquo;Not started&rdquo;; add a section when admissions open.</p>
-            {ideas.map((x) => (
-              <form key={x.program} action={addProgram}>
-                <Row>
-                  {(["name", "program", "level", "board", "sort"] as const).map((k) => <input key={k} type="hidden" name={k} value={String(x[k])} />)}
-                  <span className="flex-1 font-bold">{x.name} · {x.program}<span className="muted block text-[12px]">{levelLabel(x.level)} · {x.board}</span></span>
-                  <button className="btn-ghost" style={sm} type="submit">Add</button>
-                </Row>
-              </form>
-            ))}
-            {ideas.length === 0 && <Empty>All common programs are added.</Empty>}
-          </div>
           <form action={createSubject} className="card flex flex-col gap-2.5">
             <h2 className="h2">Subjects</h2>
             <div className="flex flex-wrap gap-1.5">{s.subjects.map((x) => <span key={x.id} className="tagx">{x.name}</span>)}</div>
