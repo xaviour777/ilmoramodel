@@ -53,6 +53,9 @@ export default async function StudentsPage({ searchParams }: { searchParams: Pro
   const lowIds = en.filter((s) => (avg(s.id) ?? 1) < 0.5).map((s) => s.id);
   const atRisk = new Set([...absentIds, ...lowIds]);
   const { data: nextId } = await supabase.rpc("peek_student_code");
+  // roll no starts as "MSS-26-" + the same number as the new student ID; only the digits are typed
+  const idParts = typeof nextId === "string" ? nextId.match(/^(.*-)(\d+)$/) : null;
+  const rollPrefix = idParts?.[1] ?? "", rollNext = idParts?.[2] ?? "";
   const { count: signups } = await supabase.from("signup_requests").select("id", { count: "exact", head: true }).eq("status", "pending");
   const { count: leftThisSession } = await supabase.from("students").select("id", { count: "exact", head: true }).neq("status", "enrolled").gte("left_on", sessionStart);
 
@@ -206,13 +209,22 @@ export default async function StudentsPage({ searchParams }: { searchParams: Pro
           <label className="field">Class
             <select className="input" name="section_id" required>{secs.map((s) => <option key={s.id} value={s.id}>{s.classes.name}-{s.name}</option>)}</select>
           </label>
-          <label className="field">Roll no<input className="input" name="roll_no" /></label>
+          {rollPrefix ? (
+            <label className="field">Roll no
+              <span className="flex items-stretch">
+                <span className="input flex w-auto items-center rounded-r-none border-r-0 bg-[#f8fafc] font-black">{rollPrefix}</span>
+                <input className="input min-w-0 flex-1 rounded-l-none" name="roll_digits" inputMode="numeric" pattern="[0-9]*" defaultValue={rollNext} aria-label="Roll number digits" />
+              </span>
+              <input type="hidden" name="roll_prefix" value={rollPrefix} />
+            </label>
+          ) : <label className="field">Roll no<input className="input" name="roll_no" /></label>}
           <label className="field">Gender
             <select className="input" name="gender" defaultValue=""><option value="">Not set</option><option value="male">Boy</option><option value="female">Girl</option></select>
           </label>
           <label className="field">Date of birth<input className="input" type="date" name="date_of_birth" /></label>
           <label className="field">Father / guardian<input className="input" name="guardian_name" /></label>
           <label className="field">Parent&apos;s mobile<input className="input" name="phone" inputMode="tel" required placeholder="03001234567" /></label>
+          <label className="field">Student&apos;s mobile (if any)<input className="input" name="student_phone" inputMode="tel" placeholder="03001234567" /></label>
           <label className="field">Address<input className="input" name="address" /></label>
         </div>
         <button className="btn self-start" type="submit">Add student</button>
