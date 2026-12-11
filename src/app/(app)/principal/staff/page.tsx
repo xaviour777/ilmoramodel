@@ -82,7 +82,7 @@ export default async function StaffPage({ searchParams }: { searchParams: Promis
     <>
       <PageHead kick="School · Staff" title="Staff, leave and salaries" sub="Track attendance and leave over any period, cover periods, and run monthly salaries.">
         <Link href="/print/payslip/sheet" target="_blank" className="btn-ghost">Salary sheet</Link>
-        <Link href="#add" className="btn">Add staff member</Link>
+        <Link href={tab === "staff" ? "#add" : "/principal/staff#add"} className="btn">Add staff member</Link>
       </PageHead>
       <StaffTabs current={tab} />
       {sp.error && <div className="notice-bad">{sp.error}</div>}

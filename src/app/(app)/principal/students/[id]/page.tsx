@@ -411,6 +411,7 @@ async function Profile({ s, fam, id, campusId }: { s: Stu; fam: Fam; id: string;
               <select className="input" name="gender" defaultValue={v("gender")}><option value="">Not set</option><option value="male">Boy</option><option value="female">Girl</option></select>
             </label>
             <label className="field">Date of birth<input className="input" type="date" name="date_of_birth" defaultValue={v("date_of_birth")} /></label>
+            <label className="field">Student&apos;s mobile<input className="input" name="student_phone" inputMode="tel" placeholder="03001234567" defaultValue={v("phone")} /></label>
           </div>
           <p className="muted">To mark a student as left, struck off or passed out, use the “Leave / re-join” tab, so the date and reason are kept.</p>
           <button className="btn self-start" type="submit">Save student</button>

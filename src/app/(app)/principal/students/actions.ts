@@ -19,6 +19,10 @@ export async function addStudent(f: FormData) {
   const supabase = await createClient();
   const phone = str(f, "phone");
   if (!mobilePK(phone)) redirect(`/principal/students?error=${encodeURIComponent("Write the parent's mobile like 03001234567.")}`);
+  const studentPhone = str(f, "student_phone");
+  if (studentPhone && !mobilePK(studentPhone)) redirect(`/principal/students?error=${encodeURIComponent("Write the student's mobile like 03001234567.")}`);
+  const digits = str(f, "roll_digits").replace(/\D/g, "");
+  const rollNo = str(f, "roll_prefix") ? (digits ? str(f, "roll_prefix") + digits : "") : str(f, "roll_no");
   let { data: fam } = await supabase.from("families").select("id").eq("phone", phone).maybeSingle();
   if (!fam) {
     const res = await supabase.from("families").insert({
@@ -29,8 +33,8 @@ export async function addStudent(f: FormData) {
   }
   const { data: stu, error } = await supabase.from("students").insert({
     campus_id: me.campus_id, family_id: fam!.id, section_id: str(f, "section_id") || null, full_name: str(f, "full_name"),
-    roll_no: str(f, "roll_no") || null, gender: str(f, "gender") || null,
-    date_of_birth: str(f, "date_of_birth") || null,
+    roll_no: rollNo || null, gender: str(f, "gender") || null,
+    date_of_birth: str(f, "date_of_birth") || null, ...(studentPhone ? { phone: studentPhone } : {}),
   }).select("id").single();
   if (error) redirect(`/principal/students?error=${encodeURIComponent(error.message)}`);
   revalidatePath("/principal/students");
@@ -44,10 +48,13 @@ export async function saveStudent(f: FormData) {
   const back = `/principal/students/${id}`;
   // leaving and re-joining go through the "Leave / re-join" tab, so the date and reason are kept
   const status = STATUSES.includes(str(f, "status")) ? { status: str(f, "status") } : {};
+  const studentPhone = str(f, "student_phone");
+  if (studentPhone && !mobilePK(studentPhone)) redirect(`${back}?error=${encodeURIComponent("Write the student's mobile like 03001234567.")}`);
   const { error } = await supabase.from("students").update({
     full_name: str(f, "full_name"), roll_no: str(f, "roll_no") || null,
     gender: str(f, "gender") || null, date_of_birth: str(f, "date_of_birth") || null,
     section_id: str(f, "section_id") || null, ...status,
+    ...(f.has("student_phone") ? { phone: studentPhone || null } : {}),
   }).eq("id", id);
   if (error) redirect(`${back}?error=${encodeURIComponent(error.message)}`);
   revalidatePath("/principal/students");

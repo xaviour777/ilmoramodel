@@ -1,6 +1,15 @@
 {
+  "regions": [
+    "syd1"
+  ],
   "crons": [
-    { "path": "/api/cron/brief", "schedule": "0 2 * * 1-6" },
-    { "path": "/api/cron/flows", "schedule": "0 4 * * *" }
+    {
+      "path": "/api/cron/brief",
+      "schedule": "0 2 * * 1-6"
+    },
+    {
+      "path": "/api/cron/flows",
+      "schedule": "0 4 * * *"
+    }
   ]
 }
