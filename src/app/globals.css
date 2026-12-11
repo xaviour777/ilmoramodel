@@ -173,7 +173,8 @@ body {
     border-color: var(--line); color: var(--muted);
   }
   .seg input:focus-visible + span { outline: 3px solid var(--blue); outline-offset: 2px; }
-  .seg.p input:checked + span { background: var(--green); border-color: var(--green-lip); color: #fff; box-shadow: 0 3px 0 var(--green-lip); }
+  /* present is always green, whatever the school colour */
+  .seg.p input:checked + span { background: #58cc02; border-color: #46a302; color: #fff; box-shadow: 0 3px 0 #46a302; }
   .seg.a input:checked + span { background: var(--red); border-color: #d33131; color: #fff; box-shadow: 0 3px 0 #d33131; }
   .seg.l input:checked + span { background: var(--orange); border-color: #cd7900; color: #fff; box-shadow: 0 3px 0 #cd7900; }
   .seg.v input:checked + span { background: var(--purple); border-color: #a568cc; color: #fff; box-shadow: 0 3px 0 #a568cc; }
