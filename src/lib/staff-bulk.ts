@@ -7,7 +7,7 @@ import { mobilePK } from "@/lib/messages";
 import { tempPassword, showLogin } from "@/lib/temp-password";
 
 export type BulkRow = {
-  line: number; name: string; phone: string; role: string; cls: string;
+  line: number; name: string; phone: string; role: string; cls: string; email: string;
   status: "added" | "skipped" | "error"; note: string; code?: string; login?: string; password?: string;
 };
 export type BulkState = { rows?: BulkRow[]; error?: string } | null;
@@ -16,13 +16,14 @@ const ROLES: Record<string, string> = { teacher: "teacher", t: "teacher", accoun
 const norm = (s: string) => s.toLowerCase().replace(/^class\s*/, "").replace(/[^a-z0-9]/g, "");
 
 // One line per person, pasted from Excel or a CSV file:
-//   Name, Mobile, Role (teacher/accountant, empty = teacher), Class teacher of (e.g. "Class 5-A", empty = none)
+//   Name, Mobile, Role (teacher/accountant, empty = teacher), Class teacher of (e.g. "Class 5-A", empty = none),
+//   Login ID (optional email such as aneesa@modelschool.edu.pk; empty = login on the mobile number)
 function parse(text: string) {
   return text.split(/\r?\n/).map((raw, i) => ({ raw: raw.trim(), line: i + 1 }))
     .filter((r) => r.raw)
     .map(({ raw, line }) => {
       const cells = (raw.includes("\t") ? raw.split("\t") : raw.split(",")).map((c) => c.trim().replace(/^"|"$/g, ""));
-      return { line, name: cells[0] ?? "", phone: cells[1] ?? "", role: (cells[2] ?? "").toLowerCase(), cls: cells[3] ?? "" };
+      return { line, name: cells[0] ?? "", phone: cells[1] ?? "", role: (cells[2] ?? "").toLowerCase(), cls: cells[3] ?? "", email: (cells[4] ?? "").toLowerCase() };
     })
     // a header row from the template
     .filter((r) => !(r.line === 1 && /name/i.test(r.name) && /mobile|phone/i.test(r.phone)));
@@ -46,12 +47,13 @@ export async function bulkAddStaff(_prev: BulkState, f: FormData): Promise<BulkS
   type Sec = { id: string; name: string; class_teacher_id: string | null; classes: { name: string } };
   const sections = (secs ?? []) as unknown as Sec[];
 
-  // "Class 5-A", "5 A", "5A", "Nursery-B", or just "Class 5" when it has one section
+  // "Class 5-A", "5 A", "5A", "Nursery-B", "Class 9-Green", "9th Green", or just "Class 5" when it has one section
   const findSection = (txt: string): Sec | string => {
     const t = txt.trim();
-    const m = t.match(/^(.*?)(?:[\s\-\/]+|(?<=\d))([A-Za-z])$/);
     const tries: [string, string | null][] = [[norm(t), null]];
-    if (m) tries.unshift([norm(m[1]), m[2].toLowerCase()]);
+    const word = t.match(/^(.*\S)[\s\-\/]+([A-Za-z]+)$/), letter = t.match(/^(.*\d)([A-Za-z])$/);
+    if (letter) tries.unshift([norm(letter[1]), letter[2].toLowerCase()]);
+    if (word) tries.unshift([norm(word[1]), word[2].toLowerCase()]);
     for (const [c, s] of tries) {
       const inClass = sections.filter((x) => norm(x.classes.name) === c);
       if (!inClass.length) continue;
@@ -72,6 +74,7 @@ export async function bulkAddStaff(_prev: BulkState, f: FormData): Promise<BulkS
     if (!intl) { row.note = "Mobile number is not right. Write it like 03001234567."; continue; }
     if (!["teacher", "accountant"].includes(row.role)) { row.note = "Role must be teacher or accountant."; continue; }
     if (taken.has(intl)) { row.status = "skipped"; row.note = "Already added (same mobile)."; continue; }
+    if (r.email && !/^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/.test(r.email)) { row.note = "Login ID must be an email like aneesa@modelschool.edu.pk."; continue; }
 
     let sec: Sec | null = null;
     if (r.cls) {
@@ -82,7 +85,7 @@ export async function bulkAddStaff(_prev: BulkState, f: FormData): Promise<BulkS
     }
 
     const { data: p, error } = await supabase.from("profiles")
-      .insert({ campus_id: me.campus_id, role: row.role, full_name: r.name, phone: "0" + intl.slice(2) })
+      .insert({ campus_id: me.campus_id, role: row.role, full_name: r.name, phone: "0" + intl.slice(2), ...(r.email ? { email: r.email } : {}) })
       .select("id, employee_code").single();
     if (error || !p) { row.note = error?.message ?? "Could not add."; continue; }
     taken.add(intl);

@@ -71,7 +71,7 @@ export function StaffBulk({ school, site }: { school: string; site: string }) {
     <form action={run} className="card flex flex-col gap-3">
       <div>
         <h2 className="h2">Add many staff at once</h2>
-        <p className="muted text-[13px]">One person per line, in this order: <b>Name, Mobile, Role, Class teacher of</b>. Copy the columns from Excel and paste here, or pick a CSV file. Role can be teacher or accountant (empty means teacher). Leave the class empty for subject teachers.</p>
+        <p className="muted text-[13px]">One person per line, in this order: <b>Name, Mobile, Role, Class teacher of, Login ID</b>. Copy the columns from Excel and paste here, or pick a CSV file. Role can be teacher or accountant (empty means teacher). Leave the class empty for subject teachers. Login ID is optional (an email such as aneesa@modelschool.edu.pk); empty means the teacher signs in with their mobile number.</p>
       </div>
       <pre className="muted rounded-[10px] bg-[#f4f6f8] p-2 text-[12px]">{"Ayesha Khan, 03001234567, teacher, Class 5-A\nUsman Ali, 03111234567, teacher, Nursery\nBilal Ahmed, 03211234567, accountant,"}</pre>
       <div className="flex flex-wrap items-center gap-3">
@@ -81,7 +81,7 @@ export function StaffBulk({ school, site }: { school: string; site: string }) {
         <a className="text-[13px] font-bold underline" href="/templates/staff-list.csv" download>Download the Excel/CSV template</a>
       </div>
       <textarea name="rows" className="input min-h-[220px] font-mono text-[13px]" value={text} onChange={(e) => setText(e.target.value)}
-        placeholder="Name, Mobile, Role, Class teacher of" aria-label="Staff list" />
+        placeholder="Name, Mobile, Role, Class teacher of, Login ID" aria-label="Staff list" />
       <label className="flex items-center gap-2 text-[14px]"><input type="checkbox" name="logins" defaultChecked /> Make a login for each person (their mobile number)</label>
       <div className="flex flex-wrap items-center gap-3">
         <button className="btn" type="submit" disabled={pending || !text.trim()}>{pending ? "Adding… this can take a minute" : `Add ${text.split(/\r?\n/).filter((l) => l.trim()).length || ""} staff`}</button>
