@@ -10,7 +10,7 @@ export type BulkRow = {
   line: number; name: string; phone: string; role: string; cls: string; email: string;
   status: "added" | "skipped" | "error"; note: string; code?: string; login?: string; password?: string;
 };
-export type BulkState = { rows?: BulkRow[]; error?: string } | null;
+export type BulkState = { rows?: BulkRow[]; error?: string; reset?: boolean } | null;
 
 const ROLES: Record<string, string> = { teacher: "teacher", t: "teacher", accountant: "accountant", accounts: "accountant", office: "accountant" };
 const norm = (s: string) => s.toLowerCase().replace(/^class\s*/, "").replace(/[^a-z0-9]/g, "");
@@ -105,4 +105,26 @@ export async function bulkAddStaff(_prev: BulkState, f: FormData): Promise<BulkS
   revalidatePath("/principal/staff");
   revalidatePath("/principal/classes");
   return { rows: out };
+}
+
+// Forgot to print the slips? New passwords for the picked staff of this campus, shown once as slips.
+export async function resetStaffLogins(_prev: BulkState, f: FormData): Promise<BulkState> {
+  const me = await requireRole("principal", "owner");
+  const supabase = await createClient();
+  const ids = f.getAll("ids").map(String).filter(Boolean);
+  if (!ids.length) return { error: "Tick at least one person." };
+  const { data: people } = await supabase.from("profiles")
+    .select("id, full_name, phone, role, employee_code, user_id")
+    .eq("campus_id", me.campus_id).in("role", ["teacher", "accountant"]).in("id", ids).order("employee_code");
+  const out: BulkRow[] = [];
+  for (const [i, p] of (people ?? []).entries()) {
+    const row: BulkRow = { line: i + 1, name: p.full_name, phone: p.phone ?? "", role: p.role, cls: "", email: "", status: "added", note: "", code: p.employee_code ?? undefined };
+    const password = tempPassword();
+    const { data: login, error } = await supabase.rpc("school_set_login", { p_profile: p.id, p_password: password });
+    if (error) { row.status = "error"; row.note = error.message; }
+    else { row.login = showLogin(String(login ?? "")); row.password = password; }
+    out.push(row);
+  }
+  revalidatePath("/principal/staff");
+  return { rows: out, reset: true };
 }

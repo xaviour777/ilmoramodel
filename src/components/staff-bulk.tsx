@@ -1,14 +1,18 @@
 "use client";
 
 import { useActionState, useState } from "react";
-import { bulkAddStaff, type BulkState } from "@/lib/staff-bulk";
+import { bulkAddStaff, resetStaffLogins, type BulkState } from "@/lib/staff-bulk";
+
+export type StaffPerson = { id: string; name: string; code: string | null; login: boolean };
 
 // Staff → Add many: paste from Excel or pick a CSV, add everyone, then print login slips.
 // Passwords are shown only on this screen, once; nothing stores them.
-export function StaffBulk({ school, site }: { school: string; site: string }) {
+export function StaffBulk({ school, site, staff }: { school: string; site: string; staff: StaffPerson[] }) {
   const [state, run, pending] = useActionState<BulkState, FormData>(bulkAddStaff, null);
+  const [resetState, runReset, resetting] = useActionState<BulkState, FormData>(resetStaffLogins, null);
   const [text, setText] = useState("");
-  const rows = state?.rows ?? [];
+  const isReset = !!resetState?.rows?.length;
+  const rows = (isReset ? resetState?.rows : state?.rows) ?? [];
   const added = rows.filter((r) => r.status === "added");
   const problems = rows.filter((r) => r.status !== "added");
 
@@ -25,12 +29,12 @@ export function StaffBulk({ school, site }: { school: string; site: string }) {
         <section className="card flex flex-col gap-3">
           <div className="no-print flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h2 className="h2">{added.length} added{problems.length ? ` · ${problems.length} need a look` : ""}</h2>
+              <h2 className="h2">{added.length} {isReset ? "new passwords" : "added"}{problems.length ? ` · ${problems.length} need a look` : ""}</h2>
               <p className="muted text-[13px]">Login passwords are shown only now. Print the slips or send each one on WhatsApp before you leave this page.</p>
             </div>
             <div className="flex gap-2">
               {added.some((r) => r.password) && <button type="button" className="btn" onClick={() => print()}>Print login slips</button>}
-              <button type="button" className="btn-ghost" onClick={() => location.reload()}>Add more</button>
+              <button type="button" className="btn-ghost" onClick={() => location.reload()}>{isReset ? "Done" : "Add more"}</button>
             </div>
           </div>
           {problems.length > 0 && (
@@ -68,6 +72,7 @@ export function StaffBulk({ school, site }: { school: string; site: string }) {
   }
 
   return (
+    <div className="flex flex-col gap-4">
     <form action={run} className="card flex flex-col gap-3">
       <div>
         <h2 className="h2">Add many staff at once</h2>
@@ -89,5 +94,27 @@ export function StaffBulk({ school, site }: { school: string; site: string }) {
       </div>
       <p className="muted text-[12px]">Each person gets a staff ID (like MT-0001) that never changes. Someone already added with the same mobile is skipped, so you can paste the list again safely.</p>
     </form>
+    {staff.length > 0 && (
+      <form action={runReset} className="card flex flex-col gap-3">
+        <div>
+          <h2 className="h2">Forgot to print the slips?</h2>
+          <p className="muted text-[13px]">Old passwords can&apos;t be shown again. Tick the people below to give them new passwords; their slips come up to print or send on WhatsApp. Their old password stops working.</p>
+        </div>
+        <div className="grid gap-1.5 sm:grid-cols-2 lg:grid-cols-3">
+          {staff.map((p) => (
+            <label key={p.id} className="flex items-center gap-2 text-[14px]">
+              <input type="checkbox" name="ids" value={p.id} defaultChecked={p.login} />
+              <span className="font-bold">{p.name}</span>{p.code && <span className="muted text-[12px]">{p.code}</span>}
+              {!p.login && <span className="muted text-[12px]">· no login yet</span>}
+            </label>
+          ))}
+        </div>
+        <div className="flex flex-wrap items-center gap-3">
+          <button className="btn-ghost" type="submit" disabled={resetting}>{resetting ? "Making new passwords…" : "Make new passwords and slips"}</button>
+          {resetState?.error && <span className="text-[13px] font-extrabold text-[#b91c1c]">{resetState.error}</span>}
+        </div>
+      </form>
+    )}
+    </div>
   );
 }
