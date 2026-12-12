@@ -47,20 +47,15 @@ export async function bulkAddStaff(_prev: BulkState, f: FormData): Promise<BulkS
   type Sec = { id: string; name: string; class_teacher_id: string | null; classes: { name: string } };
   const sections = (secs ?? []) as unknown as Sec[];
 
-  // "Class 5-A", "5 A", "5A", "Nursery-B", "Class 9-Green", "9th Green", or just "Class 5" when it has one section
+  // "Class 5-A", "5 A", "5A", "Nursery-B", "Class 9-Green", "Class 3-Girls Pink", or just "Class 5" when it has one section
   const findSection = (txt: string): Sec | string => {
-    const t = txt.trim();
-    const tries: [string, string | null][] = [[norm(t), null]];
-    const word = t.match(/^(.*\S)[\s\-\/]+([A-Za-z]+)$/), letter = t.match(/^(.*\d)([A-Za-z])$/);
-    if (letter) tries.unshift([norm(letter[1]), letter[2].toLowerCase()]);
-    if (word) tries.unshift([norm(word[1]), word[2].toLowerCase()]);
-    for (const [c, s] of tries) {
-      const inClass = sections.filter((x) => norm(x.classes.name) === c);
-      if (!inClass.length) continue;
-      if (s) { const hit = inClass.find((x) => x.name.toLowerCase() === s); if (hit) return hit; continue; }
-      if (inClass.length === 1) return inClass[0];
-      return `${inClass[0].classes.name} has ${inClass.length} sections: write the section too, e.g. ${inClass[0].classes.name}-${inClass[0].name}.`;
-    }
+    const t = txt.trim(), key = norm(t);
+    const exact = sections.filter((x) => norm(x.classes.name) + norm(x.name) === key);
+    if (exact.length === 1) return exact[0];
+    if (exact.length > 1) return `"${t}" matches more than one section. Write it like ${exact[0].classes.name}-${exact[0].name}.`;
+    const inClass = sections.filter((x) => norm(x.classes.name) === key);
+    if (inClass.length === 1) return inClass[0];
+    if (inClass.length > 1) return `${inClass[0].classes.name} has ${inClass.length} sections: write the section too, e.g. ${inClass[0].classes.name}-${inClass[0].name}.`;
     return `No class "${t}" in this campus. Add it in Classes first, or fix the spelling.`;
   };
 
