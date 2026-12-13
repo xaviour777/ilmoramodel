@@ -19,6 +19,7 @@ export async function saveAssistant(f: FormData) {
   const { error } = await sb.from("campus_settings").update({
     wa_bot_staff: f.get("wa_bot_staff") === "on",
     wa_bot_admissions: f.get("wa_bot_admissions") === "on",
+    wa_bot_voice: f.get("wa_bot_voice") === "on",
     wa_bot_info: String(f.get("wa_bot_info") ?? "").trim().slice(0, 4000) || null,
   }).eq("campus_id", me.campus_id);
   back(error?.message);

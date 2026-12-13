@@ -20,7 +20,9 @@ type MetaBody = { entry?: { id?: string; changes?: { field?: string; value?: {
   statuses?: { id?: string; status?: string; errors?: { code?: number; title?: string; message?: string; error_data?: { details?: string } }[] }[];
   event?: string; message_template_id?: number | string; message_template_name?: string; message_template_language?: string; reason?: string | null;
   contacts?: { profile?: { name?: string }; wa_id?: string }[];
-  messages?: { from?: string; id?: string; type?: string; text?: { body?: string }; audio?: { id?: string; mime_type?: string } }[];
+  messages?: { from?: string; id?: string; type?: string; text?: { body?: string }; audio?: { id?: string; mime_type?: string };
+    interactive?: { type?: string; button_reply?: { id?: string; title?: string }; list_reply?: { id?: string; title?: string } };
+    button?: { payload?: string; text?: string } }[];
 } }[] }[] };
 
 // Every school's own WhatsApp Business number posts here (Meta Cloud API webhook): new messages,
@@ -99,17 +101,21 @@ export async function POST(req: Request) {
     // new messages from parents or staff
     const pid = v.metadata?.phone_number_id;
     if (!pid || !v.messages?.length) continue;
-    const cs = campuses.find((x) => x.whatsapp_phone_number_id === pid);
+    const same = campuses.filter((x) => x.whatsapp_phone_number_id === pid && secretOf.get(x.campus_id)?.whatsapp_token);
+    const cs = same[0];
     if (!cs) continue;
     const token = secretOf.get(cs.campus_id)?.whatsapp_token;
     if (!token) continue;
     for (const m of v.messages) {
       const from = mobilePK(m.from);
-      if (!from || !m.id || (m.type !== "text" && m.type !== "audio")) continue;
+      // a tapped button or menu row comes back as its id ("yes", "q:fee"), handled like typed text
+      const tapped = m.interactive?.button_reply?.id ?? m.interactive?.list_reply?.id ?? m.button?.payload ?? m.button?.text ?? null;
+      if (!from || !m.id || (m.type !== "text" && m.type !== "audio" && !tapped)) continue;
       const inb: Inbound = {
         campusId: cs.campus_id, channel: { kind: "meta", phoneNumberId: pid, token }, from, msgId: `meta:${m.id}`,
         name: v.contacts?.find((x) => x.wa_id === m.from)?.profile?.name ?? null,
-        text: m.type === "text" ? m.text?.body ?? null : null,
+        text: m.type === "text" ? m.text?.body ?? null : m.type === "audio" ? null : tapped,
+        otherCampusIds: same.slice(1).map((x) => x.campus_id),
         audio: m.type === "audio" ? { mediaId: m.audio?.id, mime: m.audio?.mime_type } : null,
       };
       after(() => handleInbound(inb, site).catch((err) => console.error("wa meta", err)));
