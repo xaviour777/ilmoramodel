@@ -3,7 +3,10 @@
 import { pushTo } from "@/lib/push";
 
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 import { redirect } from "next/navigation";
+import { deliverQueued } from "@/lib/deliver";
+import { service, serviceReady } from "@/lib/wa/session";
 import { createClient } from "@/lib/supabase/server";
 import { getMe } from "@/lib/me";
 
@@ -29,6 +32,8 @@ export async function saveAttendance(formData: FormData) {
   if (error) redirect(`/teacher${q}&error=${encodeURIComponent(error.message)}`);
   // parents of absent children get a message; a failure here must not lose the attendance
   const { data: queued } = await supabase.rpc("queue_absent_messages", { p_section: sectionId, p_date: date });
+  // send them now (teachers can't read the school's WhatsApp keys, so the server does it after the page answers)
+  if (Number(queued) > 0 && serviceReady()) after(() => deliverQueued(service() as never, 30, me.campus_id).then(() => undefined).catch((e) => console.error("absent send", e)));
   const absent = rows.filter((r) => r.status === "absent").map((r) => r.student_id);
   if (absent.length && date === new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Karachi" })) await pushTo({ students: absent }, { title: "Absent today", body: "Your child was marked absent today. If this is wrong, please contact the class teacher.", url: "/" });
   revalidatePath("/teacher");
