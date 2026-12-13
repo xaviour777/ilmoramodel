@@ -67,6 +67,16 @@ export async function saveMessaging(f: FormData) {
   const which = str(f, "which");
   const smsUrl = str(f, "sms_url");
   if (which === "sms" && smsUrl && !smsUrl.startsWith("https://")) back(`error=${encodeURIComponent("The gateway address must start with https://")}`);
+  // the browser may fill a saved email or password into these boxes; refuse anything that isn't Meta's
+  if (which === "whatsapp") {
+    for (const [k, label] of [["phone_number_id", "Phone number ID"], ["waba_id", "WhatsApp Business Account ID"]] as const)
+      if (str(f, k) && !/^\d{5,25}$/.test(str(f, k))) back(`error=${encodeURIComponent(`${label} is only digits (copy it from WhatsApp Manager → API setup). The browser may have filled your email there.`)}`);
+    const tok = str(f, "secret");
+    if (tok && !/^EA[A-Za-z0-9]{40,}$/.test(tok)) back(`error=${encodeURIComponent("That doesn't look like a Meta access token (it starts with EAA and is very long). The browser may have filled your login password there: clear the box and paste the token.")}`);
+    const sec = str(f, "app_secret");
+    if (sec && !/^[a-f0-9]{32}$/i.test(sec)) back(`error=${encodeURIComponent("The app secret is 32 letters and digits from App settings → Basic. The browser may have filled a password there.")}`);
+    if (str(f, "pin") && !/^\d{6}$/.test(str(f, "pin"))) back(`error=${encodeURIComponent("The two-step PIN is 6 digits.")}`);
+  }
   const settings = which === "whatsapp"
     ? {
         whatsapp_enabled: f.get("enabled") === "on", whatsapp_phone_number_id: str(f, "phone_number_id") || null,
