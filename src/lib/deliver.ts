@@ -2,6 +2,7 @@ import { createClient } from "@/lib/supabase/server";
 import type { Channel } from "@/lib/messages";
 import { evoReady, evoSend } from "@/lib/evolution";
 import { todayPK } from "@/lib/format";
+import { META_API, explainMetaError } from "@/lib/wa/meta";
 
 type Supabase = Awaited<ReturnType<typeof createClient>>;
 
@@ -19,10 +20,17 @@ export type MessagingConfig = {
   sms_api_key: string | null;
   // numbers linked by QR scan (WhatsApp module); used before the Business API when present
   qr_numbers?: QrNumber[];
+  // the school's own WhatsApp Business account and the Prinqo templates Meta approved for it
+  whatsapp_waba_id?: string | null;
+  school_name?: string | null;
+  approved?: { name: string; language: string; kind: string }[];
 };
+// What a queued message carries besides its text, so the right template can be filled in.
+export type MessageMeta = { kind?: string | null; params?: Record<string, unknown> | null };
+export type SendResult = { id?: string | null; template?: string | null };
 export type QrNumber = { id: string; instance: string; daily_limit: number; sent_today: number; sent_on: string | null; last_used_at: string | null };
 
-export const SETTINGS_COLS = "whatsapp_enabled, whatsapp_phone_number_id, whatsapp_template, whatsapp_template_lang, sms_enabled, sms_method, sms_url, sms_body, sms_sender";
+export const SETTINGS_COLS = "campus_id, whatsapp_waba_id, whatsapp_enabled, whatsapp_phone_number_id, whatsapp_template, whatsapp_template_lang, sms_enabled, sms_method, sms_url, sms_body, sms_sender";
 
 // `campusId` is given by server jobs that run without a signed-in person (service key).
 export async function loadMessagingConfig(supabase: Supabase, campusId?: string): Promise<MessagingConfig | null> {
@@ -39,7 +47,20 @@ export async function loadMessagingConfig(supabase: Supabase, campusId?: string)
     ]);
     if (on) qr = (nums ?? []) as QrNumber[];
   }
-  return s ? { ...(s as Omit<MessagingConfig, "whatsapp_token" | "sms_api_key">), whatsapp_token: k?.whatsapp_token ?? null, sms_api_key: k?.sms_api_key ?? null, qr_numbers: qr } : null;
+  if (!s) return null;
+  const row = s as unknown as Omit<MessagingConfig, "whatsapp_token" | "sms_api_key"> & { campus_id: string };
+  const [{ data: cp }, { data: tpl }] = await Promise.all([
+    supabase.from("campuses").select("name, schools(name)").eq("id", row.campus_id).maybeSingle(),
+    row.whatsapp_waba_id
+      ? supabase.from("wa_templates").select("name, language, kind").eq("waba_id", row.whatsapp_waba_id).eq("status", "APPROVED")
+      : Promise.resolve({ data: [] }),
+  ]);
+  const school = (cp as { name?: string; schools?: { name?: string } | { name?: string }[] } | null);
+  const sn = Array.isArray(school?.schools) ? school?.schools[0]?.name : school?.schools?.name;
+  return {
+    ...row, whatsapp_token: k?.whatsapp_token ?? null, sms_api_key: k?.sms_api_key ?? null, qr_numbers: qr,
+    school_name: sn ?? school?.name ?? null, approved: (tpl ?? []) as MessagingConfig["approved"],
+  };
 }
 
 // Which channels can go out without a tap.
@@ -50,20 +71,36 @@ export function readyChannels(c: MessagingConfig | null): Channel[] {
   return out;
 }
 
-const META_API = "https://graph.facebook.com/v21.0";
-
-// WhatsApp Business (Meta Cloud API). Messages a school starts must use an approved template;
-// ours has one body variable that carries the whole text. Without a template, plain text only
+// WhatsApp Business (Meta Cloud API). Messages a school starts must use an approved template.
+// First choice: Prinqo's own templates that Meta approved for this school (made on connect),
+// the absent one with its blanks, otherwise the general "school update" one. Then a template
+// the school named itself (one blank carrying the whole text). Without any, plain text only
 // reaches parents who messaged the school in the last 24 hours.
-async function sendWhatsApp(c: MessagingConfig, to: string, text: string) {
-  const body = c.whatsapp_template
+const flat = (t: string, max = 1000) => t.replace(/\s*\n\s*/g, " · ").replace(/ {4,}/g, "   ").slice(0, max);
+
+export function pickTemplate(c: MessagingConfig, text: string, m?: MessageMeta) {
+  const lang = c.whatsapp_template_lang === "ur" ? "ur" : "en";
+  const has = (kind: string) => (c.approved ?? []).find((t) => t.kind === kind && t.language === lang) ?? (c.approved ?? []).find((t) => t.kind === kind);
+  const p = (m?.params ?? {}) as Record<string, string>;
+  const school = flat(String(p.school || c.school_name || "your school"), 120);
+  const absent = m?.kind === "absent" && p.names ? has("absent") : null;
+  if (absent) return { name: absent.name, language: absent.language, values: [school, flat(String(p.names), 600), flat(String(p.date ?? ""), 40)] };
+  const upd = has("update");
+  if (upd) {
+    // the school's name is already in the template, so don't repeat a sign-off that ends the text
+    const body = text.endsWith(school) ? text.slice(0, -school.length).trim() : text;
+    return { name: upd.name, language: upd.language, values: [school, flat(body)] };
+  }
+  if (c.whatsapp_template) return { name: c.whatsapp_template, language: c.whatsapp_template_lang || "en", values: [flat(text)] };
+  return null;
+}
+
+async function sendWhatsApp(c: MessagingConfig, to: string, text: string, m?: MessageMeta): Promise<SendResult> {
+  const t = pickTemplate(c, text, m);
+  const body = t
     ? {
         messaging_product: "whatsapp", to, type: "template",
-        template: {
-          name: c.whatsapp_template, language: { code: c.whatsapp_template_lang || "en" },
-          // template variables can't hold new lines or long runs of spaces
-          components: [{ type: "body", parameters: [{ type: "text", text: text.replace(/\s*\n\s*/g, " · ").slice(0, 1000) }] }],
-        },
+        template: { name: t.name, language: { code: t.language }, components: [{ type: "body", parameters: t.values.map((v) => ({ type: "text", text: v })) }] },
       }
     : { messaging_product: "whatsapp", to, type: "text", text: { body: text } };
   const res = await fetch(`${META_API}/${encodeURIComponent(c.whatsapp_phone_number_id!)}/messages`, {
@@ -72,10 +109,9 @@ async function sendWhatsApp(c: MessagingConfig, to: string, text: string) {
     body: JSON.stringify(body),
     signal: AbortSignal.timeout(15000),
   });
-  if (!res.ok) {
-    const j = await res.json().catch(() => null);
-    throw new Error(j?.error?.message ?? `WhatsApp said ${res.status}`);
-  }
+  const j = await res.json().catch(() => null);
+  if (!res.ok) throw new Error(explainMetaError(j?.error?.error_user_msg ?? j?.error?.message ?? `WhatsApp said ${res.status}`, j?.error?.code));
+  return { id: j?.messages?.[0]?.id ?? null, template: t?.name ?? null };
 }
 
 // Any HTTP SMS gateway: the URL (and POST body) carry {to} {to_local} {message} {sender} {key}.
@@ -98,8 +134,10 @@ async function sendSms(c: MessagingConfig, to: string, text: string) {
   if (!res.ok) throw new Error(`SMS gateway said ${res.status}: ${(await res.text().catch(() => "")).slice(0, 160)}`);
 }
 
-export async function sendOne(c: MessagingConfig, channel: Channel, to: string, text: string) {
-  return channel === "whatsapp" ? sendWhatsApp(c, to, text) : sendSms(c, to, text);
+export async function sendOne(c: MessagingConfig, channel: Channel, to: string, text: string, m?: MessageMeta): Promise<SendResult> {
+  if (channel === "whatsapp") return sendWhatsApp(c, to, text, m);
+  await sendSms(c, to, text);
+  return {};
 }
 
 // Sends waiting messages on the connected channels, a few at a time, and records each result.
@@ -108,7 +146,7 @@ export async function deliverQueued(supabase: Supabase, limit = 60, campusId?: s
   const config = await loadMessagingConfig(supabase, campusId);
   const channels = readyChannels(config);
   if (!channels.length) return { sent: 0, failed: 0, left: 0, channels };
-  let q = supabase.from("messages").select("id, channel, to_phone, body", { count: "exact" }).eq("status", "queued").in("channel", channels);
+  let q = supabase.from("messages").select("id, channel, to_phone, body, kind, params", { count: "exact" }).eq("status", "queued").in("channel", channels);
   if (campusId) q = q.eq("campus_id", campusId);
   const { data: queued, count } = await q.order("created_at").limit(limit);
   let sent = 0, failed = 0;
@@ -123,7 +161,7 @@ export async function deliverQueued(supabase: Supabase, limit = 60, campusId?: s
     for (const m of list) {
       if (Date.now() - started > 45000) break;           // stay inside the server's time limit
       if (m.channel !== "whatsapp") {
-        try { await sendOne(config!, m.channel as Channel, m.to_phone, m.body); await supabase.from("messages").update({ status: "sent", sent_at: new Date().toISOString(), error: null }).eq("id", m.id); sent++; }
+        try { await sendOne(config!, m.channel as Channel, m.to_phone, m.body, m); await supabase.from("messages").update({ status: "sent", sent_at: new Date().toISOString(), error: null }).eq("id", m.id); sent++; }
         catch (e) { await supabase.from("messages").update({ status: "failed", error: (e as Error).message.slice(0, 300) }).eq("id", m.id); failed++; }
         continue;
       }
@@ -155,8 +193,8 @@ export async function deliverQueued(supabase: Supabase, limit = 60, campusId?: s
   for (let i = 0; i < list.length; i += 6) {
     await Promise.all(list.slice(i, i + 6).map(async (m) => {
       try {
-        await sendOne(config!, m.channel as Channel, m.to_phone, m.body);
-        await supabase.from("messages").update({ status: "sent", sent_at: new Date().toISOString(), error: null }).eq("id", m.id);
+        const r = await sendOne(config!, m.channel as Channel, m.to_phone, m.body, m);
+        await supabase.from("messages").update({ status: "sent", sent_at: new Date().toISOString(), error: null, wa_message_id: r.id ?? null, template_name: r.template ?? null }).eq("id", m.id);
         sent++;
       } catch (e) {
         await supabase.from("messages").update({ status: "failed", error: (e as Error).message.slice(0, 300) }).eq("id", m.id);

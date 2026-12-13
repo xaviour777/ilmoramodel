@@ -3,9 +3,13 @@ import { PageHead, Empty, Row } from "@/components/ilm";
 import { requireRole } from "@/lib/me";
 import { createClient } from "@/lib/supabase/server";
 import { SETTINGS_COLS, readyChannels, type MessagingConfig } from "@/lib/deliver";
-import { saveAbsentAlerts, saveMessaging, sendTest } from "./actions";
+import { checkTemplates, saveAbsentAlerts, saveMessaging, sendTest } from "./actions";
+import { siteOrigin, serviceReady } from "@/lib/wa/session";
+import { hookKey } from "@/lib/wa/channel";
 
-type Search = { s?: string; saved?: string; tested?: string; error?: string };
+type Search = { s?: string; saved?: string; tested?: string; error?: string; templates?: string };
+type Tpl = { name: string; language: string; kind: string; status: string; reason: string | null };
+const TPL_LABEL: Record<string, string> = { absent: "Absent alert", update: "School update (fees, holidays, notices)" };
 
 export default async function SettingsPage({ searchParams }: { searchParams: Promise<Search> }) {
   const me = await requireRole("principal", "owner");
@@ -13,8 +17,8 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
   const supabase = await createClient();
   const sec = ["school", "roles", "msg", "pay", "rules"].includes(sp.s ?? "") ? sp.s! : "msg";
   const [{ data: s }, { data: k }, { data: alerts }, { data: campus }, { data: year }, { data: people }, { data: wallets }, { data: scales }, { data: boards }] = await Promise.all([
-    supabase.from("campus_settings").select(SETTINGS_COLS).maybeSingle(),
-    supabase.from("campus_secrets").select("whatsapp_token, sms_api_key").maybeSingle(),
+    supabase.from("campus_settings").select(`${SETTINGS_COLS}, whatsapp_display_number, whatsapp_verified_name, whatsapp_connected_at, whatsapp_last_error`).eq("campus_id", me.campus_id).maybeSingle(),
+    supabase.from("campus_secrets").select("whatsapp_token, sms_api_key, whatsapp_app_secret").eq("campus_id", me.campus_id).maybeSingle(),
     supabase.from("campus_settings").select("absent_alerts").maybeSingle(),
     supabase.from("campuses").select("name, city, schools(name, city)").eq("id", me.campus_id).maybeSingle(),
     supabase.from("academic_sessions").select("name, starts_on, ends_on").eq("is_current", true).maybeSingle(),
@@ -23,7 +27,12 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
     supabase.from("grading_scales").select("id, name, bands"),
     supabase.from("classes").select("board"),
   ]);
-  const c = s as Partial<MessagingConfig> | null;
+  const c = s as (Partial<MessagingConfig> & { whatsapp_display_number?: string | null; whatsapp_verified_name?: string | null; whatsapp_connected_at?: string | null; whatsapp_last_error?: string | null }) | null;
+  const { data: tplRows } = c?.whatsapp_waba_id
+    ? await supabase.from("wa_templates").select("name, language, kind, status, reason").eq("waba_id", c.whatsapp_waba_id).order("kind").order("language")
+    : { data: [] };
+  const templates = (tplRows ?? []) as Tpl[];
+  const origin = await siteOrigin();
   // only ever show the last 4 characters of a saved token or key
   const tail = (v: string | null | undefined) => (v ? `saved, ends in ${v.slice(-4)}` : "not saved");
   const ready = readyChannels(c ? { ...(c as MessagingConfig), whatsapp_token: k?.whatsapp_token ?? null, sms_api_key: k?.sms_api_key ?? null } : null);
@@ -43,6 +52,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
       {sp.error && <div className="notice-bad">{sp.error}</div>}
       {sp.saved && <div className="notice-ok">Saved.</div>}
       {sp.tested && <div className="notice-ok">Test message sent. Check the phone.</div>}
+      {sp.templates && <div className="notice-ok">Templates checked with Meta: {sp.templates} approved.</div>}
       <section className="flex flex-wrap items-start gap-5">
         <nav aria-label="Settings sections" className="card flex min-w-0 flex-[1_1_240px] flex-col gap-1 lg:max-w-[280px]">
           {MENU.map(([id, l, h]) => (
@@ -118,28 +128,60 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
                     <h2 className="h2">WhatsApp Business</h2>
                     <span className={`pill ${ready.includes("whatsapp") ? "pill-green" : "pill-gray"}`}>{ready.includes("whatsapp") ? "Connected" : "Not connected"}</span>
                   </div>
+                  {c?.whatsapp_display_number && (
+                    <p className="text-sm font-extrabold">{c.whatsapp_verified_name ?? "Your number"} · {c.whatsapp_display_number}</p>
+                  )}
+                  {c?.whatsapp_last_error && <div className="notice-bad text-sm">{c.whatsapp_last_error}</div>}
                   <details className="text-sm font-semibold">
-                    <summary className="eyebrow cursor-pointer">How to get these (one time, about 30 minutes)</summary>
+                    <summary className="eyebrow cursor-pointer">How to connect the school&apos;s own number (one time, about 30 minutes)</summary>
                     <ol className="mt-2 list-decimal space-y-1 pl-5">
-                      <li>Open business.facebook.com and create a business account for the school.</li>
-                      <li>In developers.facebook.com make an app, add <b>WhatsApp</b>, and add the school&apos;s phone number (a number not already on the WhatsApp app).</li>
-                      <li>From <b>WhatsApp → API setup</b> copy the <b>Phone number ID</b>.</li>
-                      <li>In <b>Business settings → System users</b> make a permanent <b>access token</b> with WhatsApp permissions.</li>
-                      <li>In <b>WhatsApp Manager → Message templates</b> create a Utility template, for example <code>school_update</code>, with the body <code>{"{{1}}"}</code>. Once Meta approves it, write its name below.</li>
+                      <li>Get a SIM number that is <b>not</b> on the WhatsApp app (or delete WhatsApp from it first).</li>
+                      <li>Open business.facebook.com and create a business for the school (school name, address).</li>
+                      <li>In developers.facebook.com make an app (type Business), add <b>WhatsApp</b>, and add the school&apos;s number. Meta sends a code to it.</li>
+                      <li>From <b>WhatsApp → API setup</b> copy the <b>Phone number ID</b> and the <b>WhatsApp Business Account ID</b>.</li>
+                      <li>In <b>WhatsApp Manager → Phone numbers → Two-step verification</b> set a 6-digit PIN.</li>
+                      <li>In <b>Business settings → System users</b> add a system user (Admin), give it the app and the WhatsApp account, and make a permanent <b>access token</b> with whatsapp_business_messaging and whatsapp_business_management.</li>
+                      <li>In <b>WhatsApp Manager → Payment settings</b> add a card (Meta bills the school directly).</li>
+                      <li>In the app&apos;s <b>WhatsApp → Configuration</b>, set the webhook below and tick <b>messages</b> and <b>message_template_status_update</b>. Copy the <b>App secret</b> from App settings → Basic.</li>
+                      <li>Paste everything here and press Save. Prinqo checks the number and sends its message templates to Meta for approval by itself.</li>
                     </ol>
-                    <p className="mt-2">Meta charges per message after the free monthly quota. Without a template, WhatsApp only delivers to parents who messaged the school in the last 24 hours.</p>
+                    <div className="mt-2 rounded-xl p-2 font-mono text-xs break-all" style={{ background: "var(--blue-soft)" }}>Callback URL: {origin}/api/wa/meta<br />Verify token: {serviceReady() ? hookKey() : "(needs the server key)"}</div>
+                    <p className="mt-2">Meta charges per message (in Pakistan about Rs 4 for an absent or fee message). Replies to parents who wrote to the school are free up to 1,000 a month.</p>
                   </details>
                   <form action={saveMessaging} className="flex flex-col gap-3">
                     <input type="hidden" name="which" value="whatsapp" />
                     <label className="flex items-center gap-2.5 text-sm font-extrabold"><input type="checkbox" name="enabled" defaultChecked={c?.whatsapp_enabled ?? false} className="h-5 w-5" /> Send WhatsApp messages automatically</label>
-                    <label className="field">Phone number ID<input className="input" name="phone_number_id" inputMode="numeric" defaultValue={c?.whatsapp_phone_number_id ?? ""} placeholder="1234567890123456" /></label>
-                    <label className="field">Access token ({tail(k?.whatsapp_token)})<input className="input" name="secret" type="password" autoComplete="off" placeholder="Paste to save or replace" /></label>
-                    <div className="grid grid-cols-[1fr_8rem] gap-3">
-                      <label className="field">Template name<input className="input" name="template" defaultValue={c?.whatsapp_template ?? ""} placeholder="school_update" /></label>
-                      <label className="field">Language<input className="input" name="template_lang" defaultValue={c?.whatsapp_template_lang ?? "en"} /></label>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <label className="field">Phone number ID<input className="input" name="phone_number_id" inputMode="numeric" defaultValue={c?.whatsapp_phone_number_id ?? ""} placeholder="1234567890123456" /></label>
+                      <label className="field">WhatsApp Business Account ID<input className="input" name="waba_id" inputMode="numeric" defaultValue={c?.whatsapp_waba_id ?? ""} placeholder="1029384756" /></label>
                     </div>
+                    <label className="field">Access token ({tail(k?.whatsapp_token)})<input className="input" name="secret" type="password" autoComplete="off" placeholder="Paste to save or replace" /></label>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <label className="field">App secret ({tail(k?.whatsapp_app_secret)})<input className="input" name="app_secret" type="password" autoComplete="off" placeholder="Paste to save or replace" /></label>
+                      <label className="field">Two-step PIN (not saved)<input className="input" name="pin" inputMode="numeric" autoComplete="off" maxLength={6} placeholder="Only when connecting" /></label>
+                    </div>
+                    <div className="grid grid-cols-[1fr_8rem] gap-3">
+                      <label className="field">Own template (optional)<input className="input" name="template" defaultValue={c?.whatsapp_template ?? ""} placeholder="Leave empty" /></label>
+                      <label className="field">Language
+                        <select className="input" name="template_lang" defaultValue={c?.whatsapp_template_lang === "ur" ? "ur" : "en"}><option value="en">English</option><option value="ur">اردو</option></select>
+                      </label>
+                    </div>
+                    {me.is_owner && <label className="flex items-center gap-2.5 text-sm font-extrabold"><input type="checkbox" name="all_campuses" className="h-5 w-5" /> Use this number for every campus of the school</label>}
                     <button className="btn self-start" type="submit">Save WhatsApp</button>
                   </form>
+                  {c?.whatsapp_waba_id && (
+                    <div>
+                      <div className="kick mb-1">Message templates (Meta approves them for your number)</div>
+                      {templates.map((t) => (
+                        <Row key={`${t.name}-${t.language}`}>
+                          <span className="flex-1 text-sm font-extrabold">{TPL_LABEL[t.kind] ?? t.name} · {t.language === "ur" ? "اردو" : "English"}{t.reason && <span className="muted block text-xs">{t.reason}</span>}</span>
+                          <span className={`pill ${t.status === "APPROVED" ? "pill-green" : t.status === "PENDING" ? "pill-gray" : "pill-red"}`}>{t.status === "APPROVED" ? "Approved" : t.status === "PENDING" ? "Waiting for Meta" : t.status.toLowerCase()}</span>
+                        </Row>
+                      ))}
+                      {templates.length === 0 && <Empty>Not sent to Meta yet.</Empty>}
+                      <form action={checkTemplates} className="mt-2"><button className="btn-ghost" type="submit">Check templates</button></form>
+                    </div>
+                  )}
                   <form action={sendTest} className="flex items-end gap-2">
                     <input type="hidden" name="which" value="whatsapp" />
                     <label className="field flex-1">Send a test to<input className="input" name="to" inputMode="tel" placeholder="03001234567" required /></label>

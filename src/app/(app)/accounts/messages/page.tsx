@@ -9,7 +9,7 @@ import { loadMessagingConfig, readyChannels } from "@/lib/deliver";
 import { cancelQueued, queueFeeReminders, retryFailed, sendWaitingNow } from "../actions";
 
 const KIND: Record<string, string> = { fee_reminder: "Fee reminder", notice: "Notice", holiday: "Holiday" };
-type Msg = { id: string; channel: Channel; to_phone: string; body: string; kind: string; status: string; created_at: string; sent_at: string | null; error: string | null; families: { id: string; name: string } | null };
+type Msg = { id: string; channel: Channel; to_phone: string; body: string; kind: string; status: string; created_at: string; sent_at: string | null; error: string | null; delivered_at?: string | null; read_at?: string | null; families: { id: string; name: string } | null };
 type Search = { queued?: string; skipped?: string; sent?: string; failed?: string; left?: string; error?: string };
 
 export default async function MessagesPage({ searchParams }: { searchParams: Promise<Search> }) {
@@ -22,7 +22,7 @@ export default async function MessagesPage({ searchParams }: { searchParams: Pro
   const count = (c: Channel | null) => recs.filter((r) => r.rec.channel === c && !r.rec.recentlySent).length;
   const recent = recs.filter((r) => r.rec.recentlySent).length;
 
-  const cols = "id, channel, to_phone, body, kind, status, created_at, sent_at, error, families(id, name)";
+  const cols = "id, channel, to_phone, body, kind, status, created_at, sent_at, error, delivered_at, read_at, families(id, name)";
   const [{ data: queued, count: queuedCount }, { data: sent }, { data: failed, count: failedCount }, config] = await Promise.all([
     supabase.from("messages").select(cols, { count: "exact" }).eq("status", "queued").order("created_at").limit(100),
     supabase.from("messages").select(cols).eq("status", "sent").order("sent_at", { ascending: false }).limit(30),
@@ -114,7 +114,7 @@ export default async function MessagesPage({ searchParams }: { searchParams: Pro
           {((sent ?? []) as unknown as Msg[]).map((m) => (
             <div key={m.id} className="flex flex-wrap justify-between gap-2 text-sm font-bold">
               <span>{m.families?.name ?? showPhone(m.to_phone)} · {KIND[m.kind]}</span>
-              <span className="muted">{CHANNEL_LABEL[m.channel]} · {new Date(m.sent_at ?? m.created_at).toLocaleString("en-GB", { timeZone: "Asia/Karachi", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</span>
+              <span className="muted">{CHANNEL_LABEL[m.channel]} · {new Date(m.sent_at ?? m.created_at).toLocaleString("en-GB", { timeZone: "Asia/Karachi", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}{m.read_at ? " · ✓✓ read" : m.delivered_at ? " · ✓✓ delivered" : ""}</span>
             </div>
           ))}
           {(sent ?? []).length === 0 && <p className="muted">Nothing sent yet.</p>}
