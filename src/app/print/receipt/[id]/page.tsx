@@ -3,6 +3,8 @@ import { requireRole } from "@/lib/me";
 import { createClient } from "@/lib/supabase/server";
 import { rupees } from "@/lib/format";
 import { PrintButton } from "../../paper-check/[id]/print-button";
+import { printSchool } from "@/lib/print-school";
+import { PrintHeader } from "@/components/letterhead";
 
 const PRINT_CSS = `@page { size: A4; margin: 0; } @media print { .no-print { display: none !important; } .print-root { padding: 0 !important; background: #fff !important; } .sheet { box-shadow: none !important; margin: 0 !important; } }`;
 const MODE: Record<string, string> = { cash: "Cash", jazzcash: "JazzCash", easypaisa: "Easypaisa" };
@@ -22,6 +24,7 @@ export default async function PrintReceipt({ params }: { params: Promise<{ id: s
     supabase.from("students").select("full_name, sections(name, classes(name))").eq("family_id", p.family_id).eq("status", "enrolled"),
   ]);
   const school = (campus?.schools as unknown as { name: string } | null)?.name ?? "";
+  const brand = await printSchool(campus?.name ?? me.campus_name, null, school);
   const fam = p.families as unknown as { name: string; phone: string | null } | null;
   const inv = p.invoices as unknown as { challan_no: string; billing_month: string } | null;
   const by = (p.profiles as unknown as { full_name: string } | null)?.full_name ?? "";
@@ -43,10 +46,7 @@ export default async function PrintReceipt({ params }: { params: Promise<{ id: s
       <div className="sheet mx-auto bg-white text-black shadow" style={{ width: "210mm", padding: "10mm", display: "flex", gap: "6mm", fontSize: "11px" }}>
         {["School copy", "Parent copy"].map((copy) => (
           <div key={copy} style={{ flex: 1, border: "1px solid #000", padding: "5mm", display: "flex", flexDirection: "column", gap: "2mm" }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
-              <b style={{ fontSize: "14px" }}>{school}</b><i>{copy}</i>
-            </div>
-            <div>{campus?.name}</div>
+            <PrintHeader school={brand} right={<i>{copy}</i>} />
             <div style={{ textAlign: "center", fontWeight: 800, fontSize: "13px", borderTop: "1px solid #000", borderBottom: "1px solid #000", padding: "1mm 0" }}>FEE RECEIPT</div>
             <table style={{ width: "100%", borderCollapse: "collapse" }}>
               <tbody>

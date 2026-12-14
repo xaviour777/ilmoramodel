@@ -4,11 +4,12 @@ import { requireRole } from "@/lib/me";
 import { createClient } from "@/lib/supabase/server";
 import { rupees, shortDate, todayPK } from "@/lib/format";
 import { PrintButton } from "../../paper-check/[id]/print-button";
+import { CertPage, DesignPicker, pickDesign } from "@/components/letterhead";
 
 const TITLE: Record<string, string> = { character: "Character Certificate", leaving: "School Leaving Certificate", fee: "Fee Clearance Certificate", bonafide: "Bonafide Student Certificate" };
 
 // Certificates the office prints and signs: character, school leaving, fee clearance.
-export default async function Certificate({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ type?: string; cert?: string }> }) {
+export default async function Certificate({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ type?: string; cert?: string; design?: string }> }) {
   await requireRole("principal", "owner", "accountant");
   const { id } = await params;
   const q = await searchParams;
@@ -16,6 +17,7 @@ export default async function Certificate({ params, searchParams }: { params: Pr
   // an issued certificate keeps its serial number, date and the class as it was on that day
   const { data: cert } = q.cert ? await sb.from("student_certificates").select("kind, serial_no, issued_on, snapshot").eq("id", q.cert).eq("student_id", id).maybeSingle() : { data: null };
   const type = cert?.kind ?? q.type ?? "character";
+  const design = pickDesign(q.design);
   if (!TITLE[type]) notFound();
   const { data: s } = await sb.from("students").select("id, full_name, father_name, admission_no, date_of_birth, admitted_on, left_on, status, family_id, sections(name, classes(name)), campuses(name, city, schools(name, logo_url, primary_color))").eq("id", id).maybeSingle();
   if (!s) notFound();
@@ -38,28 +40,23 @@ export default async function Certificate({ params, searchParams }: { params: Pr
     : type === "leaving"
     ? `This is to certify that ${who} was a student of this school from ${shortDate(s.admitted_on)} to ${shortDate(until)}, and was studying in class ${cls} at the time of leaving.${s.date_of_birth ? ` Date of birth as per school record: ${shortDate(s.date_of_birth)}.` : ""} ${owed > 0 ? `Dues outstanding: ${rupees(owed)}.` : "All dues have been cleared."} We wish the student success.`
     : owed > 0 ? `The family of ${who} still owes ${rupees(owed)} to the school. A fee clearance certificate can be issued once this is paid.` : `This is to certify that ${who}, class ${cls}, has paid all fees due to the school up to ${shortDate(today)}. Nothing is outstanding.`;
+  const school = { name: camp?.schools.name ?? "", campus: camp?.name ?? "", city: camp?.city, logo: camp?.schools.logo_url, color };
+  const href = (d: string) => `/print/certificate/${id}?${new URLSearchParams({ ...(q.cert ? { cert: q.cert } : { type }), design: d }).toString()}`;
   return (
     <div style={{ background: "#e5e5e5", minHeight: "100vh", padding: 24 }}>
       <style>{`@media print { .no-print { display: none !important; } body { background: #fff !important; } @page { size: A4; margin: 0 } }`}</style>
-      <div className="no-print mb-4 flex justify-center"><PrintButton /></div>
-      <div style={{ width: "210mm", minHeight: "297mm", margin: "0 auto", background: "#fff", padding: "18mm", fontFamily: "Georgia, serif", boxSizing: "border-box" }}>
-        <div style={{ border: `3px double ${color}`, padding: "14mm", minHeight: "255mm", display: "flex", flexDirection: "column" }}>
-          <div style={{ textAlign: "center" }}>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            {camp?.schools.logo_url && <img src={camp.schools.logo_url} alt="" style={{ height: "22mm", margin: "0 auto" }} />}
-            <div style={{ fontSize: "22pt", fontWeight: 900, color }}>{camp?.schools.name}</div>
-            <div style={{ fontSize: "11pt" }}>{camp?.name}{camp?.city ? `, ${camp.city}` : ""}</div>
-            <div style={{ fontSize: "18pt", fontWeight: 700, marginTop: "12mm", textDecoration: "underline" }}>{TITLE[type]}</div>
-          </div>
-          <div style={{ display: "flex", justifyContent: "space-between", fontSize: "10pt", marginTop: "10mm" }}><span>No. {cert?.serial_no ?? `${type.slice(0, 2).toUpperCase()}-${s.admission_no ?? s.id.slice(0, 6)}`}</span><span>Date: {shortDate(today)}</span></div>
-          <p style={{ fontSize: "13pt", lineHeight: 2, marginTop: "12mm", textAlign: "justify" }}>{text}</p>
-          <div style={{ marginTop: "auto", display: "flex", justifyContent: "space-between", alignItems: "flex-end" }}>
+      <div className="no-print mb-4 flex flex-col items-center gap-3"><DesignPicker current={design} href={href} /><PrintButton /></div>
+      <CertPage design={design} school={school} title={TITLE[type]}
+        meta={<><span>No. {cert?.serial_no ?? `${type.slice(0, 2).toUpperCase()}-${s.admission_no ?? s.id.slice(0, 6)}`}</span><span>Date: {shortDate(today)}</span></>}
+        footer={
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end" }}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={qr} alt="" style={{ width: "24mm" }} />
             <div style={{ textAlign: "center", fontSize: "11pt" }}><div style={{ borderTop: "1px solid #000", width: "60mm", paddingTop: 4 }}>Principal · signature & stamp</div></div>
           </div>
-        </div>
-      </div>
+        }>
+        <p style={{ margin: 0 }}>{text}</p>
+      </CertPage>
     </div>
   );
 }

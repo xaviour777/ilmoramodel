@@ -1,5 +1,6 @@
 "use server";
 
+import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
@@ -180,13 +181,16 @@ export async function sendResults(f: FormData) {
   if (!kidsOf.size) back(flowBack(f), "No marks are entered for this exam.");
   const families = await familiesByIds(supabase, [...kidsOf.keys()]);
   const out = exam!.total_marks;
+  // the school's own address (go.modelschool.edu.pk), so the report card link opens with the school's logo
+  const h = await headers();
+  const site = `https://${h.get("x-school-domain") || h.get("host") || "ilmoramodel-1ils.vercel.app"}`;
   const q = await queueForFamilies(supabase, {
     campusId: me.campus_id, families, kind: "notice",
     text: (fam) => [`${me.campus_name}: ${exam!.name} result`, ...kidsOf.get(fam.id)!.map((k) => {
       const ms = per.get(k.id)!; const s = sec.get(k.section_id)!; const total = sum(ms);
       const lines = ms.map((m) => `${m.subjects.name}: ${m.is_absent ? "Absent" : `${Number(m.obtained)}/${out}`}`);
       return `\n${k.full_name} (${s.className}-${s.name})\n${lines.join("\n")}\nTotal ${total}/${out * ms.length} (${Math.round((total / (out * ms.length)) * 100)}%) · ${ordinal(pos.get(k.id) ?? 0)} in class`;
-    }), "\nFull report card: open the Prinqo parent app."].join("\n"),
+    }), ...kidsOf.get(fam.id)!.map((k) => `\nReport card of ${k.full_name}: ${site}/print/report-card/${k.id}`), "(Open with the parent login.)"].join("\n"),
   });
   if (q.error) back(flowBack(f), q.error);
   const d = await deliverQueued(supabase);
