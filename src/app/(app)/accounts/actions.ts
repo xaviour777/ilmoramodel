@@ -7,7 +7,7 @@ import { requireRole } from "@/lib/me";
 import { todayPK } from "@/lib/format";
 import { feeReminderText, mobilePK } from "@/lib/messages";
 import { allRows, familiesByIds, queueForFamilies, type FamilyContact } from "@/lib/outbox";
-import { deliverQueued } from "@/lib/deliver";
+import { deliverQueued, loadMessagingConfig, readyChannels } from "@/lib/deliver";
 import { challanTag } from "@/lib/challan";
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
@@ -45,10 +45,39 @@ export async function recordPayment(f: FormData) {
   if (error && !error.message.includes("payments_idempotency_key_key")) {
     redirect(`/accounts?family=${family}&error=${encodeURIComponent(error.message)}`);
   }
-  const { data: paid } = await supabase.from("payments").select("id").eq("idempotency_key", key).maybeSingle();
+  const { data: paid } = await supabase.from("payments").select("id, amount_paisa, mode, received_at, receipt_no").eq("idempotency_key", key).maybeSingle();
+  // Receipt to the parent on WhatsApp straight away, when the campus's WhatsApp Business number is connected.
+  // A double-submitted form (error above) sends nothing again.
+  let wa = false;
+  if (paid && !error) wa = await sendReceipt(supabase, me, family, paid);
   revalidatePath("/accounts");
-  redirect(`/accounts?family=${family}&saved=1${paid ? `&receipt=${paid.id}` : ""}`);
+  redirect(`/accounts?family=${family}&saved=1${paid ? `&receipt=${paid.id}` : ""}${wa ? "&wa=1" : ""}`);
 }
+
+async function sendReceipt(supabase: Awaited<ReturnType<typeof createClient>>, me: { campus_id: string; campus_name: string },
+  familyId: string, p: { amount_paisa: number; mode: string; received_at: string; receipt_no: string | null }) {
+  try {
+    const config = await loadMessagingConfig(supabase);
+    if (!readyChannels(config).includes("whatsapp")) return false;
+    const [fams, { data: bal }] = await Promise.all([
+      familiesByIds(supabase, [familyId]),
+      supabase.from("family_balances").select("balance_paisa").eq("family_id", familyId).maybeSingle(),
+    ]);
+    const fam = fams[0];
+    if (!fam || !mobilePK(fam.reminder_phone ?? fam.phone)) return false;
+    const due = Number(bal?.balance_paisa ?? 0);
+    const mode = ({ cash: "Cash", jazzcash: "JazzCash", easypaisa: "Easypaisa" } as Record<string, string>)[p.mode] ?? p.mode;
+    const date = new Date(p.received_at).toLocaleDateString("en-GB", { timeZone: "Asia/Karachi" });
+    const text = `${me.campus_name}: ${fam.name} se ${rupeesText(Number(p.amount_paisa))} fee ${mode} mein wusool hui (${date}). Receipt ${p.receipt_no ?? ""}. ${due > 0 ? `Baqi: ${rupeesText(due)}.` : "Ab koi fee baqi nahi."} Shukriya.`;
+    const { error } = await supabase.from("messages").insert({
+      campus_id: me.campus_id, family_id: fam.id, channel: "whatsapp", to_phone: mobilePK(fam.reminder_phone ?? fam.phone)!, body: text, kind: "receipt",
+    });
+    if (error) return false;
+    const d = await deliverQueued(supabase, 20);
+    return d.sent > 0;
+  } catch { return false; }
+}
+const rupeesText = (paisa: number) => `Rs ${Math.round(paisa / 100).toLocaleString("en-PK")}`;
 
 // ---------- WhatsApp and SMS ----------
 const CHANNELS = ["whatsapp", "sms"];

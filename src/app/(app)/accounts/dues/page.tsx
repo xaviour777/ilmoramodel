@@ -76,13 +76,16 @@ export default async function Outstanding({ searchParams }: { searchParams: Prom
   const slice = shown.slice(page * PAGE, page * PAGE + PAGE);
 
   // the director (owner) also sees every campus at a glance; for anyone else the call is refused and nothing shows
-  const campusesP = me.role === "accountant" ? Promise.resolve({ data: null }) : supabase.rpc("owner_campuses", { p_from: month, p_to: today });
-  const [recs, config, { data: inv }, { data: camps }] = await Promise.all([
+  const campusesP = !me.is_owner ? Promise.resolve({ data: null }) : supabase.rpc("owner_campuses", { p_from: month, p_to: today });
+  const [recs, config, { data: inv }, { data: camps }, { data: linkedRaw }] = await Promise.all([
     withRecommendations(supabase, await familiesByIds(supabase, slice.map((r) => r.family_id)), true),
     loadMessagingConfig(supabase),
     supabase.from("invoices").select("due_on").order("billing_month", { ascending: false }).limit(1).maybeSingle(),
     campusesP,
+    slice.length ? supabase.rpc("household_dues", { p_families: slice.map((r) => r.family_id) }) : Promise.resolve({ data: [] }),
   ]);
+  const linked = new Map<string, { campus_name: string; balance_paisa: number }[]>();
+  for (const l of (linkedRaw ?? []) as { family_id: string; campus_name: string; balance_paisa: number }[]) linked.set(l.family_id, [...(linked.get(l.family_id) ?? []), l]);
   const campuses = ((camps ?? []) as { id: string; name: string; outstanding: number; owing_families: number }[]);
   const recOf = new Map(recs.map((r) => [r.id, r.rec]));
   const waReady = readyChannels(config).includes("whatsapp");
@@ -170,7 +173,8 @@ export default async function Outstanding({ searchParams }: { searchParams: Prom
                   return (
                     <tr key={r.family_id}>
                       <td>{r.kids.length ? r.kids.map((k) => <div key={k.id} className="font-bold">{k.full_name} <span className="muted text-xs">{k.sections.classes?.name}-{k.sections.name}{k.roll_no ? ` · ${k.roll_no}` : ""}</span></div>) : <span className="muted">No enrolled child</span>}</td>
-                      <td><Link href={`/accounts?view=desk&family=${r.family_id}`} className="font-bold hover:underline">{r.name}</Link>{rec?.phone && <div className="muted text-xs">{showPhone(rec.phone)}</div>}</td>
+                      <td><Link href={`/accounts?view=desk&family=${r.family_id}`} className="font-bold hover:underline">{r.name}</Link>{rec?.phone && <div className="muted text-xs">{showPhone(rec.phone)}</div>}
+                        {(linked.get(r.family_id) ?? []).map((l) => <div key={l.campus_name} className="text-xs font-bold" style={{ color: "#b45309" }}>Also {l.campus_name}: {Number(l.balance_paisa) > 0 ? `${rupees(Number(l.balance_paisa))} due` : "paid"}</div>)}</td>
                       <td className="text-right font-black tabular-nums">{rupees(r.balance)}</td>
                       <td className="text-sm">{r.months.length ? r.months.map(monthName).join(", ") : <span className="muted">Earlier dues</span>}</td>
                       <td className="muted text-sm">{r.pay ? `${rupees(r.pay.amount_paisa)} · ${shortDate(r.pay.received_at.slice(0, 10))}` : "Never"}</td>

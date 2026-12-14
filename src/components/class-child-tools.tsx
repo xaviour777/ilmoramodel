@@ -46,7 +46,7 @@ export function ChildTools({ student, section, channel, feePaisa, classFeePaisa,
   const join = (f: Found) => start(async () => {
     setErr("");
     const r = await joinFamily(student, f.family_id);
-    if (r.error) setErr(r.error); else { setMsg(`${r.msg} Now in ${f.family_name}.`); setFound(null); setOpen(false); }
+    if (r.error) setErr(r.error); else { setMsg(f.campus_name ? r.msg ?? "Linked." : `${r.msg} Now in ${f.family_name}.`); setFound(null); setOpen(false); }
   });
 
   const remove = () => start(async () => {
@@ -96,13 +96,14 @@ export function ChildTools({ student, section, channel, feePaisa, classFeePaisa,
               <button type="button" className="btn-ghost min-h-9 px-3" disabled={busy || q.trim().length < 3} onClick={search}>Search</button>
             </div>
             {found && found.length === 0 && <p className="muted text-xs">No family found. Try the father&apos;s mobile.</p>}
+            {found?.some((f) => f.campus_name) && <p className="muted text-xs">A family in another campus is linked, not joined: each campus keeps its own fee account, and the parent login shows all the children.</p>}
             {found?.map((f) => (
               <div key={f.family_id} className="row-box">
                 <div className="flex-1">
-                  <div className="font-extrabold">{f.family_name}</div>
+                  <div className="font-extrabold">{f.family_name}{f.campus_name && <span className="pill pill-orange ml-2 text-xs">{f.campus_name}</span>}</div>
                   <div className="muted text-xs">{f.father ? `Father: ${f.father} · ` : ""}{f.phone_end ? `mobile …${f.phone_end}` : "no mobile"}{f.children ? ` · ${f.children}` : ""}</div>
                 </div>
-                <button type="button" className="btn min-h-9 px-3 text-sm" disabled={busy} onClick={() => join(f)}>Join</button>
+                <button type="button" className="btn min-h-9 px-3 text-sm" disabled={busy} onClick={() => join(f)}>{f.campus_name ? "Link" : "Join"}</button>
               </div>
             ))}
           </div>
