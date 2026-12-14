@@ -42,6 +42,8 @@ export default async function PrincipalToday() {
     loadMessagingConfig(supabase),
   ]);
   const canSend = readyChannels(config).length > 0;
+  // fees still owed: every campus for the director, this campus for a principal
+  const dues = await outstandingNow(supabase, me.is_owner);
 
   // ---------- attendance ----------
   const series = (days.data ?? []).map((d) => ({ date: d.date as string, rate: Number(d.rate) }));
@@ -155,6 +157,8 @@ export default async function PrincipalToday() {
           label="Fees taken today" value={rupees(todayTotal)} sub={`${todayPays.length} receipt${todayPays.length === 1 ? "" : "s"}${claimCount ? ` · ${claimCount} online to confirm` : ""}`} />
         <Kp href="/accounts?view=overview" bg="#fdf2f8" bd="#fbcfe8" fg="#db2777" d="M12 1v22M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"
           label="This month's fees" value={due ? pct(feeRate) : "—"} sub={due ? `${rupees(outstanding)} still to come · ${owing.count ?? 0} families` : "No challans yet"} />
+        <Kp href="/accounts/dues" bg="#fef2f2" bd="#fecaca" fg="#dc2626" d="M12 8v5M12 17h.01M3 12a9 9 0 1 0 18 0 9 9 0 0 0-18 0"
+          label={dues.campuses > 1 ? "Outstanding · all campuses" : "Outstanding"} value={rupees(dues.amount)} sub={`${dues.families} families${dues.campuses > 1 ? ` · ${dues.campuses} campuses` : ""} · tap to see who`} />
       </section>
 
       <section className="flex flex-wrap items-stretch gap-4">
@@ -241,3 +245,13 @@ function Line({ label, value, tone = "" }: { label: string; value: string; tone?
   return <div className={`flex items-center justify-between gap-2 ${tone}`}><span>{label}</span><span className="font-black tabular-nums">{value}</span></div>;
 }
 
+async function outstandingNow(supabase: Awaited<ReturnType<typeof createClient>>, owner: boolean) {
+  if (owner) {
+    const t = todayPK();
+    const { data } = await supabase.rpc("owner_campuses", { p_from: t, p_to: t });
+    const rows = (data ?? []) as { outstanding: number; owing_families: number }[];
+    if (rows.length) return { amount: rows.reduce((a, r) => a + Number(r.outstanding), 0), families: rows.reduce((a, r) => a + Number(r.owing_families), 0), campuses: rows.length };
+  }
+  const { data } = await supabase.from("family_balances").select("balance_paisa").gt("balance_paisa", 0).limit(20000);
+  return { amount: (data ?? []).reduce((a, r) => a + Number(r.balance_paisa), 0), families: (data ?? []).length, campuses: 1 };
+}

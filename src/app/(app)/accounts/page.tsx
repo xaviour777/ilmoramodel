@@ -85,6 +85,9 @@ export default async function FeeDesk({ searchParams }: { searchParams: Promise<
     loadMessagingConfig(supabase),
   ]);
   const canSend = readyChannels(config).length > 0;
+  const { data: owedRows } = await supabase.from("family_balances").select("balance_paisa").gt("balance_paisa", 0).limit(20000);
+  const owedTotal = (owedRows ?? []).reduce((t, r) => t + Number(r.balance_paisa), 0);
+  const owedFamilies = (owedRows ?? []).length;
   return (
     <>
       <div className="flex flex-wrap items-end justify-between gap-3">
@@ -100,7 +103,7 @@ export default async function FeeDesk({ searchParams }: { searchParams: Promise<
         <div className="tile"><span className="muted">Collected today</span><b>{rupees(total)}</b><span className="text-xs font-extrabold" style={{ color: "var(--green-ink)" }}>{todayPayments?.length ?? 0} receipts</span></div>
         <div className="tile"><span className="muted">Cash at counter</span><b>{rupees(cash)}</b><span className="muted text-xs">deposit before the deadline</span></div>
         <div className="tile"><span className="muted">Online today</span><b>{rupees(total - cash)}</b><span className="muted text-xs">JazzCash and Easypaisa</span></div>
-        <div className="tile"><span className="muted">Families owing</span><b>{owing?.length ?? 0}{(owing?.length ?? 0) === 8 ? "+" : ""}</b><span className="muted text-xs">see the list</span></div>
+        <Link href="/accounts/dues" className="tile hover:border-[var(--blue-ring)]"><span className="muted">Outstanding</span><b style={{ color: owedTotal ? "var(--red-ink)" : undefined }}>{rupees(owedTotal)}</b><span className="muted text-xs">{owedFamilies} families · tap to see who</span></Link>
       </div>
       <div className="flex flex-col gap-5 xl:flex-row xl:items-start">
         <section className="card flex-[2]">

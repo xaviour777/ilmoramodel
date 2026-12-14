@@ -18,9 +18,12 @@ export async function switchMode(f: FormData) {
 export async function switchCampus(f: FormData) {
   const me = await getMe();
   const campus = String(f.get("campus") ?? "");
-  if (!me.combined || !campus || campus === me.campus_id) redirect("/principal");
+  // where to land after switching (only a page of this app)
+  const next = String(f.get("next") ?? "");
+  const to = /^\/[a-z]/.test(next) && !next.startsWith("//") ? next : "/principal";
+  if (!me.combined || !campus || campus === me.campus_id) redirect(to);
   const supabase = await createClient();
   await supabase.rpc("switch_my_campus", { p_campus: campus });
   revalidatePath("/", "layout");
-  redirect("/principal");
+  redirect(to);
 }

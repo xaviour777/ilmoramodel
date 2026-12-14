@@ -8,6 +8,7 @@ import { loadMessagingConfig, readyChannels } from "@/lib/deliver";
 import { feeReminderText, showPhone, CHANNEL_LABEL } from "@/lib/messages";
 import { rupees, shortDate, todayPK } from "@/lib/format";
 import { remindDues } from "../actions";
+import { switchCampus } from "@/app/(app)/mode-actions";
 
 type Search = { class?: string; q?: string; sort?: string; page?: string; reminded?: string; skipped?: string; sent?: string; error?: string };
 type Kid = { id: string; full_name: string; roll_no: string | null; family_id: string; sections: { name: string; class_id: string; classes: { name: string; sort: number } } };
@@ -119,15 +120,21 @@ export default async function Outstanding({ searchParams }: { searchParams: Prom
       {campuses.length > 1 && (
         <section className="card">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <h2 className="h2">All campuses</h2>
-            <span className="muted text-sm">{rupees(campuses.reduce((t, c) => t + Number(c.outstanding), 0))} outstanding · {campuses.reduce((t, c) => t + Number(c.owing_families), 0)} families. Switch campus at the top to see its list.</span>
+            <h2 className="h2">All campuses · now showing {me.campus_name}</h2>
+            <span className="muted text-sm">{rupees(campuses.reduce((t, c) => t + Number(c.outstanding), 0))} outstanding · {campuses.reduce((t, c) => t + Number(c.owing_families), 0)} families. Tap a campus, then a class, to see each child and family.</span>
           </div>
           <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-            {campuses.map((c) => (
-              <div key={c.id} className="tile" style={c.id === me.campus_id ? { borderColor: "var(--blue-ring)" } : undefined}>
-                <span className="muted">{c.name}</span><b>{rupees(Number(c.outstanding))}</b><span className="muted text-xs">{c.owing_families} families</span>
-              </div>
-            ))}
+            {campuses.map((c) => {
+              const inner = <><span className="muted">{c.name}</span><b>{rupees(Number(c.outstanding))}</b><span className="muted text-xs">{c.owing_families} families{c.id === me.campus_id ? " · showing below" : " · tap to open"}</span></>;
+              return c.id === me.campus_id || !me.combined
+                ? <div key={c.id} className="tile" style={c.id === me.campus_id ? { borderColor: "var(--blue-ring)", background: "var(--blue-soft)" } : undefined}>{inner}</div>
+                : (
+                  <form key={c.id} action={switchCampus}>
+                    <input type="hidden" name="campus" value={c.id} /><input type="hidden" name="next" value="/accounts/dues" />
+                    <button type="submit" className="tile w-full text-left hover:border-[var(--blue-ring)]">{inner}</button>
+                  </form>
+                );
+            })}
           </div>
         </section>
       )}
@@ -137,6 +144,19 @@ export default async function Outstanding({ searchParams }: { searchParams: Prom
           <p className="font-bold">Nobody owes anything at {me.campus_name}.</p>
           <p className="muted text-sm">Dues appear here once there are fees to pay: set class fees and make this month&apos;s challans in <Link href="/accounts/setup" className="underline">Fees and challans</Link>, and type what families owed before Prinqo in <Link href="/accounts/old-dues" className="underline">Old dues</Link>.</p>
         </section>
+      )}
+
+      {all.length > 0 && !cls && byClass.size > 0 && (
+          <section className="card">
+            <h2 className="h2">{me.campus_name}: by class</h2>
+            <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+              {(classes ?? []).filter((c) => byClass.has(c.id)).map((c) => (
+                <Link key={c.id} href={link({ class: c.id, page: undefined })} className="tile hover:border-[var(--blue-ring)]">
+                  <span className="muted">{c.name}</span><b>{rupees(byClass.get(c.id)!.amount)}</b><span className="muted text-xs">{byClass.get(c.id)!.families} families · tap to see children</span>
+                </Link>
+              ))}
+            </div>
+          </section>
       )}
 
       {all.length > 0 && (
