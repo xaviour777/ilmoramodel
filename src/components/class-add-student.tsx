@@ -11,6 +11,9 @@ export function ClassAddStudent({ section, campusId }: { section: string; campus
   return <Form key={state.n} state={state} run={run} pending={pending} section={section} campusId={campusId} />;
 }
 
+// today's date in Pakistan, as YYYY-MM-DD
+const today = () => new Date(Date.now() + 5 * 3600000).toISOString().slice(0, 10);
+
 const EXTRA = [["b_form", "B-form number", "35202-1234567-1"], ["father_cnic", "Father's CNIC", "35202-1234567-1"], ["mother_name", "Mother's name", ""], ["religion", "Religion", "Islam"], ["address", "Address", ""]] as const;
 
 function Form({ state, run, pending, section, campusId }: { state: AddState; run: (f: FormData) => void; pending: boolean; section: string; campusId: string }) {
@@ -44,7 +47,7 @@ function Form({ state, run, pending, section, campusId }: { state: AddState; run
   return (
     <form ref={form} action={run} className="grid gap-2 sm:grid-cols-2" data-guide="add-student">
       <input type="hidden" name="section" value={section} />
-      {state.ok && <div className="notice-ok sm:col-span-2">{state.name} saved. Add the next child.</div>}
+      {state.ok && <div className="notice-ok sm:col-span-2">{state.name} saved{state.code ? <>. Student ID: <b>{state.code}</b></> : ""}. Add the next child.</div>}
       {state.error && <div className="notice-bad sm:col-span-2">{state.error}</div>}
       <div className="flex flex-wrap items-center gap-2 sm:col-span-2">
         <input ref={file} type="file" accept="image/*" capture="environment" className="hidden"
@@ -57,10 +60,13 @@ function Form({ state, run, pending, section, campusId }: { state: AddState; run
       <input name="name" required maxLength={80} className="input" placeholder="Child's name" autoComplete="off" />
       <input name="father" required maxLength={80} className="input" placeholder="Father's name" autoComplete="off" />
       <input name="phone" required inputMode="tel" maxLength={16} className="input" placeholder="Father's mobile, e.g. 0300 1234567" />
-      <div className="flex gap-2">
-        <select name="gender" className="input flex-1" defaultValue=""><option value="">Boy or girl</option><option value="male">Boy</option><option value="female">Girl</option></select>
-        <input name="dob" type="date" className="input flex-1" aria-label="Date of birth (optional)" />
-      </div>
+      <select name="gender" className="input" defaultValue=""><option value="">Boy or girl</option><option value="male">Boy</option><option value="female">Girl</option></select>
+      <label className="field">Date of birth
+        <input name="dob" type="date" className="input" />
+      </label>
+      <label className="field">Admission date (when the child joined the school)
+        <input name="admitted_on" type="date" className="input" defaultValue={today()} max={today()} />
+      </label>
       <div className="sm:col-span-2">
         <button type="button" className="text-[13px] font-black text-[#0369a1]" onClick={() => setMore(!more)}>{more ? "Hide B-form details" : "B-form details (optional)"}</button>
         <div className="mt-2 grid gap-2 sm:grid-cols-2" hidden={!more}>
@@ -71,7 +77,7 @@ function Form({ state, run, pending, section, campusId }: { state: AddState; run
           ))}
         </div>
       </div>
-      <div className="sm:col-span-2"><PhotoField campusId={campusId} /></div>
+      <div className="sm:col-span-2"><PhotoField campusId={campusId} facing="environment" /></div>
       <button className="btn sm:col-span-2" disabled={pending}>{pending ? "Saving…" : "Save child"}</button>
       <p className="muted text-[12px] sm:col-span-2">Brothers and sisters with the same father&apos;s mobile are joined to one family and one parent login. The B-form photo is only read, not kept.</p>
     </form>

@@ -184,8 +184,8 @@ export async function generateChallans(f: FormData) {
   const billing = `${month}-01`;
 
   const [students, { data: secRows }, { data: structures }, { data: heads }, existing] = await Promise.all([
-    allRows<{ id: string; full_name: string; family_id: string; section_id: string | null }>((a, b) =>
-      supabase.from("students").select("id, full_name, family_id, section_id").eq("status", "enrolled").order("id").range(a, b)),
+    allRows<{ id: string; full_name: string; family_id: string; section_id: string | null; monthly_fee_paisa: number | null }>((a, b) =>
+      supabase.from("students").select("id, full_name, family_id, section_id, monthly_fee_paisa").eq("status", "enrolled").order("id").range(a, b)),
     supabase.from("sections").select("id, class_id"),
     supabase.from("fee_structures").select("class_id, fee_head_id, amount_paisa, monthly"),
     supabase.from("fee_heads").select("id, name, priority"),
@@ -193,6 +193,7 @@ export async function generateChallans(f: FormData) {
       supabase.from("invoices").select("family_id, challan_no").eq("billing_month", billing).order("id").range(a, b)),
   ]);
   const headName = new Map((heads ?? []).map((h) => [h.id, h.name]));
+  const prio = new Map((heads ?? []).map((h) => [h.id, Number(h.priority)]));
   const done = new Set(existing.map((e) => e.family_id));
   const classOf = new Map((secRows ?? []).map((x) => [x.id, x.class_id as string]));
   const byFamily = new Map<string, typeof students>();
@@ -217,7 +218,14 @@ export async function generateChallans(f: FormData) {
     const lines: { campus_id: string; invoice_id: string; student_id: string | null; fee_head_id: string | null; description: string; amount_paisa: number }[] = [];
     for (const [family, kids] of batch) {
       kids.forEach((k, idx) => {
-        for (const fs of (structures ?? []).filter((x) => x.class_id === classOf.get(k.section_id!) && (x.monthly || oneTime))) {
+        const classRows = (structures ?? []).filter((x) => x.class_id === classOf.get(k.section_id!));
+        // the class teacher wrote this child's own monthly fee: one line for it instead of the class's monthly heads
+        if (k.monthly_fee_paisa != null) {
+          const head = classRows.filter((x) => x.monthly).map((x) => x.fee_head_id)
+            .sort((a, b) => (prio.get(a) ?? 100) - (prio.get(b) ?? 100))[0] ?? null;
+          if (Number(k.monthly_fee_paisa) > 0) lines.push({ campus_id: me.campus_id, invoice_id: invoiceOf.get(family)!, student_id: k.id, fee_head_id: head, description: `${head ? headName.get(head) : "Monthly fee"}, ${k.full_name}`, amount_paisa: Number(k.monthly_fee_paisa) });
+        }
+        for (const fs of classRows.filter((x) => (x.monthly && k.monthly_fee_paisa == null) || (!x.monthly && oneTime))) {
           lines.push({ campus_id: me.campus_id, invoice_id: invoiceOf.get(family)!, student_id: k.id, fee_head_id: fs.fee_head_id, description: `${headName.get(fs.fee_head_id)}, ${k.full_name}`, amount_paisa: Number(fs.amount_paisa) });
           // second child onwards: concession on tuition-type (monthly) heads only
           if (sibling && idx > 0 && fs.monthly) {
