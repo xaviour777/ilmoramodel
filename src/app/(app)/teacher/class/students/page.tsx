@@ -11,7 +11,7 @@ import { ChildTools } from "@/components/class-child-tools";
 import { classTabs } from "../extra-tabs";
 import { classSections } from "../sections";
 
-type Kid = { id: string; full_name: string; father_name: string | null; roll_no: string | null; admission_no: string | null; photo_url: string | null; profile_id: string | null; family_id: string; monthly_fee_paisa: number | null; families: { phone: string | null; reminder_channel: string } | null };
+type Kid = { id: string; full_name: string; father_name: string | null; roll_no: string | null; admission_no: string | null; photo_url: string | null; profile_id: string | null; family_id: string; monthly_fee_paisa: number | null; gender: string | null; date_of_birth: string | null; admitted_on: string | null; b_form: string | null; father_cnic: string | null; mother_name: string | null; religion: string | null; address: string | null; families: { phone: string | null; reminder_channel: string } | null };
 
 // The class teacher registers their own children (name, father, mobile, camera photo),
 // then makes every student and parent login for the class at once and hands out slips.
@@ -24,7 +24,7 @@ export default async function ClassStudents({ searchParams }: { searchParams: Pr
   const tabs = classTabs(sec.id, await moduleOn("passport"));
   const supabase = await createClient();
   const [{ data: kidsRaw }, { data: own }, brand, h] = await Promise.all([
-    supabase.from("students").select("id, full_name, father_name, roll_no, admission_no, photo_url, profile_id, family_id, monthly_fee_paisa, families(phone, reminder_channel)")
+    supabase.from("students").select("id, full_name, father_name, roll_no, admission_no, photo_url, profile_id, family_id, monthly_fee_paisa, gender, date_of_birth, admitted_on, b_form, father_cnic, mother_name, religion, address, families(phone, reminder_channel)")
       .eq("section_id", sec.id).eq("status", "enrolled").limit(300),
     supabase.from("sections").select("class_teacher_id, campus_id, class_id").eq("id", sec.id).maybeSingle(),
     getBranding(),
@@ -85,7 +85,8 @@ export default async function ClassStudents({ searchParams }: { searchParams: Pr
               <div className="muted text-xs">{k.father_name ?? "Father not added"}{k.families?.phone ? ` · ${k.families.phone}` : ""}{k.admission_no ? ` · ${k.admission_no}` : ""}</div>
             </div>
             <span className="muted text-xs font-bold">{k.profile_id ? "Has login" : "No login yet"}{withParent.has(k.family_id) ? " · parent ✓" : ""}</span>
-            {canEdit && <div className="basis-full"><ChildTools student={k.id} section={sec.id} channel={k.families?.reminder_channel ?? "auto"} feePaisa={k.monthly_fee_paisa == null ? null : Number(k.monthly_fee_paisa)} classFeePaisa={classFee} siblings={sibsOf(k)} /></div>}
+            {canEdit && <div className="basis-full"><ChildTools student={k.id} section={sec.id} channel={k.families?.reminder_channel ?? "auto"} feePaisa={k.monthly_fee_paisa == null ? null : Number(k.monthly_fee_paisa)} classFeePaisa={classFee} siblings={sibsOf(k)} campusId={own?.campus_id ?? me.campus_id}
+              kid={{ full_name: k.full_name, father_name: k.father_name, phone: k.families?.phone ?? null, gender: k.gender, date_of_birth: k.date_of_birth, admitted_on: k.admitted_on, b_form: k.b_form, father_cnic: k.father_cnic, mother_name: k.mother_name, religion: k.religion, address: k.address }} /></div>}
           </div>
         ))}
       </section>

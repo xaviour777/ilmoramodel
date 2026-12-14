@@ -103,3 +103,29 @@ export async function joinFamily(student: string, family: string): Promise<{ msg
   revalidatePath("/teacher/class/students");
   return { msg: String(data ?? "Joined.") };
 }
+
+// ---------- Fix or delete a child entered by mistake ----------
+export type EditState = { ok?: boolean; error?: string } | null;
+
+export async function updateClassStudent(_prev: EditState, f: FormData): Promise<EditState> {
+  await getMe();
+  const supabase = await createClient();
+  const s = (k: string) => String(f.get(k) ?? "").trim();
+  const { error } = await supabase.rpc("class_update_student", {
+    p_student: s("student"), p_name: s("name"), p_father: s("father"), p_phone: s("phone"),
+    p_gender: s("gender") || null, p_dob: s("dob") || null, p_photo: s("photo_url") || null,
+    p_extra: { b_form: s("b_form"), father_cnic: s("father_cnic"), mother_name: s("mother_name"), religion: s("religion"), address: s("address"), admitted_on: s("admitted_on") },
+  });
+  if (error) return { error: error.message };
+  revalidatePath("/teacher/class/students");
+  return { ok: true };
+}
+
+export async function deleteClassStudent(student: string): Promise<{ error?: string }> {
+  await getMe();
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("class_delete_student", { p_student: student });
+  if (error) return { error: error.message };
+  revalidatePath("/teacher/class/students");
+  return {};
+}
