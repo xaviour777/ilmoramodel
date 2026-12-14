@@ -41,7 +41,7 @@ export default async function Assistant({ searchParams }: { searchParams: Promis
     [!!s?.wa_bot_staff, "“Principal, owner and accountant” switched on", "tick it below and Save"],
     [!!mine?.phone, "Your mobile number is on your profile", "My profile → mobile"],
     [voice, "Voice notes: Prinqo can listen", "free Groq key (GROQ_API_KEY) in Vercel"],
-    [talk, "Voice replies in Urdu", "free Azure Speech key (AZURE_SPEECH_KEY + AZURE_SPEECH_REGION) in Vercel"],
+    [talk, "Voice replies in Urdu", "free Gemini key (GEMINI_API_KEY) in Vercel"],
     [(staffMsgs ?? 0) > 0, "First message received", "scan the code and send “Menu”"],
   ];
   return (
@@ -75,7 +75,7 @@ export default async function Assistant({ searchParams }: { searchParams: Promis
           <label className="flex items-start gap-2.5 text-sm font-extrabold"><input type="checkbox" name="wa_bot_staff" defaultChecked={s?.wa_bot_staff ?? false} className="mt-0.5 h-5 w-5" />
             <span>Principal, owner and accountant<span className="muted block font-bold">From the mobile number saved on their profile. They see only what the app lets them see. Holidays, notices and messages to parents are done only after they reply “haan”.</span></span></label>
           <label className="flex items-start gap-2.5 text-sm font-extrabold"><input type="checkbox" name="wa_bot_voice" defaultChecked={s?.wa_bot_voice ?? true} className="mt-0.5 h-5 w-5" />
-            <span>Answer a voice note with a voice note<span className="muted block font-bold">In Urdu (or English if they spoke English), plus the same answer as text. Uses the free Azure minutes; when they run out, Prinqo answers in text.</span></span></label>
+            <span>Answer a voice note with a voice note<span className="muted block font-bold">In Urdu (or English if they spoke English), plus the same answer as text. Uses free voice minutes; when today&apos;s run out, Prinqo answers in text.</span></span></label>
           <label className="flex items-start gap-2.5 text-sm font-extrabold"><input type="checkbox" name="wa_bot_admissions" defaultChecked={s?.wa_bot_admissions ?? false} className="mt-0.5 h-5 w-5" />
             <span>New parents (admissions)<span className="muted block font-bold">Answers from the text below, your classes and fee structure. Saves their name, child and class in Admissions. Never shares any student&apos;s data.</span></span></label>
           <label className="field">What Prinqo may tell new parents
@@ -91,7 +91,7 @@ export default async function Assistant({ searchParams }: { searchParams: Promis
             <form action={connectNumbers}><button className="btn-ghost" type="submit" disabled={!evoReady() || !connected.length}>Connect my numbers to Prinqo</button></form>
             <p className="mt-2"><b>Official WhatsApp Business number</b> {s?.whatsapp_phone_number_id ? "(set up in Settings)" : "(not set up)"}. In Meta’s app dashboard → WhatsApp → Configuration, use:</p>
             <div className="rounded-xl p-2 font-mono text-xs break-all" style={{ background: "var(--blue-soft)" }}>Callback URL: {origin}/api/wa/meta<br />Verify token: {ready ? hookKey() : "(needs the server key)"}<br />Webhook field: messages</div>
-            <p className="muted mt-2">Voice notes: {voice ? "Prinqo can listen." : "add the free GROQ_API_KEY in Vercel (or an OpenAI key in Settings → AI). Until then Prinqo asks people to type."} Voice replies: {talk ? "on (Urdu voice)." : "add the free AZURE_SPEECH_KEY and AZURE_SPEECH_REGION in Vercel."}</p>
+            <p className="muted mt-2">Voice notes: {voice ? "Prinqo can listen." : "add the free GROQ_API_KEY in Vercel (or an OpenAI key in Settings → AI). Until then Prinqo asks people to type."} Voice replies: {talk ? "on (Urdu voice)." : "add the free GEMINI_API_KEY in Vercel (or Azure Speech keys)."}</p>
           </section>
         </div>
       </div>

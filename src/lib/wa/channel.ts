@@ -57,17 +57,19 @@ export async function sendReply(ch: WaChannel, to: string, text: string, extras?
   return metaPost(ch, { to, type: "text", text: { body } });
 }
 
-// A voice note (OGG/Opus) back to the person. Meta: upload, then send as a voice message.
-export async function sendVoice(ch: WaChannel, to: string, ogg: Buffer) {
-  if (ch.kind === "evo") return evoSendVoice(ch.instance, to, ogg.toString("base64"));
+// A voice reply (OGG/Opus or MP3) back to the person. Meta: upload, then send; OGG shows as a
+// recorded voice note, MP3 as a short audio to play.
+export async function sendVoice(ch: WaChannel, to: string, audio: { data: Buffer; mime: "audio/ogg" | "audio/mpeg" }) {
+  if (ch.kind === "evo") return evoSendVoice(ch.instance, to, audio.data.toString("base64"));
+  const ogg = audio.mime === "audio/ogg";
   const form = new FormData();
   form.append("messaging_product", "whatsapp");
-  form.append("type", "audio/ogg");
-  form.append("file", new Blob([new Uint8Array(ogg)], { type: "audio/ogg" }), "prinqo.ogg");
+  form.append("type", audio.mime);
+  form.append("file", new Blob([new Uint8Array(audio.data)], { type: audio.mime }), ogg ? "prinqo.ogg" : "prinqo.mp3");
   const up = await fetch(`${META_API}/${encodeURIComponent(ch.phoneNumberId)}/media`, { method: "POST", headers: { Authorization: `Bearer ${ch.token}` }, body: form, signal: AbortSignal.timeout(30000) });
   const j = (await up.json().catch(() => null)) as { id?: string } | null;
   if (!up.ok || !j?.id) throw new Error(`WhatsApp media upload said ${up.status}`);
-  await metaPost(ch, { to, type: "audio", audio: { id: j.id, voice: true } });
+  await metaPost(ch, { to, type: "audio", audio: ogg ? { id: j.id, voice: true } : { id: j.id } });
 }
 
 // Shows "read" (blue ticks) and "typing…" while Prinqo works on the answer. Official numbers only.
