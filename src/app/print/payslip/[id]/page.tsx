@@ -25,7 +25,12 @@ export default async function Payslip({ params }: { params: Promise<{ id: string
   const who = r.profiles as unknown as { full_name: string; role: string } | null;
   const monthName = new Date(r.month + "T00:00:00Z").toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" });
   const earn: [string, number][] = [["Basic salary", r.basic_paisa], ["Allowances", r.allowance_paisa], ["Bonus", r.bonus_paisa]];
-  const cut: [string, number][] = [[`Absent days (${r.absent_days})`, r.absence_cut_paisa], ["Advance taken back", r.advance_cut_paisa], ["Other", r.other_cut_paisa]];
+  const cut: [string, number][] = [
+    [`Absent days (${r.absent_days})`, r.absence_cut_paisa],
+    ...(Number(r.leave_cut_paisa) ? [[`Extra leave (${r.leave_days} days)`, r.leave_cut_paisa] as [string, number]] : []),
+    [`Late (${r.late_days ?? 0} times${Number(r.late_minutes) ? `, ${r.late_minutes} min` : ""})`, r.late_cut_paisa ?? 0],
+    ["Advance taken back", r.advance_cut_paisa], ["Other", r.other_cut_paisa],
+  ];
   const td = { padding: "1mm 0" } as const;
 
   return (
