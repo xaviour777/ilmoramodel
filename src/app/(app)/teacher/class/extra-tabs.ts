@@ -5,6 +5,7 @@ export const classTabs = (section: string, passport = true) => [
   { id: "grades", label: "Results", href: `/teacher/class?section=${section}&tab=grades` },
   { id: "remedial", label: "Extra help", href: `/teacher/class?section=${section}&tab=remedial` },
   { id: "dues", label: "Fees due", href: `/teacher/class/dues?section=${section}` },
+  { id: "certificates", label: "Certificates", href: `/teacher/class/certificates?section=${section}` },
   { id: "message", label: "Message parents", href: `/teacher/class?section=${section}&tab=message` },
   ...(passport ? [{ id: "passport", label: "Passport", href: `/teacher/class/passport?section=${section}` }] : []),
 ];

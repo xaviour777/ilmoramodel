@@ -3,6 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { sectionReportCards } from "@/lib/report-card";
 import { ReportCardSheet } from "@/components/report-card-sheet";
 import { PrintButton } from "../paper-check/[id]/print-button";
+import { printSchool } from "@/lib/print-school";
 
 const PRINT_CSS = `@page { size: A4; margin: 0; } @media print { .no-print { display: none !important; } .print-root { padding: 0 !important; background: #fff !important; } .sheet { box-shadow: none !important; margin: 0 !important; break-after: page; } }`;
 
@@ -14,6 +15,7 @@ export default async function SectionReportCards({ searchParams }: { searchParam
   const { data: campus } = await supabase.from("campuses").select("name, schools(name)").eq("id", me.campus_id).maybeSingle();
   const r = section ? await sectionReportCards(supabase, section) : null;
   const school = (campus?.schools as unknown as { name: string } | null)?.name ?? "";
+  const brand = await printSchool(campus?.name ?? me.campus_name);
   return (
     <div style={{ background: "#e5e5e5", minHeight: "100vh", padding: "24px 0" }} className="print-root">
       <style>{PRINT_CSS}</style>
@@ -22,7 +24,7 @@ export default async function SectionReportCards({ searchParams }: { searchParam
         {r && <PrintButton />}
       </div>
       {r?.cards.map((c) => (
-        <ReportCardSheet key={c.student.id} c={c} school={school} campus={campus?.name ?? ""} session={r.session} section={r.sectionLabel} classTeacher={r.classTeacher} />
+        <ReportCardSheet logo={brand.logo} color={brand.color} key={c.student.id} c={c} school={school} campus={campus?.name ?? ""} session={r.session} section={r.sectionLabel} classTeacher={r.classTeacher} />
       ))}
     </div>
   );

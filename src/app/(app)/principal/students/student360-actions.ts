@@ -71,16 +71,6 @@ export async function openDocument(f: FormData) {
   redirect(data!.signedUrl);
 }
 
-export async function issueCertificate(f: FormData) {
-  await office();
-  const id = str(f, "student_id");
-  const supabase = await createClient();
-  const { data, error } = await supabase.rpc("issue_certificate", { p_student: id, p_kind: str(f, "kind") });
-  if (error || !data) back(id, "certificates", { error: error?.message ?? "Could not issue." });
-  revalidatePath(`/principal/students/${id}`);
-  redirect(`/print/certificate/${id}?cert=${(data as { id: string }).id}`);
-}
-
 // Leaving, struck off, passed out or back to studying. Nothing is deleted: the history stays.
 export async function changeStatus(f: FormData) {
   await requireRole("principal", "owner");
@@ -95,5 +85,6 @@ export async function changeStatus(f: FormData) {
     p_reason: reason || "Re-joined", p_note: str(f, "note") || null, p_effective: str(f, "effective_on") || null,
   });
   revalidatePath("/principal/students");
+  if (!error && kind === "leave") back(id, "certificates", { left: "1" });
   back(id, error ? "status" : "history", error ? { error: error.message } : { saved: "status" });
 }

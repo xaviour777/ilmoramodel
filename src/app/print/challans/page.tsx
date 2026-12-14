@@ -3,6 +3,8 @@ import { createClient } from "@/lib/supabase/server";
 import { allRows } from "@/lib/outbox";
 import { rupees, shortDate } from "@/lib/format";
 import { PrintButton } from "../paper-check/[id]/print-button";
+import { printSchool } from "@/lib/print-school";
+import { PrintHeader } from "@/components/letterhead";
 
 // a whole month of challans for a big school is a lot of rows
 export const maxDuration = 60;
@@ -21,6 +23,7 @@ export default async function PrintChallans({ searchParams }: { searchParams: Pr
   const ok = /^\d{4}-\d{2}$/.test(month ?? "");
   const { data: campus } = await supabase.from("campuses").select("name, schools(name)").eq("id", me.campus_id).maybeSingle();
   const school = (campus?.schools as unknown as { name: string } | null)?.name ?? "";
+  const brand = await printSchool(campus?.name ?? me.campus_name, null, school);
 
   let invoices: Inv[] = [];
   if (ok) {
@@ -70,10 +73,7 @@ export default async function PrintChallans({ searchParams }: { searchParams: Pr
           <div key={inv.id} className="sheet mx-auto bg-white text-black shadow" style={{ width: "210mm", minHeight: "297mm", padding: "8mm", display: "flex", flexDirection: "column", gap: "4mm", fontSize: "10.5px" }}>
             {COPIES.map((copy) => (
               <div key={copy} style={{ border: "1px solid #000", padding: "4mm", flex: 1, display: "flex", flexDirection: "column", gap: "2mm" }}>
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
-                  <div><b style={{ fontSize: "14px" }}>{school}</b> · {campus?.name}</div>
-                  <i>{copy}</i>
-                </div>
+                <PrintHeader school={brand} right={<i>{copy}</i>} />
                 <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: "2mm" }}>
                   <span>Challan <b>{inv.challan_no}</b></span>
                   <span>Fee for <b>{monthName}</b></span>

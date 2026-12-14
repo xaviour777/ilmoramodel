@@ -33,3 +33,11 @@ export async function cancelMeeting(f: FormData) {
   const { error } = await supabase.rpc("cancel_ptm", { p_slot: str(f, "slot_id") });
   back(error?.message, "cancelled");
 }
+
+// A parent asks the office for a certificate (character, school leaving, bonafide, fee clearance).
+export async function askCertificate(f: FormData) {
+  await requireRole("parent");
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("request_certificate", { p_student: str(f, "student_id"), p_kind: str(f, "kind"), p_reason: str(f, "reason") || null });
+  back(error?.message, "certificate");
+}

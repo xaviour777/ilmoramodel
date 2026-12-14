@@ -40,7 +40,7 @@ export default async function StaffPage({ searchParams }: { searchParams: Promis
       ? supabase.from("timetable_slots").select("id, teacher_id, period_id, periods!inner(name, starts_at, sort, timing_profiles!inner(is_active)), subjects(name), sections(name, classes(name))").eq("weekday", weekday).eq("periods.timing_profiles.is_active", true)
       : Promise.resolve({ data: [] }),
     supabase.from("substitutions").select("timetable_slot_id, substitute_id").eq("date", today),
-    supabase.from("staff_attendance").select("profile_id, date, status").gte("date", monthStart).lte("date", day),
+    supabase.from("staff_attendance").select("profile_id, date, status, check_in, late_minutes").gte("date", monthStart).lte("date", day),
     supabase.from("leave_requests").select("profile_id").eq("status", "approved").lte("from_on", day).gte("to_on", day),
     supabase.from("staff_attendance").select("profile_id, date, status").gte("date", from).lte("date", to),
     supabase.from("substitutions").select("id", { count: "exact", head: true }).gte("date", from).lte("date", to).not("substitute_id", "is", null),
@@ -48,6 +48,7 @@ export default async function StaffPage({ searchParams }: { searchParams: Promis
     supabase.from("leave_requests").select("profile_id, from_on, to_on").eq("status", "approved").gte("to_on", today.slice(0, 4) + "-01-01"),
   ]);
   const onDay = new Map((marked ?? []).filter((m) => m.date === day).map((m) => [m.profile_id, m.status as string]));
+  const scanOnDay = new Map((marked ?? []).filter((m) => m.date === day && m.check_in).map((m) => [m.profile_id, `in ${new Date(m.check_in!).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Karachi" })}${Number(m.late_minutes) ? `, ${m.late_minutes} min late` : ""}`]));
   const leaveOnDay = new Set((dayAway ?? []).map((a) => a.profile_id));
   const absentDays = new Map<string, number>();
   for (const m of marked ?? []) if (m.status === "absent") absentDays.set(m.profile_id, (absentDays.get(m.profile_id) ?? 0) + 1);
@@ -183,7 +184,7 @@ export default async function StaffPage({ searchParams }: { searchParams: Promis
                       <Row>
                         <div className="min-w-32 flex-1">
                           <div className="font-black">{s.full_name}</div>
-                          <div className="muted text-[12px]">{ROLE[s.role] ?? s.role}{absentDays.get(s.id) ? ` · absent ${absentDays.get(s.id)} day${absentDays.get(s.id) === 1 ? "" : "s"} this month` : ""}</div>
+                          <div className="muted text-[12px]">{ROLE[s.role] ?? s.role}{scanOnDay.get(s.id) ? ` · ${scanOnDay.get(s.id)}` : ""}{absentDays.get(s.id) ? ` · absent ${absentDays.get(s.id)} day${absentDays.get(s.id) === 1 ? "" : "s"} this month` : ""}</div>
                         </div>
                         <div className="flex gap-1.5">
                           {([["present", "P", "p"], ["late", "L", "l"], ["absent", "A", "a"], ["leave", "Lv", "v"]] as const).map(([v, l, c]) => (

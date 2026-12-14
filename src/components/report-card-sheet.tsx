@@ -2,16 +2,21 @@ import { pct } from "@/lib/format";
 import type { ReportCard } from "@/lib/report-card";
 
 // One A4 report card. Plain black on white so it prints well on any printer.
-export function ReportCardSheet({ c, school, campus, session, section, classTeacher }: {
-  c: ReportCard; school: string; campus: string; session: string; section: string; classTeacher: string;
+export function ReportCardSheet({ c, school, campus, session, section, classTeacher, logo, color }: {
+  c: ReportCard; school: string; campus: string; session: string; section: string; classTeacher: string; logo?: string | null; color?: string | null;
 }) {
   const cell = { border: "1px solid #000", padding: "1.5mm 2mm" } as const;
   return (
     <div className="sheet mx-auto mb-6 bg-white text-black shadow-lg" style={{ width: "210mm", minHeight: "297mm", padding: "14mm 14mm", fontSize: "10.5pt" }}>
-      <div style={{ textAlign: "center", borderBottom: "2px solid #000", paddingBottom: "3mm" }}>
-        <div style={{ fontSize: "18pt", fontWeight: 900 }}>{school}</div>
-        <div>{campus}</div>
-        <div style={{ fontSize: "13pt", fontWeight: 800, marginTop: "2mm" }}>Progress Report · {session}</div>
+      <div style={{ display: "flex", alignItems: "center", gap: "4mm", borderBottom: `2px solid ${color || "#000"}`, paddingBottom: "3mm" }}>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        {logo ? <img src={logo} alt="" style={{ height: "20mm", width: "auto" }} /> : null}
+        <div style={{ flex: 1, textAlign: "center" }}>
+          <div style={{ fontSize: "18pt", fontWeight: 900, color: color || undefined }}>{school}</div>
+          <div>{campus}</div>
+          <div style={{ fontSize: "13pt", fontWeight: 800, marginTop: "2mm" }}>Progress Report · {session}</div>
+        </div>
+        {logo ? <div style={{ width: "20mm" }} /> : null}
       </div>
       <div style={{ display: "flex", gap: "4mm", alignItems: "center", margin: "4mm 0" }}>
         <table style={{ flex: 1, borderCollapse: "collapse" }}>

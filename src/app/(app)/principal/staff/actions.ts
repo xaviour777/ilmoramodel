@@ -6,7 +6,7 @@ import { createClient } from "@/lib/supabase/server";
 import { requireRole } from "@/lib/me";
 import { todayPK } from "@/lib/format";
 import { cnic } from "@/lib/board-form";
-import { advanceState, salaryFor, PAY_MODE } from "@/lib/payroll";
+import { advanceState, salaryFor, lateCut, leaveCut, DEFAULT_RULES, PAY_MODE, type StaffRules } from "@/lib/payroll";
 import { tempPassword, type LoginState } from "@/lib/temp-password";
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
@@ -73,30 +73,35 @@ export async function makeSalarySheet(f: FormData) {
   if (!/^\d{4}-\d{2}$/.test(month)) go(SHEET, "Choose the month.");
   const first = `${month}-01`;
   const next = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 1)).toISOString().slice(0, 10);
-  const cutAbsence = f.get("cut_absence") === "on";
-  const [{ data: staff }, { data: details }, { data: done }, { data: absents }, { data: advances }, { data: cuts }] = await Promise.all([
+  const [{ data: staff }, { data: details }, { data: done }, { data: marks }, { data: advances }, { data: cuts }, { data: ruleRow }] = await Promise.all([
     supabase.from("profiles").select("id").in("role", ["principal", "teacher", "accountant"]).eq("is_active", true),
     supabase.from("staff_details").select("profile_id, basic_salary_paisa, allowance_paisa, pay_mode"),
     supabase.from("salary_payments").select("profile_id").eq("month", first),
-    supabase.from("staff_attendance").select("profile_id").eq("status", "absent").gte("date", first).lt("date", next),
+    supabase.from("staff_attendance").select("profile_id, status, late_minutes").in("status", ["absent", "late", "leave"]).gte("date", first).lt("date", next),
     supabase.from("salary_advances").select("id, profile_id, amount_paisa, monthly_cut_paisa, given_on"),
     supabase.from("salary_payments").select("profile_id, advance_cut_paisa"),
+    supabase.from("staff_rules").select("*").eq("campus_id", me.campus_id).maybeSingle(),
   ]);
+  const rules: StaffRules = { ...DEFAULT_RULES, ...(ruleRow ?? {}) };
   const have = new Set((done ?? []).map((d) => d.profile_id));
   const det = new Map((details ?? []).map((d) => [d.profile_id, d]));
   const rows = [];
   for (const s of staff ?? []) {
     const d = det.get(s.id);
     if (have.has(s.id) || !d || !Number(d.basic_salary_paisa)) continue;
-    const absentDays = (absents ?? []).filter((a) => a.profile_id === s.id).length;
+    const mine = (marks ?? []).filter((a) => a.profile_id === s.id);
+    const absentDays = mine.filter((a) => a.status === "absent").length;
     const adv = advanceState((advances ?? []).filter((a) => a.profile_id === s.id),
       (cuts ?? []).filter((c) => c.profile_id === s.id).reduce((t, c) => t + Number(c.advance_cut_paisa), 0));
     const basic = Number(d.basic_salary_paisa), allowance = Number(d.allowance_paisa);
-    const advanceCut = Math.min(adv.dueNow, basic + allowance);
-    const { absence, net } = salaryFor({ basic, allowance, absentDays, cutAbsence, advanceCut });
+    const late = lateCut(rules, mine.filter((a) => a.status === "late").map((a) => Number(a.late_minutes) || 0), basic);
+    const leave = leaveCut(rules, mine.filter((a) => a.status === "leave").length, basic);
+    const { absence, net: beforeAdvance } = salaryFor({ basic, allowance, absentDays, cutAbsence: rules.cut_absent, otherCut: late.cut + leave.cut, advanceCut: 0 });
+    const advanceCut = Math.min(adv.dueNow, beforeAdvance);
     rows.push({
       campus_id: me.campus_id, profile_id: s.id, month: first, basic_paisa: basic, allowance_paisa: allowance,
-      absent_days: absentDays, absence_cut_paisa: absence, advance_cut_paisa: advanceCut, net_paisa: net,
+      absent_days: absentDays, absence_cut_paisa: absence, advance_cut_paisa: advanceCut, net_paisa: beforeAdvance - advanceCut,
+      late_days: late.days, late_minutes: late.minutes, late_cut_paisa: late.cut, leave_days: leave.extra, leave_cut_paisa: leave.cut,
       pay_mode: d.pay_mode, created_by: me.id,
     });
   }
@@ -118,9 +123,12 @@ export async function updateSalary(f: FormData) {
     go(back, error?.message, "removed");
   }
   const bonus = paisa(f, "bonus"), otherCut = paisa(f, "other_cut"), advanceCut = paisa(f, "advance_cut");
-  const net = Math.max(0, Number(r!.basic_paisa) + Number(r!.allowance_paisa) + bonus - Number(r!.absence_cut_paisa) - otherCut - advanceCut);
+  // the late cut can be lowered or forgiven here; absent and leave cuts come from attendance
+  const lateCutNow = f.has("late_cut") ? paisa(f, "late_cut") : Number(r!.late_cut_paisa ?? 0);
+  const net = Math.max(0, Number(r!.basic_paisa) + Number(r!.allowance_paisa) + bonus - Number(r!.absence_cut_paisa)
+    - Number(r!.leave_cut_paisa ?? 0) - lateCutNow - otherCut - advanceCut);
   const { error } = await supabase.from("salary_payments").update({
-    bonus_paisa: bonus, other_cut_paisa: otherCut, advance_cut_paisa: advanceCut, net_paisa: net, note: str(f, "note") || null,
+    bonus_paisa: bonus, other_cut_paisa: otherCut, advance_cut_paisa: advanceCut, late_cut_paisa: lateCutNow, net_paisa: net, note: str(f, "note") || null,
   }).eq("id", id);
   go(back, error?.message, "salary");
 }
@@ -134,6 +142,35 @@ export async function paySalary(f: FormData) {
     status: "paid", paid_on: str(f, "paid_on") || todayPK(), pay_mode: mode, reference: str(f, "reference") || null,
   }).eq("id", str(f, "salary_id")).eq("status", "due");
   go(back, error?.message, "paid");
+}
+
+// ---------- Late and leave rules ----------
+export async function saveStaffRules(f: FormData) {
+  const me = await office();
+  const supabase = await createClient();
+  const rule = ["none", "per_minute", "per_late", "lates_to_day"].includes(str(f, "late_rule")) ? str(f, "late_rule") : "none";
+  const int = (k: string, lo: number, hi: number, d: number) => {
+    const n = Math.round(Number(str(f, k)));
+    return str(f, k) !== "" && Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d;
+  };
+  const starts = /^\d{2}:\d{2}/.test(str(f, "starts_at")) ? str(f, "starts_at").slice(0, 5) : "08:00";
+  const half = int("half_day_minutes", 0, 600, 0);
+  const { error } = await supabase.from("staff_rules").upsert({
+    campus_id: me.campus_id, starts_at: starts, grace_minutes: int("grace_minutes", 0, 180, 10), late_rule: rule,
+    late_amount_paisa: paisa(f, "late_amount"), lates_per_day: int("lates_per_day", 1, 31, 3), half_day_minutes: half || null,
+    paid_leaves: int("paid_leaves", 0, 31, 0), cut_absent: f.get("cut_absent") === "on", updated_by: me.id, updated_at: new Date().toISOString(),
+  }, { onConflict: "campus_id" });
+  go(`${SHEET}?month=${str(f, "month")}`, error?.message, "rules");
+}
+
+// ---------- Gate scan (staff QR card) ----------
+export type GateResult = { ok: boolean; kind?: "in" | "out" | "already"; name?: string; late?: number; at?: string; error?: string };
+export async function gateScan(code: string): Promise<GateResult> {
+  await office();
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("staff_gate_scan", { p_code: code });
+  if (error) return { ok: false, error: error.message };
+  return data as GateResult;
 }
 
 // ---------- Logins ----------
