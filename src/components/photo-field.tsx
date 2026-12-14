@@ -6,13 +6,15 @@ import { createClient } from "@/lib/supabase/client";
 // A passport photo inside a form: upload a file or take one with the camera.
 // The picture is cropped to 3:4, shrunk to 300x400 and stored in the campus
 // folder of the photos bucket; the form gets its address in a hidden field.
-export function PhotoField({ campusId, name = "photo_url" }: { campusId: string; name?: string }) {
+// facing "environment" opens the back camera first (a teacher photographing a child); Flip switches.
+export function PhotoField({ campusId, name = "photo_url", facing = "user" }: { campusId: string; name?: string; facing?: "user" | "environment" }) {
   const file = useRef<HTMLInputElement>(null);
   const video = useRef<HTMLVideoElement>(null);
   const [url, setUrl] = useState("");
   const [busy, setBusy] = useState(false);
   const [cam, setCam] = useState<MediaStream | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [side, setSide] = useState(facing);
 
   useEffect(() => () => cam?.getTracks().forEach((t) => t.stop()), [cam]);
   useEffect(() => { if (cam && video.current) { video.current.srcObject = cam; void video.current.play(); } }, [cam]);
@@ -37,9 +39,10 @@ export function PhotoField({ campusId, name = "photo_url" }: { campusId: string;
     }
   }
 
-  async function openCamera() {
+  async function openCamera(to = side) {
     setError(null);
-    try { setCam(await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" }, audio: false })); }
+    cam?.getTracks().forEach((t) => t.stop());
+    try { setCam(await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: to } }, audio: false })); setSide(to); }
     catch { file.current?.click(); }  // no camera, or permission refused: fall back to choosing a file
   }
 
@@ -60,12 +63,15 @@ export function PhotoField({ campusId, name = "photo_url" }: { campusId: string;
           : url ? <img src={url} alt="" className="h-full w-full object-cover" /> : <span className="muted text-[12px]">Photo</span>}
       </div>
       <div className="flex flex-col gap-2">
-        <input ref={file} type="file" accept="image/*" capture="user" className="hidden"
+        <input ref={file} type="file" accept="image/*" capture={facing} className="hidden"
           onChange={async (e) => { const f = e.target.files?.[0]; if (f) { const b = await createImageBitmap(f); await save(b, b.width, b.height); } }} />
         <div className="flex flex-wrap gap-2">
           {cam
-            ? <button type="button" className="btn" style={{ minHeight: 36, fontSize: 12 }} disabled={busy} onClick={snap}>Take photo</button>
-            : <button type="button" className="btn-ghost" style={{ minHeight: 36, fontSize: 12 }} disabled={busy} onClick={openCamera}>Camera</button>}
+            ? <>
+                <button type="button" className="btn" style={{ minHeight: 36, fontSize: 12 }} disabled={busy} onClick={snap}>Take photo</button>
+                <button type="button" className="btn-ghost" style={{ minHeight: 36, fontSize: 12 }} disabled={busy} onClick={() => void openCamera(side === "user" ? "environment" : "user")}>Flip camera</button>
+              </>
+            : <button type="button" className="btn-ghost" style={{ minHeight: 36, fontSize: 12 }} disabled={busy} onClick={() => void openCamera()}>Camera</button>}
           <button type="button" className="btn-ghost" style={{ minHeight: 36, fontSize: 12 }} disabled={busy} onClick={() => file.current?.click()}>{busy ? "Saving…" : url ? "Change" : "Upload"}</button>
         </div>
         <span className="muted text-[12px]">Passport size, plain background. Shows on the profile, result card and admit card.</span>

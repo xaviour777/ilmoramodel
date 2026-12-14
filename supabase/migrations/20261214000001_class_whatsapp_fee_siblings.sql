@@ -112,3 +112,64 @@ begin
 end $$;
 revoke all on function public.class_join_family(uuid, uuid) from public, anon;
 grant execute on function public.class_join_family(uuid, uuid) to authenticated;
+
+-- ---------- 4. Add a child: admission date ----------
+-- Same function as before; p_extra may now carry admitted_on (YYYY-MM-DD). The student ID
+-- (MSS-26-0001) takes its year from this date. Empty = today.
+create or replace function public.class_add_student(p_section uuid, p_name text, p_father text, p_phone text,
+  p_gender text default null, p_dob date default null, p_photo text default null, p_extra jsonb default null) returns uuid
+language plpgsql security definer set search_path = public as $$
+declare sec sections; fam uuid; ph text := app.mobile_pk(p_phone); roll int; sid uuid;
+  x jsonb := coalesce(p_extra, '{}'::jsonb);
+  bform text := nullif(regexp_replace(coalesce(x->>'b_form', ''), '[^0-9]', '', 'g'), '');
+  addr text := nullif(btrim(coalesce(x->>'address', '')), '');
+  joined date := case when coalesce(x->>'admitted_on', '') ~ '^\d{4}-\d{2}-\d{2}$' then (x->>'admitted_on')::date end;
+begin
+  if joined is not null and (joined > (now() at time zone 'Asia/Karachi')::date or joined < date '1990-01-01') then
+    raise exception 'Check the admission date.';
+  end if;
+  if not app.can_manage_section(p_section) then raise exception 'Only the class teacher or principal can add students to this class.'; end if;
+  if btrim(coalesce(p_name, '')) = '' then raise exception 'Write the child''s name.'; end if;
+  if ph is null then raise exception 'Write the father''s mobile number, like 03001234567.'; end if;
+  select * into sec from sections where id = p_section;
+  if bform is not null then
+    if length(bform) <> 13 then raise exception 'The B-form number should have 13 digits.'; end if;
+    bform := substr(bform, 1, 5) || '-' || substr(bform, 6, 7) || '-' || substr(bform, 13, 1);
+    if exists (select 1 from students s join campuses c on c.id = s.campus_id
+               where c.school_id = (select school_id from campuses where id = sec.campus_id)
+                 and regexp_replace(coalesce(s.b_form, ''), '[^0-9]', '', 'g') = replace(bform, '-', '')) then
+      raise exception 'A child with this B-form number is already in the school.';
+    end if;
+  end if;
+  select f.id into fam from families f where f.campus_id = sec.campus_id and app.mobile_pk(f.phone) = ph limit 1;
+  if fam is null then
+    insert into families (campus_id, name, phone, address)
+    values (sec.campus_id, coalesce(nullif(btrim(p_father), ''), btrim(p_name)) || ' family', '0' || substr(ph, 3), addr)
+    returning id into fam;
+  elsif addr is not null then
+    update families set address = addr where id = fam and coalesce(address, '') = '';
+  end if;
+  select coalesce(max(nullif(regexp_replace(roll_no, '\D', '', 'g'), '')::int), 0) + 1 into roll
+    from students where section_id = p_section;
+  insert into students (campus_id, family_id, section_id, full_name, father_name, gender, date_of_birth, photo_url, roll_no,
+                        b_form, father_cnic, mother_name, religion, address, admitted_on)
+  values (sec.campus_id, fam, p_section, btrim(p_name), nullif(btrim(p_father), ''),
+          nullif(lower(btrim(coalesce(p_gender, ''))), ''), p_dob, nullif(btrim(coalesce(p_photo, '')), ''), roll::text,
+          bform, nullif(btrim(coalesce(x->>'father_cnic', '')), ''), nullif(btrim(coalesce(x->>'mother_name', '')), ''),
+          nullif(btrim(coalesce(x->>'religion', '')), ''), addr,
+          coalesce(joined, (now() at time zone 'Asia/Karachi')::date))
+  returning id into sid;
+  return sid;
+end $$;
+revoke all on function public.class_add_student(uuid, text, text, text, text, date, text, jsonb) from public, anon;
+grant execute on function public.class_add_student(uuid, text, text, text, text, date, text, jsonb) to authenticated;
+
+-- ---------- 5. Class teachers can upload the child's photo ----------
+-- Before this only the office could upload into the photos bucket, so a teacher's
+-- "Add a child" photo failed with "new row violates row-level security policy".
+-- Teachers may only add new admission photos in their own campus folder.
+drop policy if exists "staff upload admission photos" on storage.objects;
+create policy "staff upload admission photos" on storage.objects for insert to authenticated
+  with check (bucket_id = 'photos' and app.is_staff()
+              and (storage.foldername(name))[1] = app.my_campus()::text
+              and name like '%/admission-%');

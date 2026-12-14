@@ -7,7 +7,7 @@ import { callAi } from "@/lib/ai";
 
 export type SlipRow = { student_id: string; student_name: string; roll_no: string | null; kind: "student" | "parent"; name: string; login: string; password: string; phone: string | null };
 export type SlipState = { rows?: SlipRow[]; error?: string; done?: boolean } | null;
-export type AddState = { ok?: boolean; name?: string; error?: string; n: number };
+export type AddState = { ok?: boolean; name?: string; code?: string; error?: string; n: number };
 
 // Every missing student and parent login for one section. The passwords come back once.
 export async function makeClassLogins(_prev: SlipState, f: FormData): Promise<SlipState> {
@@ -25,14 +25,15 @@ export async function addClassStudent(prev: AddState, f: FormData): Promise<AddS
   const supabase = await createClient();
   const s = (k: string) => String(f.get(k) ?? "").trim();
   const name = s("name");
-  const { error } = await supabase.rpc("class_add_student", {
+  const { data: sid, error } = await supabase.rpc("class_add_student", {
     p_section: s("section"), p_name: name, p_father: s("father"), p_phone: s("phone"),
     p_gender: s("gender") || null, p_dob: s("dob") || null, p_photo: s("photo_url") || null,
-    p_extra: { b_form: s("b_form"), father_cnic: s("father_cnic"), mother_name: s("mother_name"), religion: s("religion"), address: s("address") },
+    p_extra: { b_form: s("b_form"), father_cnic: s("father_cnic"), mother_name: s("mother_name"), religion: s("religion"), address: s("address"), admitted_on: s("admitted_on") },
   });
   if (error) return { error: error.message, n: prev.n };
+  const { data: st } = sid ? await supabase.from("students").select("admission_no").eq("id", sid as string).maybeSingle() : { data: null };
   revalidatePath("/teacher/class/students");
-  return { ok: true, name, n: prev.n + 1 };
+  return { ok: true, name, code: st?.admission_no ?? undefined, n: prev.n + 1 };
 }
 
 export type BForm = { child_name: string; father_name: string; mother_name: string; b_form: string; father_cnic: string; date_of_birth: string; gender: string; religion: string; address: string };

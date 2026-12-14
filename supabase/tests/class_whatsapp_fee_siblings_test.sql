@@ -34,3 +34,15 @@ select 'join' t, class_join_family((select id from kid), (select id from familie
 reset role;
 select 'same family now' t, count(distinct family_id) = 1 ok from students where full_name in ('Big Brother', 'Little Sister');
 select 'empty old family removed' t, not exists (select 1 from families where id = (select id from oldfam)) ok;
+-- admission date and the teacher's photo upload
+grant insert, select on storage.objects to authenticated;
+select pg_temp.as_user((select uid from t));
+create temp table kid2 as select class_add_student((select sec from t), 'Old Joiner', 'Z Father', '03005556667', null, '2019-01-01', null, '{"admitted_on":"2025-04-01"}'::jsonb) id;
+reset role;
+select 'admission date + year in ID' t, admitted_on = '2025-04-01' and admission_no like '%-25-%' ok from students where id = (select id from kid2);
+select pg_temp.as_user((select uid from t));
+insert into storage.objects (bucket_id, name) values ('photos', (select camp from t)::text || '/admission-test.jpg');
+select 'teacher photo upload ok' t, true ok;
+do $$ begin insert into storage.objects (bucket_id, name) values ('photos', gen_random_uuid()::text || '/admission-x.jpg'); raise exception 'should have failed'; exception when others then if sqlerrm like 'should%' then raise; end if; end $$;
+select 'other campus folder refused' t, true ok;
+reset role;
