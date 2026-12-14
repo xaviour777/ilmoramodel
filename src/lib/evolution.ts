@@ -42,6 +42,11 @@ export async function evoSend(instance: string, to: string, text: string) {
   return evo(`/message/sendText/${encodeURIComponent(instance)}`, { method: "POST", body: { number: to, text, delay: 1200 + Math.floor(Math.random() * 1800) } });
 }
 
+// a voice note (base64 OGG/Opus); Evolution shows it as a recorded voice message
+export async function evoSendVoice(instance: string, to: string, base64: string) {
+  return evo(`/message/sendWhatsAppAudio/${encodeURIComponent(instance)}`, { method: "POST", body: { number: to, audio: base64, encoding: true } });
+}
+
 // Sends every new message on this number to the WhatsApp assistant. Tries the v2 body first,
 // then the v1 body, because Evolution changed the shape between versions.
 export async function evoSetWebhook(instance: string, url: string) {

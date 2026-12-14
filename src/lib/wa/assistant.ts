@@ -11,9 +11,12 @@ import { askReports } from "@/lib/reports/ask";
 import { writeNotice } from "@/lib/notice-writer";
 import { publishNotice } from "@/lib/publish-notice";
 import { todayPK } from "@/lib/format";
+import { guessLang, menuRows, menuText, quickAnswer, type Context, type Lang } from "./quick";
+import type { Extras } from "./channel";
 
+export type { Lang } from "./quick";
 export type Staff = { profileId: string; role: string; name: string; campusId: string; campusName: string };
-export type Lang = "en" | "roman_urdu" | "urdu";
+export type Turn = { role: "user" | "assistant"; text: string };
 
 export type PendingAction =
   | { type: "holiday"; title: string; from: string; to: string; phones: boolean; lang: Lang }
@@ -45,20 +48,8 @@ const t = (lang: Lang, en: string, ur: string, urdu?: string) => (lang === "en" 
 const day = (d: string) => new Date(d + "T00:00:00Z").toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
 const isDate = (s: string | null | undefined): s is string => !!s && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s));
 
-export function helpText(lang: Lang, name: string) {
-  return t(lang,
-    `Hello ${name}! I'm Prinqo. Ask me anything about your school, by text or voice note. For example:\n• How many children came today?\n• How much fee came in this month?\n• Who owes fee in Class 5?\n• Tomorrow is a holiday (I'll draft the notice and parents' message; I do it only after you say "yes")\n• Send parents a notice about the PTM on Saturday`,
-    `Assalam o alaikum ${name}! Main Prinqo hoon. School ke baare mein kuch bhi poochein, likh kar ya voice note se. Maslan:\n• Aaj kitne bache aaye?\n• Is mahine kitni fee aayi?\n• Class 5 mein kis ki fee baqi hai?\n• Kal chutti hai (main notice aur parents ka paigham tayyar karunga, aap "haan" kahein ge tab hi bhejunga)\n• Parents ko Saturday PTM ka notice bhej do`,
-    `السلام علیکم ${name}! میں Prinqo ہوں۔ سکول کے بارے میں کچھ بھی پوچھیں، لکھ کر یا وائس نوٹ سے۔ مثلاً:\n• آج کتنے بچے آئے؟\n• اس مہینے کتنی فیس آئی؟\n• کلاس 5 میں کس کی فیس باقی ہے؟\n• کل چھٹی ہے (میں نوٹس اور والدین کا پیغام تیار کروں گا، آپ "ہاں" کہیں گے تب ہی بھیجوں گا)`);
-}
-
-function guessLang(text: string): Lang {
-  if (/[؀-ۿ]/.test(text)) return "urdu";
-  return /\b(kya|kitne|kitni|hai|hain|aaj|kal|chutti|bache|bachay|fee|ko|ka|ki|ke|mein|bhej|do|kis)\b/i.test(text) ? "roman_urdu" : "en";
-}
-
 // Reads what the person wants. Without AI, everything is treated as a question to the reports.
-async function readIntent(sb: SupabaseClient, me: Staff, text: string, classes: string[]) {
+async function readIntent(sb: SupabaseClient, me: Staff, text: string, classes: string[], history: Turn[]) {
   const today = todayPK();
   const r = await callAi(sb, {
     feature: "wa", maxTokens: 500, schema: INTENT_SCHEMA,
@@ -68,8 +59,9 @@ async function readIntent(sb: SupabaseClient, me: Staff, text: string, classes: 
       + `"notice" when they want a notice or message sent to parents/staff (notice_idea in their words, audience everyone/class/staff, class_name if one class); `
       + `"salary" for paying or sending salaries; "help" for hello or what can you do; "other" for anything else (then write a short polite reply in "reply").\n`
       + `send_to_parents is true when they want parents to get it on WhatsApp/SMS (for a holiday, true unless they say app only). `
-      + `language is the language they wrote in: en, roman_urdu (Urdu in English letters) or urdu (Urdu script). Classes: ${classes.join(", ") || "none"}. Use null for anything not said.`,
-    messages: [{ role: "user", text }],
+      + `language is the language they wrote in: en, roman_urdu (Urdu in English letters) or urdu (Urdu script). Classes: ${classes.join(", ") || "none"}. Use null for anything not said.\n`
+      + `Earlier messages are only context: a short follow-up ("aur Class 6 ki?") continues the earlier question, so write the complete question.`,
+    messages: [...history.slice(-6), { role: "user", text }],
   });
   if (!r.ok) return { ai: false as const, reason: r.reason, lang: guessLang(text) };
   try {
@@ -82,30 +74,53 @@ async function readIntent(sb: SupabaseClient, me: Staff, text: string, classes: 
   }
 }
 
-export type StaffResult = { reply: string; pending?: PendingAction | null; clearPending?: boolean };
+export type StaffResult = {
+  reply: string;
+  speech?: string | null;          // the words for a voice reply, when different from the text
+  extras?: Extras;                 // tap buttons or a menu list (official numbers)
+  pending?: PendingAction | null;
+  clearPending?: boolean;
+  context?: { topic: string; period: string; scope: string; lang: Lang } | null;
+};
+export type TurnOptions = { ctx: (NonNullable<Context> & { lang?: string | null }) | null; history: Turn[]; director: boolean };
+
+const YES_NO = (lang: Lang) => ({ buttons: [{ id: "yes", title: t(lang, "✅ Yes", "✅ Haan", "✅ ہاں") }, { id: "no", title: t(lang, "❌ No", "❌ Nahi", "❌ نہیں") }] });
+const MENU_LIST = (lang: Lang) => ({ list: { button: t(lang, "Menu", "Menu", "مینو"), rows: menuRows(lang) } });
 
 /** One message from a staff member. `pending` is the action waiting for "haan", if any. */
-export async function staffTurn(sb: SupabaseClient, me: Staff, text: string, pending: PendingAction | null, siteUrl: string): Promise<StaffResult> {
+export async function staffTurn(sb: SupabaseClient, me: Staff, text: string, pending: PendingAction | null, siteUrl: string, opt: TurnOptions): Promise<StaffResult> {
   const trimmed = text.trim();
+  const first = me.name.split(" ")[0];
+  const known = (["en", "roman_urdu", "urdu"] as string[]).includes(opt.ctx?.lang ?? "") ? (opt.ctx!.lang as Lang) : null;
+  const guess = /^(q:\w+|[0-9]|yes|no)$/i.test(trimmed) && known ? known : guessLang(trimmed);
   if (pending && YES.test(trimmed)) return { reply: await runAction(sb, me, pending, siteUrl), clearPending: true };
   if (pending && NO.test(trimmed)) return { reply: t(pending.lang, "OK, cancelled. Nothing was sent.", "Theek hai, cancel kar diya. Kuch nahi bheja gaya.", "ٹھیک ہے، منسوخ کر دیا۔ کچھ نہیں بھیجا گیا۔"), clearPending: true };
-  if (/^\s*(help|madad|menu|hi|hello|salam|assalam|aoa|السلام)/i.test(trimmed) && trimmed.length < 25) return { reply: helpText(guessLang(trimmed), me.name.split(" ")[0]) };
+  if (/^\s*(help|madad|menu|hi|hello|hey|salam|slam|assalam|aoa|0|السلام|مینو|مدد)/i.test(trimmed) && trimmed.length < 30) {
+    return {
+      reply: menuText(guess, first, opt.director), extras: MENU_LIST(guess),
+      speech: t(guess, `Hello ${first}! Ask me about attendance, fee or staff.`, `السلام علیکم ${first}! حاضری، فیس یا اساتذہ کے بارے میں پوچھیں۔`, `السلام علیکم ${first}! حاضری، فیس یا اساتذہ کے بارے میں پوچھیں۔`),
+    };
+  }
+
+  // the everyday questions: straight from the database, no AI, no cost
+  const quick = await quickAnswer(sb, trimmed, opt.ctx, guess).catch(() => null);
+  if (quick) return { reply: quick.text, speech: quick.speech, context: { topic: quick.topic, period: quick.period, scope: quick.scope, lang: guess } };
 
   const { data: cls } = await sb.from("classes").select("id, name").order("sort");
   const classes = (cls ?? []) as { id: string; name: string }[];
-  const it = await readIntent(sb, me, trimmed, classes.map((c) => c.name));
+  const it = await readIntent(sb, me, trimmed, classes.map((c) => c.name), opt.history);
   const admin = me.role === "principal" || me.role === "owner";
 
   if (!it.ai) {
     // AI off or out of budget: still answer from the closest report, without actions
     const a = await askReports(sb, trimmed);
     const note = it.reason === "budget" ? t(it.lang, "(Today's AI budget is used up, so this is the closest report.)", "(Aaj ka AI budget khatam hai, is liye qareeb tareen report ka jawab hai.)") : "";
-    return { reply: `${a.answer}\n\n${note}\n${siteUrl}/principal/reports`.replace(/\n{3,}/g, "\n\n").trim() };
+    return { reply: `${a.answer}\n\n${note}\n${siteUrl}/principal/reports`.replace(/\n{3,}/g, "\n\n").trim(), extras: MENU_LIST(it.lang) };
   }
   const lang = it.language;
 
-  if (it.intent === "help") return { reply: helpText(lang, me.name.split(" ")[0]) };
-  if (it.intent === "other") return { reply: it.reply || helpText(lang, me.name.split(" ")[0]) };
+  if (it.intent === "help") return { reply: menuText(lang, first, opt.director), extras: MENU_LIST(lang) };
+  if (it.intent === "other") return { reply: it.reply || menuText(lang, first, opt.director), extras: it.reply ? undefined : MENU_LIST(lang) };
 
   if (it.intent === "salary") {
     const a = await askReports(sb, `salary sheet for this month ${todayPK().slice(0, 7)}`);
@@ -124,7 +139,7 @@ export async function staffTurn(sb: SupabaseClient, me: Staff, text: string, pen
     const action: PendingAction = { type: "holiday", title, from, to, phones: it.send_to_parents !== false, lang };
     const when = from === to ? day(from) : `${day(from)} – ${day(to)}`;
     return {
-      pending: action,
+      pending: action, extras: YES_NO(lang),
       reply: t(lang,
         `I'll do this:\n1. Add "${title}" to the holiday calendar: ${when}\n2. Put a notice in the app for everyone\n${action.phones ? "3. Send every family a WhatsApp/SMS\n" : ""}\nReply "yes" to go ahead or "no" to cancel.`,
         `Main yeh karunga:\n1. Chutti calendar mein "${title}": ${when}\n2. App mein sab ke liye notice\n${action.phones ? "3. Har family ko WhatsApp/SMS\n" : ""}\n"Haan" likhein to kar dun, "nahi" to cancel.`,
@@ -141,14 +156,16 @@ export async function staffTurn(sb: SupabaseClient, me: Staff, text: string, pen
     const action: PendingAction = { type: "notice", title: d.title.slice(0, 80), body: d.body.slice(0, 1200), audience, classId: cls1?.id ?? null, className: cls1?.name ?? null, phones: audience !== "staff" && it.send_to_parents !== false, lang };
     const who = audience === "staff" ? t(lang, "staff", "staff") : cls1 ? cls1.name : t(lang, "all parents", "sab parents");
     return {
-      pending: action,
+      pending: action, extras: YES_NO(lang),
       reply: t(lang,
         `Notice for ${who}:\n\n*${action.title}*\n${action.body}\n\n${action.phones ? "It goes in the app and on WhatsApp/SMS to each family." : "It goes in the app only."}\nReply "yes" to send or "no" to cancel. To change it, say "no" and send the whole request again.`,
         `${who} ke liye notice:\n\n*${action.title}*\n${action.body}\n\n${action.phones ? "App mein bhi lage ga aur har family ko WhatsApp/SMS bhi jaye ga." : "Sirf app mein lage ga."}\n"Haan" likhein to bhej dun, "nahi" to cancel. Kuch badalna ho to "nahi" likh kar poori baat dobara bhej dein.`),
     };
   }
 
-  // a question
+  // a question: the AI's clean wording may be one of the quick questions after all
+  const again = it.question ? await quickAnswer(sb, it.question, opt.ctx, lang).catch(() => null) : null;
+  if (again) return { reply: again.text, speech: again.speech, context: { topic: again.topic, period: again.period, scope: again.scope, lang } };
   const a = await askReports(sb, it.question || trimmed);
   return { reply: `${a.answer}\n\n${t(lang, "Full report", "Poori report")}: ${siteUrl}/principal/reports?r=${a.report.id}` };
 }
@@ -173,4 +190,14 @@ async function runAction(sb: SupabaseClient, me: Staff, p: PendingAction, siteUr
   return t(p.lang,
     `Sent ✅ The notice is in the app${p.phones ? `, ${res.queued} messages to families (${res.sent} sent now, the rest go out shortly)` : ""}.\n${siteUrl}/principal/notices`,
     `Bhej diya ✅ App mein notice lag gaya${p.phones ? `, families ko ${res.queued} paighamat (${res.sent} abhi chale gaye, baqi thori der mein)` : ""}.\n${siteUrl}/principal/notices`);
+}
+
+/** Roman Urdu text turned into short Urdu-script words for the voice reply (uses the school's AI). */
+export async function spokenUrdu(sb: SupabaseClient, text: string): Promise<string | null> {
+  const r = await callAi(sb, {
+    feature: "wa", maxTokens: 400,
+    system: "Rewrite this WhatsApp answer from a school assistant as short spoken Urdu in Urdu script, for a voice note. Keep every number and name. At most 70 words. No links, no emoji, no lists. Reply with the Urdu words only.",
+    messages: [{ role: "user", text: text.slice(0, 2500) }],
+  });
+  return r.ok ? r.text.trim() : null;
 }
