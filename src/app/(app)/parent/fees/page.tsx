@@ -24,7 +24,7 @@ export default async function ParentFees({ searchParams }: { searchParams: Promi
     supabase.from("family_balances").select("family_id, balance_paisa"),
     supabase.from("payment_claims").select("id, amount_paisa, mode, txn_id, paid_on, status, reason, created_at").order("created_at", { ascending: false }).limit(10),
     supabase.from("school_wallets").select("jazzcash_number, jazzcash_title, easypaisa_number, easypaisa_title, note").maybeSingle(),
-    supabase.from("students").select("full_name, family_id, sections(class_id, classes(name))").eq("status", "enrolled"),
+    supabase.from("students").select("full_name, family_id, monthly_fee_paisa, sections(class_id, classes(name))").eq("status", "enrolled"),
     supabase.from("fee_structures").select("class_id, amount_paisa, monthly, fee_heads(name)"),
   ]);
   const due = (balances ?? []).reduce((t, b) => t + Number(b.balance_paisa), 0);
@@ -36,11 +36,11 @@ export default async function ParentFees({ searchParams }: { searchParams: Promi
   const latest = (invoices ?? [])[0];
 
   // Next month's fee from the class fees (monthly heads only); the challan itself may add more.
-  type Kid = { full_name: string; family_id: string; sections: { class_id: string; classes: { name: string } } | null };
+  type Kid = { full_name: string; family_id: string; monthly_fee_paisa: number | null; sections: { class_id: string; classes: { name: string } } | null };
   type Fs = { class_id: string; amount_paisa: number; monthly: boolean; fee_heads: { name: string } | null };
   const nextLines = ((kids ?? []) as unknown as Kid[]).map((k) => ({
     name: k.full_name, cls: k.sections?.classes.name ?? "",
-    amount: ((structures ?? []) as unknown as Fs[]).filter((s) => s.monthly && s.class_id === k.sections?.class_id).reduce((t, s) => t + Number(s.amount_paisa), 0),
+    amount: k.monthly_fee_paisa != null ? Number(k.monthly_fee_paisa) : ((structures ?? []) as unknown as Fs[]).filter((s) => s.monthly && s.class_id === k.sections?.class_id).reduce((t, s) => t + Number(s.amount_paisa), 0),
   }));
   const nextTotal = nextLines.reduce((t, l) => t + l.amount, 0);
   const dueDay = latest ? Number(latest.due_on.slice(8, 10)) : 10;

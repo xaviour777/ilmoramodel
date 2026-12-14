@@ -62,3 +62,43 @@ export async function scanBForm(image: string): Promise<{ data?: BForm; error?: 
   if (!r.ok) return { error: r.reason === "off" ? "AI is off. The principal can turn it on in Settings → AI." : r.reason === "budget" ? "Today's AI limit is used up. Type the details instead." : r.message ?? "Could not read the B-form. Type the details instead." };
   try { return { data: JSON.parse(r.text) as BForm }; } catch { return { error: "Could not read the B-form. Try a clearer photo." }; }
 }
+
+// ---------- Per child: WhatsApp at home, own monthly fee, brothers and sisters ----------
+export type Found = { family_id: string; family_name: string; father: string | null; phone_end: string; children: string | null };
+
+export async function setChildWhatsApp(student: string, channel: "whatsapp" | "sms" | "auto"): Promise<{ error?: string }> {
+  await getMe();
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("class_set_whatsapp", { p_student: student, p_channel: channel });
+  if (error) return { error: error.message };
+  revalidatePath("/teacher/class/students");
+  return {};
+}
+
+export async function setChildFee(student: string, rupees: string): Promise<{ error?: string }> {
+  await getMe();
+  const v = rupees.replace(/[,\s]/g, "");
+  if (v && !/^\d+(\.\d{1,2})?$/.test(v)) return { error: "Write the fee in rupees, like 2500." };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("class_set_fee", { p_student: student, p_rupees: v ? Number(v) : null });
+  if (error) return { error: error.message };
+  revalidatePath("/teacher/class/students");
+  return {};
+}
+
+export async function findFamily(section: string, q: string): Promise<{ rows?: Found[]; error?: string }> {
+  await getMe();
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("class_family_search", { p_section: section, p_q: q.slice(0, 60) });
+  if (error) return { error: error.message };
+  return { rows: (data ?? []) as Found[] };
+}
+
+export async function joinFamily(student: string, family: string): Promise<{ msg?: string; error?: string }> {
+  await getMe();
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("class_join_family", { p_student: student, p_family: family });
+  if (error) return { error: error.message };
+  revalidatePath("/teacher/class/students");
+  return { msg: String(data ?? "Joined.") };
+}

@@ -3,7 +3,7 @@ import { getMe } from "@/lib/me";
 
 // Everything about messages to parents in one menu entry: the outbox with fee reminders,
 // the WhatsApp numbers and auto flows, the sent log, the principal's morning brief and the setup.
-export async function WaTabs({ current }: { current: "outbox" | "numbers" | "flows" | "log" | "brief" | "assistant" | "setup" }) {
+export async function WaTabs({ current }: { current: "outbox" | "numbers" | "flows" | "log" | "families" | "brief" | "assistant" | "setup" }) {
   const me = await getMe();
   const admin = me.role === "principal" || me.role === "owner";
   return <Tabs current={current} tabs={[
@@ -11,6 +11,7 @@ export async function WaTabs({ current }: { current: "outbox" | "numbers" | "flo
     { id: "numbers", label: "WhatsApp numbers", href: "/whatsapp" },
     { id: "flows", label: "Auto flows", href: "/whatsapp/flows" },
     { id: "log", label: "WhatsApp log", href: "/whatsapp/log" },
+    { id: "families", label: "WhatsApp or SMS", href: "/whatsapp/families" },
     ...(admin ? [{ id: "brief", label: "Morning brief", href: "/whatsapp/brief" }, { id: "assistant", label: "Prinqo assistant ✦", href: "/whatsapp/assistant" }, { id: "setup", label: "Setup", href: "/settings" }] : []),
   ]} />;
 }

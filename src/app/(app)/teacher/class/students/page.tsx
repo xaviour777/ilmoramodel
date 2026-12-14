@@ -7,10 +7,11 @@ import { getBranding } from "@/lib/branding";
 import { Tabs } from "@/components/tabs";
 import { ClassAddStudent } from "@/components/class-add-student";
 import { ClassLogins } from "@/components/login-slips";
+import { ChildTools } from "@/components/class-child-tools";
 import { classTabs } from "../extra-tabs";
 import { classSections } from "../sections";
 
-type Kid = { id: string; full_name: string; father_name: string | null; roll_no: string | null; admission_no: string | null; photo_url: string | null; profile_id: string | null; family_id: string; families: { phone: string | null } | null };
+type Kid = { id: string; full_name: string; father_name: string | null; roll_no: string | null; admission_no: string | null; photo_url: string | null; profile_id: string | null; family_id: string; monthly_fee_paisa: number | null; families: { phone: string | null; reminder_channel: string } | null };
 
 // The class teacher registers their own children (name, father, mobile, camera photo),
 // then makes every student and parent login for the class at once and hands out slips.
@@ -23,9 +24,9 @@ export default async function ClassStudents({ searchParams }: { searchParams: Pr
   const tabs = classTabs(sec.id, await moduleOn("passport"));
   const supabase = await createClient();
   const [{ data: kidsRaw }, { data: own }, brand, h] = await Promise.all([
-    supabase.from("students").select("id, full_name, father_name, roll_no, admission_no, photo_url, profile_id, family_id, families(phone)")
+    supabase.from("students").select("id, full_name, father_name, roll_no, admission_no, photo_url, profile_id, family_id, monthly_fee_paisa, families(phone, reminder_channel)")
       .eq("section_id", sec.id).eq("status", "enrolled").limit(300),
-    supabase.from("sections").select("class_teacher_id, campus_id").eq("id", sec.id).maybeSingle(),
+    supabase.from("sections").select("class_teacher_id, campus_id, class_id").eq("id", sec.id).maybeSingle(),
     getBranding(),
     headers(),
   ]);
@@ -34,6 +35,15 @@ export default async function ClassStudents({ searchParams }: { searchParams: Pr
   const { data: guard } = famIds.length
     ? await supabase.from("family_guardians").select("family_id, profiles(role)").in("family_id", famIds)
     : { data: [] };
+  // brothers and sisters in other classes, and the class's monthly fee (shown when a child has no own fee)
+  const [{ data: sibRaw }, { data: classFees }] = await Promise.all([
+    famIds.length ? supabase.from("students").select("id, full_name, family_id, sections(name, classes(name))").in("family_id", famIds).eq("status", "enrolled").limit(1000) : Promise.resolve({ data: [] }),
+    own?.class_id ? supabase.from("fee_structures").select("amount_paisa").eq("class_id", own.class_id).eq("monthly", true) : Promise.resolve({ data: [] }),
+  ]);
+  const classFee = ((classFees ?? []) as { amount_paisa: number }[]).reduce((t, f) => t + Number(f.amount_paisa), 0);
+  type Sib = { id: string; full_name: string; family_id: string; sections: { name: string; classes: { name: string } | null } | null };
+  const sibsOf = (k: Kid) => ((sibRaw ?? []) as unknown as Sib[]).filter((x) => x.family_id === k.family_id && x.id !== k.id)
+    .map((x) => `${x.full_name}${x.sections ? ` (${x.sections.classes?.name ?? ""}-${x.sections.name})` : ""}`);
   const withParent = new Set(((guard ?? []) as unknown as { family_id: string; profiles: { role: string } | null }[]).filter((g) => g.profiles?.role === "parent").map((g) => g.family_id));
   const kidNoLogin = kids.filter((k) => !k.profile_id && k.admission_no).length;
   const famNoLogin = famIds.filter((f) => !withParent.has(f) && kids.find((k) => k.family_id === f)?.families?.phone).length;
@@ -65,7 +75,7 @@ export default async function ClassStudents({ searchParams }: { searchParams: Pr
         <h2 className="h2">{label}: {kids.length} {kids.length === 1 ? "child" : "children"}</h2>
         {kids.length === 0 && <p className="muted">No children yet.</p>}
         {kids.map((k) => (
-          <div key={k.id} className="row-box">
+          <div key={k.id} className="row-box flex-wrap">
             <div className="flex h-12 w-9 flex-none items-center justify-center overflow-hidden rounded-lg bg-[#f1f5f9]">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               {k.photo_url ? <img src={k.photo_url} alt="" className="h-full w-full object-cover" /> : <span className="muted text-[10px]">No photo</span>}
@@ -75,6 +85,7 @@ export default async function ClassStudents({ searchParams }: { searchParams: Pr
               <div className="muted text-xs">{k.father_name ?? "Father not added"}{k.families?.phone ? ` · ${k.families.phone}` : ""}{k.admission_no ? ` · ${k.admission_no}` : ""}</div>
             </div>
             <span className="muted text-xs font-bold">{k.profile_id ? "Has login" : "No login yet"}{withParent.has(k.family_id) ? " · parent ✓" : ""}</span>
+            {canEdit && <div className="basis-full"><ChildTools student={k.id} section={sec.id} channel={k.families?.reminder_channel ?? "auto"} feePaisa={k.monthly_fee_paisa == null ? null : Number(k.monthly_fee_paisa)} classFeePaisa={classFee} siblings={sibsOf(k)} /></div>}
           </div>
         ))}
       </section>
