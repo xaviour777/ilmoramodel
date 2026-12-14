@@ -34,7 +34,7 @@ const present = (s: string) => s === "present" || s === "late";
 const rate = (rows: { status: string }[]) => (rows.length ? rows.filter((r) => present(r.status)).length / rows.length : null);
 
 export default async function PrincipalAttendance({ searchParams }: { searchParams: Promise<Search> }) {
-  await requireRole("principal", "owner");
+  const me = await requireRole("principal", "owner");
   const sp = await searchParams;
   const supabase = await createClient();
   const today = todayPK();
@@ -222,6 +222,7 @@ export default async function PrincipalAttendance({ searchParams }: { searchPara
     <>
       <PageHead kick="Daily" title="Attendance" sub="Teachers mark it in their app. Here you see who is coming, who is slipping and what to do about it.">
         <LiveRefresh tables={["attendance"]} />
+        {me.is_owner && <Link href="/principal/attendance/campuses" className="btn-ghost">All campuses</Link>}
         <PrintButton />
         <a href={`/principal/attendance/export.csv?from=${from}&to=${to}${cls ? `&cls=${cls.id}` : ""}`} className="btn-ghost">Excel</a>
       </PageHead>

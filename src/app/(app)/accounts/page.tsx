@@ -19,7 +19,7 @@ import { loadMessagingConfig, readyChannels } from "@/lib/deliver";
 const MODES = [["cash", "Cash"], ["jazzcash", "JazzCash"], ["easypaisa", "Easypaisa"]];
 const MODE_LABEL: Record<string, string> = { cash: "Cash", jazzcash: "JazzCash", easypaisa: "Easypaisa", cheque: "Cheque", bank_deposit: "Bank deposit", onebill: "1Bill", raast: "Raast", card: "Card" };
 
-export default async function FeeDesk({ searchParams }: { searchParams: Promise<{ view?: string; q?: string; family?: string; saved?: string; error?: string; receipt?: string }> }) {
+export default async function FeeDesk({ searchParams }: { searchParams: Promise<{ view?: string; q?: string; family?: string; saved?: string; error?: string; receipt?: string; wa?: string }> }) {
   const me = await requireRole("accountant", "principal", "owner");
   const sp = await searchParams;
   // principals open on the overview; the accounts office opens on the desk
@@ -64,7 +64,13 @@ export default async function FeeDesk({ searchParams }: { searchParams: Promise<
     if (inv.data) { invoice = inv.data; lines = inv.data.invoice_lines; }
     history = pays.data ?? [];
   }
-  const { data: kids } = family ? await supabase.from("students").select("full_name, sections(name, classes(name))").eq("family_id", family.id) : { data: [] };
+  const [{ data: kids }, { data: linked }] = family
+    ? await Promise.all([
+        supabase.from("students").select("full_name, sections(name, classes(name))").eq("family_id", family.id),
+        supabase.rpc("household_dues", { p_families: [family.id] }),
+      ])
+    : [{ data: [] }, { data: [] }];
+  type Linked = { other_family: string; campus_name: string; other_name: string; children: string | null; balance_paisa: number };
   const rec = family ? (await withRecommendations(supabase, [family], true))[0].rec : null;
   const justPaid = sp.receipt ? history.find((p) => p.id === sp.receipt) : undefined;
   const receiptText = justPaid && family
@@ -79,6 +85,9 @@ export default async function FeeDesk({ searchParams }: { searchParams: Promise<
     loadMessagingConfig(supabase),
   ]);
   const canSend = readyChannels(config).length > 0;
+  const { data: owedRows } = await supabase.from("family_balances").select("balance_paisa").gt("balance_paisa", 0).limit(20000);
+  const owedTotal = (owedRows ?? []).reduce((t, r) => t + Number(r.balance_paisa), 0);
+  const owedFamilies = (owedRows ?? []).length;
   return (
     <>
       <div className="flex flex-wrap items-end justify-between gap-3">
@@ -94,7 +103,7 @@ export default async function FeeDesk({ searchParams }: { searchParams: Promise<
         <div className="tile"><span className="muted">Collected today</span><b>{rupees(total)}</b><span className="text-xs font-extrabold" style={{ color: "var(--green-ink)" }}>{todayPayments?.length ?? 0} receipts</span></div>
         <div className="tile"><span className="muted">Cash at counter</span><b>{rupees(cash)}</b><span className="muted text-xs">deposit before the deadline</span></div>
         <div className="tile"><span className="muted">Online today</span><b>{rupees(total - cash)}</b><span className="muted text-xs">JazzCash and Easypaisa</span></div>
-        <div className="tile"><span className="muted">Families owing</span><b>{owing?.length ?? 0}{(owing?.length ?? 0) === 8 ? "+" : ""}</b><span className="muted text-xs">see the list</span></div>
+        <Link href="/accounts/dues" className="tile hover:border-[var(--blue-ring)]"><span className="muted">Outstanding</span><b style={{ color: owedTotal ? "var(--red-ink)" : undefined }}>{rupees(owedTotal)}</b><span className="muted text-xs">{owedFamilies} families · tap to see who</span></Link>
       </div>
       <div className="flex flex-col gap-5 xl:flex-row xl:items-start">
         <section className="card flex-[2]">
@@ -111,7 +120,8 @@ export default async function FeeDesk({ searchParams }: { searchParams: Promise<
             <div className="notice-ok flex flex-wrap items-center gap-2">
               <span className="flex-1">Payment saved.</span>
               {sp.receipt && <Link href={`/print/receipt/${sp.receipt}`} target="_blank" className="btn-ghost min-h-10 px-3 text-sm">Print receipt</Link>}
-              {sp.receipt && receiptText && rec?.phone && <SendButton channel="whatsapp" phone={rec.phone} body={receiptText} kind="receipt" familyId={family?.id} label="Receipt on WhatsApp" />}
+              {sp.wa === "1" && <span className="pill pill-green">Receipt sent on WhatsApp ✓</span>}
+              {sp.wa !== "1" && sp.receipt && receiptText && rec?.phone && <SendButton channel="whatsapp" phone={rec.phone} body={receiptText} kind="receipt" familyId={family?.id} label="Receipt on WhatsApp" />}
             </div>
           )}
           {sp.error && <div className="notice-bad">{sp.error}</div>}
@@ -126,6 +136,12 @@ export default async function FeeDesk({ searchParams }: { searchParams: Promise<
                 </div>
                 <span className={`pill ${balance > 0 ? "pill-orange" : "pill-green"}`}>{balance > 0 ? `${rupees(balance)} due` : "All paid"}</span>
               </div>
+              {((linked ?? []) as Linked[]).map((l) => (
+                <div key={l.other_family} className="row-box text-sm">
+                  <span className="flex-1"><b>Also at {l.campus_name}:</b> {l.children || l.other_name}</span>
+                  <span className={`pill ${Number(l.balance_paisa) > 0 ? "pill-orange" : "pill-green"}`}>{Number(l.balance_paisa) > 0 ? `${rupees(Number(l.balance_paisa))} due there` : "All paid there"}</span>
+                </div>
+              ))}
               {invoice && (
                 <div className="flex flex-col gap-2">
                   <div className="eyebrow">Challan {invoice.challan_no} · due {shortDate(invoice.due_on)}</div>

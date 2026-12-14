@@ -7,7 +7,7 @@ import { requireRole } from "@/lib/me";
 import { todayPK } from "@/lib/format";
 import { feeReminderText, mobilePK } from "@/lib/messages";
 import { allRows, familiesByIds, queueForFamilies, type FamilyContact } from "@/lib/outbox";
-import { deliverQueued } from "@/lib/deliver";
+import { deliverQueued, loadMessagingConfig, readyChannels } from "@/lib/deliver";
 import { challanTag } from "@/lib/challan";
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
@@ -45,10 +45,39 @@ export async function recordPayment(f: FormData) {
   if (error && !error.message.includes("payments_idempotency_key_key")) {
     redirect(`/accounts?family=${family}&error=${encodeURIComponent(error.message)}`);
   }
-  const { data: paid } = await supabase.from("payments").select("id").eq("idempotency_key", key).maybeSingle();
+  const { data: paid } = await supabase.from("payments").select("id, amount_paisa, mode, received_at, receipt_no").eq("idempotency_key", key).maybeSingle();
+  // Receipt to the parent on WhatsApp straight away, when the campus's WhatsApp Business number is connected.
+  // A double-submitted form (error above) sends nothing again.
+  let wa = false;
+  if (paid && !error) wa = await sendReceipt(supabase, me, family, paid);
   revalidatePath("/accounts");
-  redirect(`/accounts?family=${family}&saved=1${paid ? `&receipt=${paid.id}` : ""}`);
+  redirect(`/accounts?family=${family}&saved=1${paid ? `&receipt=${paid.id}` : ""}${wa ? "&wa=1" : ""}`);
 }
+
+async function sendReceipt(supabase: Awaited<ReturnType<typeof createClient>>, me: { campus_id: string; campus_name: string },
+  familyId: string, p: { amount_paisa: number; mode: string; received_at: string; receipt_no: string | null }) {
+  try {
+    const config = await loadMessagingConfig(supabase);
+    if (!readyChannels(config).includes("whatsapp")) return false;
+    const [fams, { data: bal }] = await Promise.all([
+      familiesByIds(supabase, [familyId]),
+      supabase.from("family_balances").select("balance_paisa").eq("family_id", familyId).maybeSingle(),
+    ]);
+    const fam = fams[0];
+    if (!fam || !mobilePK(fam.reminder_phone ?? fam.phone)) return false;
+    const due = Number(bal?.balance_paisa ?? 0);
+    const mode = ({ cash: "Cash", jazzcash: "JazzCash", easypaisa: "Easypaisa" } as Record<string, string>)[p.mode] ?? p.mode;
+    const date = new Date(p.received_at).toLocaleDateString("en-GB", { timeZone: "Asia/Karachi" });
+    const text = `${me.campus_name}: ${fam.name} se ${rupeesText(Number(p.amount_paisa))} fee ${mode} mein wusool hui (${date}). Receipt ${p.receipt_no ?? ""}. ${due > 0 ? `Baqi: ${rupeesText(due)}.` : "Ab koi fee baqi nahi."} Shukriya.`;
+    const { error } = await supabase.from("messages").insert({
+      campus_id: me.campus_id, family_id: fam.id, channel: "whatsapp", to_phone: mobilePK(fam.reminder_phone ?? fam.phone)!, body: text, kind: "receipt",
+    });
+    if (error) return false;
+    const d = await deliverQueued(supabase, 20);
+    return d.sent > 0;
+  } catch { return false; }
+}
+const rupeesText = (paisa: number) => `Rs ${Math.round(paisa / 100).toLocaleString("en-PK")}`;
 
 // ---------- WhatsApp and SMS ----------
 const CHANNELS = ["whatsapp", "sms"];
@@ -298,4 +327,44 @@ export async function decideClaim(f: FormData) {
   });
   revalidatePath("/accounts/online");
   redirect(`/accounts/online?saved=${ok ? "confirmed" : "rejected"}`);
+}
+
+// Outstanding tab: a fee reminder to one family (family_id) or to every family with dues in a class (class_id, or all).
+// Unlike the bulk reminder in Messages, it does not skip a family reminded lately when asked for one by name.
+export async function remindDues(f: FormData) {
+  const me = await requireRole("accountant", "principal", "owner");
+  const supabase = await createClient();
+  const one = str(f, "family_id");
+  const cls = str(f, "class_id");
+  const back = (q: string) => `/accounts/dues?${cls ? `class=${cls}&` : ""}${q}`;
+  let ids: string[];
+  if (one) ids = [one];
+  else {
+    const owing = await allRows<{ family_id: string }>((a, b) =>
+      supabase.from("family_balances").select("family_id").gt("balance_paisa", 0).order("family_id").range(a, b));
+    ids = owing.map((o) => o.family_id);
+    if (cls) {
+      const kids = await allRows<{ family_id: string }>((a, b) => supabase.from("students").select("family_id, sections!inner(class_id)")
+        .eq("status", "enrolled").eq("sections.class_id", cls).order("id").range(a, b) as unknown as PromiseLike<{ data: { family_id: string }[] | null; error: { message: string } | null }>);
+      const inCls = new Set(kids.map((k) => k.family_id));
+      ids = ids.filter((id) => inCls.has(id));
+    }
+  }
+  if (!ids.length) redirect(back("reminded=0"));
+  const balance = new Map<string, number>();
+  for (let i = 0; i < ids.length; i += 150) {
+    const { data } = await supabase.from("family_balances").select("family_id, balance_paisa").in("family_id", ids.slice(i, i + 150));
+    for (const r of data ?? []) balance.set(r.family_id as string, Number(r.balance_paisa));
+  }
+  const families = (await familiesByIds(supabase, ids)).filter((x) => (balance.get(x.id) ?? 0) > 0);
+  const { data: inv } = await supabase.from("invoices").select("due_on").order("billing_month", { ascending: false }).limit(1).maybeSingle();
+  const res = await queueForFamilies(supabase, {
+    campusId: me.campus_id, families, kind: "fee_reminder", fees: !one,
+    text: (fam) => feeReminderText({ familyName: fam.name, balancePaisa: balance.get(fam.id) ?? 0, dueOn: inv?.due_on ?? null, campus: me.campus_name }),
+  });
+  if (res.error) redirect(back(`error=${encodeURIComponent(res.error)}`));
+  const d = await deliverQueued(supabase);
+  revalidatePath("/accounts/dues");
+  revalidatePath("/accounts/messages");
+  redirect(back(`reminded=${res.queued}&skipped=${res.skipped}&sent=${d.sent}`));
 }

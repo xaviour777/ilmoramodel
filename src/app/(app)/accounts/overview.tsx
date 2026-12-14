@@ -55,7 +55,7 @@ export async function FeesOverview() {
         <Stat label={`Billed · ${monthName(month)}`} value={cur.due ? rupees(cur.due) : "—"} sub={cur.due ? `${students ?? 0} students enrolled` : "no challans this month yet"} />
         <Stat label="Collected" value={rupees(cur.paid)} tone="#15803d" sub={cur.due ? `${pct(cur.paid / cur.due)} of ${monthName(month, { month: "long" })}` : "against this month's challans"} />
         <Stat label="Concessions" value={rupees(cur.conc)} sub="discounts on this month's challans" />
-        <Stat label="Outstanding" value={rupees(outstanding)} tone={outstanding ? "#b91c1c" : undefined} sub={`${(owing ?? []).length} families`} href="/accounts/calls" />
+        <Stat label="Outstanding" value={rupees(outstanding)} tone={outstanding ? "#b91c1c" : undefined} sub={`${(owing ?? []).length} families`} href="/accounts/dues" />
       </Stats>
       <section className="flex flex-wrap items-start gap-5">
         <div className="flex min-w-0 flex-[3_1_520px] flex-col gap-5">

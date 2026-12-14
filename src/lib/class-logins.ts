@@ -65,7 +65,7 @@ export async function scanBForm(image: string): Promise<{ data?: BForm; error?: 
 }
 
 // ---------- Per child: WhatsApp at home, own monthly fee, brothers and sisters ----------
-export type Found = { family_id: string; family_name: string; father: string | null; phone_end: string; children: string | null };
+export type Found = { family_id: string; family_name: string; father: string | null; phone_end: string; children: string | null; campus_name: string | null };
 
 export async function setChildWhatsApp(student: string, channel: "whatsapp" | "sms" | "auto"): Promise<{ error?: string }> {
   await getMe();
