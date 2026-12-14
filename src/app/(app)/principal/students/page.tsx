@@ -57,6 +57,7 @@ export default async function StudentsPage({ searchParams }: { searchParams: Pro
   const idParts = typeof nextId === "string" ? nextId.match(/^(.*-)(\d+)$/) : null;
   const rollPrefix = idParts?.[1] ?? "", rollNext = idParts?.[2] ?? "";
   const { count: signups } = await supabase.from("signup_requests").select("id", { count: "exact", head: true }).eq("status", "pending");
+  const { count: certWaiting } = await supabase.from("certificate_requests").select("id", { count: "exact", head: true }).eq("status", "pending");
   const { count: leftThisSession } = await supabase.from("students").select("id", { count: "exact", head: true }).neq("status", "enrolled").gte("left_on", sessionStart);
 
   // a phone number finds the family's children too
@@ -107,6 +108,7 @@ export default async function StudentsPage({ searchParams }: { searchParams: Pro
     <>
       <PageHead kick="People" title="Students" sub="Every student's marks, attendance and fees in one profile.">
         <Link href="/principal/students/requests" className="btn-ghost">Sign-up requests{signups ? ` · ${signups}` : ""}</Link>
+        <Link href="/principal/students/certificates" className="btn-ghost">Certificates{certWaiting ? ` · ${certWaiting}` : ""}</Link>
         <Link href="/principal/students/board" className="btn-ghost">Board registration</Link>
         <Link href="#add" className="btn">Add student</Link>
       </PageHead>

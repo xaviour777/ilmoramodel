@@ -1,62 +1,44 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
-import QRCode from "qrcode";
+import { headers } from "next/headers";
 import { requireRole } from "@/lib/me";
 import { createClient } from "@/lib/supabase/server";
-import { rupees, shortDate, todayPK } from "@/lib/format";
 import { PrintButton } from "../../paper-check/[id]/print-button";
-import { CertPage, DesignPicker, pickDesign } from "@/components/letterhead";
+import { DesignPicker, pickDesign } from "@/components/letterhead";
+import { CertificateSheet, NASKH_LINK, type CertRow } from "@/components/certificate-sheet";
+import { isCertKind } from "@/lib/certificates";
 
-const TITLE: Record<string, string> = { character: "Character Certificate", leaving: "School Leaving Certificate", fee: "Fee Clearance Certificate", bonafide: "Bonafide Student Certificate" };
-
-// Certificates the office prints and signs: character, school leaving, fee clearance.
-export default async function Certificate({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ type?: string; cert?: string; design?: string }> }) {
-  await requireRole("principal", "owner", "accountant");
+// A student certificate. The office prints any; a parent or teacher can open one already issued to their child.
+export default async function Certificate({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ type?: string; cert?: string; design?: string; lang?: string }> }) {
+  const me = await requireRole("principal", "owner", "accountant", "teacher", "parent", "student");
   const { id } = await params;
   const q = await searchParams;
+  const office = ["principal", "owner", "accountant"].includes(me.role);
+  if (!office && !q.cert) notFound();
   const sb = await createClient();
-  // an issued certificate keeps its serial number, date and the class as it was on that day
-  const { data: cert } = q.cert ? await sb.from("student_certificates").select("kind, serial_no, issued_on, snapshot").eq("id", q.cert).eq("student_id", id).maybeSingle() : { data: null };
+  const { data: cert } = q.cert ? await sb.from("student_certificates").select("id, kind, serial_no, issued_on, snapshot, title, remark, dues_paisa").eq("id", q.cert).eq("student_id", id).maybeSingle() : { data: null };
+  if (q.cert && !cert) notFound();
   const type = cert?.kind ?? q.type ?? "character";
-  const design = pickDesign(q.design);
-  if (!TITLE[type]) notFound();
-  const { data: s } = await sb.from("students").select("id, full_name, father_name, admission_no, date_of_birth, admitted_on, left_on, status, family_id, sections(name, classes(name)), campuses(name, city, schools(name, logo_url, primary_color))").eq("id", id).maybeSingle();
-  if (!s) notFound();
-  const sec = s.sections as unknown as { name: string; classes: { name: string } } | null;
-  const camp = s.campuses as unknown as { name: string; city: string | null; schools: { name: string; logo_url: string | null; primary_color: string | null } } | null;
-  const { data: bal } = s.family_id ? await sb.from("family_balances").select("balance_paisa").eq("family_id", s.family_id).maybeSingle() : { data: null };
-  const owed = Number(bal?.balance_paisa ?? 0);
-  const today = cert?.issued_on ?? todayPK();
-  const snap = (cert?.snapshot ?? null) as { class?: string | null; section?: string | null } | null;
-  const studying = s.status === "enrolled";
-  const until = s.left_on ?? today;
-  const color = camp?.schools.primary_color ?? "#16a34a";
-  const qr = await QRCode.toDataURL(`${TITLE[type]}|${cert?.serial_no ?? ""}|${s.admission_no}|${s.full_name}|${today}`, { margin: 0, width: 110 });
-  const cls = snap?.class ? `${snap.class} ${snap.section ?? ""}`.trim() : sec ? `${sec.classes.name} ${sec.name}` : "—";
-  const who = `${s.full_name}${s.father_name ? `, child of ${s.father_name},` : ""} (admission no. ${s.admission_no ?? "—"})`;
-  const text = type === "character"
-    ? `This is to certify that ${who} ${studying ? `has been a student of this school since ${shortDate(s.admitted_on)} and is presently in class ${cls}` : `was a student of this school from ${shortDate(s.admitted_on)} to ${shortDate(until)}, last in class ${cls}`}. To the best of our knowledge, the student bears a good moral character and has not taken part in any activity against the discipline of the school.`
-    : type === "bonafide"
-    ? `This is to certify that ${who} is a bonafide student of this school, studying in class ${cls} since ${shortDate(s.admitted_on)}.${s.date_of_birth ? ` Date of birth as per school record: ${shortDate(s.date_of_birth)}.` : ""} This certificate is issued on request for whatever purpose it may serve.`
-    : type === "leaving"
-    ? `This is to certify that ${who} was a student of this school from ${shortDate(s.admitted_on)} to ${shortDate(until)}, and was studying in class ${cls} at the time of leaving.${s.date_of_birth ? ` Date of birth as per school record: ${shortDate(s.date_of_birth)}.` : ""} ${owed > 0 ? `Dues outstanding: ${rupees(owed)}.` : "All dues have been cleared."} We wish the student success.`
-    : owed > 0 ? `The family of ${who} still owes ${rupees(owed)} to the school. A fee clearance certificate can be issued once this is paid.` : `This is to certify that ${who}, class ${cls}, has paid all fees due to the school up to ${shortDate(today)}. Nothing is outstanding.`;
-  const school = { name: camp?.schools.name ?? "", campus: camp?.name ?? "", city: camp?.city, logo: camp?.schools.logo_url, color };
-  const href = (d: string) => `/print/certificate/${id}?${new URLSearchParams({ ...(q.cert ? { cert: q.cert } : { type }), design: d }).toString()}`;
+  if (!isCertKind(type) || (type === "achievement" && !cert)) notFound();
+  const design = pickDesign(q.design, type === "achievement" ? "royal" : "classic");
+  const lang = q.lang === "ur" ? "ur" : "en";
+  const h = await headers();
+  const site = `https://${h.get("x-school-domain") ?? h.get("host") ?? ""}`;
+  const href = (o: { design?: string; lang?: string }) => `/print/certificate/${id}?${new URLSearchParams({ ...(q.cert ? { cert: q.cert } : { type }), design: o.design ?? design, lang: o.lang ?? lang }).toString()}`;
   return (
     <div style={{ background: "#e5e5e5", minHeight: "100vh", padding: 24 }}>
+      <link rel="stylesheet" href={NASKH_LINK} />
       <style>{`@media print { .no-print { display: none !important; } body { background: #fff !important; } @page { size: A4; margin: 0 } }`}</style>
-      <div className="no-print mb-4 flex flex-col items-center gap-3"><DesignPicker current={design} href={href} /><PrintButton /></div>
-      <CertPage design={design} school={school} title={TITLE[type]}
-        meta={<><span>No. {cert?.serial_no ?? `${type.slice(0, 2).toUpperCase()}-${s.admission_no ?? s.id.slice(0, 6)}`}</span><span>Date: {shortDate(today)}</span></>}
-        footer={
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end" }}>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={qr} alt="" style={{ width: "24mm" }} />
-            <div style={{ textAlign: "center", fontSize: "11pt" }}><div style={{ borderTop: "1px solid #000", width: "60mm", paddingTop: 4 }}>Principal · signature & stamp</div></div>
-          </div>
-        }>
-        <p style={{ margin: 0 }}>{text}</p>
-      </CertPage>
+      <div className="no-print mb-4 flex flex-col items-center gap-3">
+        <DesignPicker current={design} href={(d) => href({ design: d })} />
+        <div className="flex gap-2 text-sm font-bold">
+          <Link href={href({ lang: "en" })} className={`pill ${lang === "en" ? "pill-blue" : "pill-gray"}`}>English</Link>
+          <Link href={href({ lang: "ur" })} className={`pill ${lang === "ur" ? "pill-blue" : "pill-gray"}`}>اردو</Link>
+        </div>
+        {!cert && <p className="text-sm">Draft only: issue it from the student&apos;s Certificates tab to give it a serial number and QR check.</p>}
+        <PrintButton />
+      </div>
+      <CertificateSheet studentId={id} cert={cert as CertRow | null} type={type} design={design} lang={lang} site={site} />
     </div>
   );
 }

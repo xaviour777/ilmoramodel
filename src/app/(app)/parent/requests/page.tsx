@@ -1,7 +1,8 @@
 import { requireRole } from "@/lib/me";
 import { createClient } from "@/lib/supabase/server";
 import { shortDate, todayPK } from "@/lib/format";
-import { askLeave, bookMeeting, cancelMeeting } from "./actions";
+import { askCertificate, askLeave, bookMeeting, cancelMeeting } from "./actions";
+import { CERT_TITLE, PARENT_KINDS, REQ_STATUS, isCertKind } from "@/lib/certificates";
 
 const STATUS: Record<string, [string, string]> = { pending: ["Waiting", "pill-orange"], approved: ["Approved", "pill-green"], rejected: ["Refused", "pill-red"] };
 const when = (ts: string) => new Date(ts).toLocaleString("en-GB", { timeZone: "Asia/Karachi", weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
@@ -18,6 +19,10 @@ export default async function ParentRequests({ searchParams }: { searchParams: P
     supabase.from("ptm_slots").select("id, teacher_id, starts_at, minutes, place, student_id, note").gte("starts_at", new Date().toISOString()).order("starts_at").limit(200),
     supabase.from("profiles").select("id, full_name"),
   ]);
+  const [{ data: certReqs }, { data: certs }] = await Promise.all([
+    supabase.from("certificate_requests").select("id, student_id, kind, title, status, office_note, cert_id, created_at").order("created_at", { ascending: false }).limit(20),
+    supabase.from("student_certificates").select("id, student_id, kind, title, serial_no, issued_on").order("issued_on", { ascending: false }).limit(30),
+  ]);
   type Kid = { id: string; full_name: string; section_id: string | null; sections: { name: string; class_teacher_id: string | null; classes: { name: string } } | null };
   const list = (kids ?? []) as unknown as Kid[];
   const vans = (await Promise.all(list.map(async (k) => ({ k, v: ((await supabase.rpc("my_child_van", { p_student: k.id })).data ?? [])[0] as { name: string; plate: string | null; driver_name: string | null; driver_phone: string | null; route: string | null; stop: string | null } | undefined })))).filter((x) => x.v);
@@ -28,9 +33,9 @@ export default async function ParentRequests({ searchParams }: { searchParams: P
   const byTeacher = [...open.reduce((m, s) => m.set(s.teacher_id, [...(m.get(s.teacher_id) ?? []), s]), new Map<string, typeof open>()).entries()];
   return (
     <>
-      <div><h1 className="h1">Leave and meetings</h1><p className="muted text-base">Ask for your child&apos;s leave, and book a time to meet a teacher.</p></div>
+      <div><h1 className="h1">Leave, meetings and certificates</h1><p className="muted text-base">Ask for your child&apos;s leave or a certificate, and book a time to meet a teacher.</p></div>
       {sp.error && <div className="notice-bad">{sp.error}</div>}
-      {sp.saved && <div className="notice-ok">{sp.saved === "leave" ? "Sent. The class teacher will approve or refuse it." : sp.saved === "booked" ? "Booked. The teacher sees it in their app." : "Cancelled."}</div>}
+      {sp.saved && <div className="notice-ok">{sp.saved === "leave" ? "Sent. The class teacher will approve or refuse it." : sp.saved === "certificate" ? "Sent to the school office. You will see here when it is ready." : sp.saved === "booked" ? "Booked. The teacher sees it in their app." : "Cancelled."}</div>}
       {vans.length > 0 && <section className="card">
         <h2 className="h2">School van</h2>
         {vans.map(({ k, v }) => (
@@ -86,6 +91,36 @@ export default async function ParentRequests({ searchParams }: { searchParams: P
           ))}
         </section>
       </div>
+      <form action={askCertificate} className="card max-w-2xl">
+        <h2 className="h2">Ask for a certificate</h2>
+        {list.length === 0 ? <p className="muted">No children linked to your account yet.</p> : (
+          <>
+            <div className="grid gap-3 md:grid-cols-2">
+              <label className="field">Child<select className="input" name="student_id">{list.map((k) => <option key={k.id} value={k.id}>{k.full_name}</option>)}</select></label>
+              <label className="field">Certificate<select className="input" name="kind">{PARENT_KINDS.map((k) => <option key={k} value={k}>{CERT_TITLE[k]}</option>)}</select></label>
+            </div>
+            <label className="field">What is it for? (optional)<input className="input" name="reason" placeholder="New school admission, passport, visa…" /></label>
+            <p className="muted text-xs">School leaving and fee clearance certificates are given once all fees are paid.</p>
+            <button className="btn self-start" type="submit">Send to the office</button>
+          </>
+        )}
+        {(certReqs ?? []).length > 0 && <h3 className="mt-2 font-black">Your requests</h3>}
+        {(certReqs ?? []).map((r) => (
+          <div key={r.id} className="row-box">
+            <div className="flex-1"><div className="font-extrabold">{kidName.get(r.student_id) ?? "Child"} · {isCertKind(r.kind) ? CERT_TITLE[r.kind] : r.kind}</div>
+              <div className="muted text-xs">{shortDate(r.created_at.slice(0, 10))}{r.status === "issued" ? " · collect the signed copy from the office" : ""}{r.office_note ? ` · ${r.office_note}` : ""}</div></div>
+            {r.status === "issued" && r.cert_id && <a className="btn-ghost min-h-10 px-3 text-sm" href={`/print/certificate/${r.student_id}?cert=${r.cert_id}`} target="_blank">View</a>}
+            <span className={`pill ${REQ_STATUS[r.status]?.[1]}`}>{REQ_STATUS[r.status]?.[0]}</span>
+          </div>
+        ))}
+        {(certs ?? []).filter((c) => !(certReqs ?? []).some((r) => r.cert_id === c.id)).length > 0 && <h3 className="mt-2 font-black">Certificates from the school</h3>}
+        {(certs ?? []).filter((c) => !(certReqs ?? []).some((r) => r.cert_id === c.id)).map((c) => (
+          <div key={c.id} className="row-box">
+            <div className="flex-1"><div className="font-extrabold">{kidName.get(c.student_id) ?? "Child"} · {isCertKind(c.kind) ? CERT_TITLE[c.kind] : c.kind}{c.title ? `: ${c.title}` : ""}</div><div className="muted text-xs">{c.serial_no} · {shortDate(c.issued_on)}</div></div>
+            <a className="btn-ghost min-h-10 px-3 text-sm" href={`/print/certificate/${c.student_id}?cert=${c.id}`} target="_blank">View</a>
+          </div>
+        ))}
+      </form>
     </>
   );
 }

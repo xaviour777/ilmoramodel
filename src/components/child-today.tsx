@@ -106,7 +106,7 @@ export async function ChildToday({ kid, ur, due, challan }: { kid: Kid; ur: bool
         <h2 className="h2">{t("Meetings with teachers", "اساتذہ سے ملاقات")}</h2>
         {d.meetings.length === 0 ? <p className="muted">{t("No meeting booked.", "کوئی ملاقات طے نہیں۔")}</p>
           : d.meetings.map((m) => <div key={m.id} className="text-sm font-bold">📅 <span dir="ltr">{when(m.starts_at)}</span> · {m.teacher?.full_name ?? ""}{m.place ? ` · ${m.place}` : ""}</div>)}
-        <Link href="/parent/requests" className="btn-ghost self-start">{t("Ask for a meeting or leave", "ملاقات یا چھٹی کی درخواست")}</Link>
+        <Link href="/parent/requests" className="btn-ghost self-start">{t("Ask for a meeting, leave or certificate", "ملاقات، چھٹی یا سرٹیفکیٹ کی درخواست")}</Link>
       </section>
 
       <section className="card">

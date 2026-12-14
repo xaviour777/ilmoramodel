@@ -9,12 +9,14 @@ import { Empty } from "@/components/ilm";
 import { pct, rupees, shortDate, todayPK } from "@/lib/format";
 import { CHOICE_LABEL } from "@/lib/messages";
 import { saveFamily, saveStudent, saveStudentDetails } from "../actions";
-import { addContact, addDocument, changeStatus, deleteContact, deleteDocument, issueCertificate, openDocument } from "../student360-actions";
+import { addContact, addDocument, changeStatus, deleteContact, deleteDocument, openDocument } from "../student360-actions";
+import { issueCert, refuseCertRequest } from "../certificates/actions";
+import { REQ_STATUS } from "@/lib/certificates";
 import { CERT_LABEL, DOC_KINDS, MOVE_LABEL, STATUS_LABEL } from "@/lib/student360";
 import { PhotoUpload } from "@/components/photo-upload";
 import { BOARD_GROUPS, boardMissing } from "@/lib/board-form";
 
-type Search = { saved?: string; error?: string; challan?: string; tab?: string };
+type Search = { saved?: string; error?: string; challan?: string; tab?: string; dues?: string; kind?: string; left?: string };
 const TABS = [["overview", "Overview"], ["contacts", "Guardians"], ["history", "Enrolment"], ["fees", "Fees"], ["attendance", "Attendance"], ["results", "Results"], ["documents", "Documents"], ["certificates", "Certificates"], ["profile", "Edit record"], ["status", "Leave / re-join"]] as const;
 const d = (v?: string | null) => (v ? new Date(v.slice(0, 10) + "T00:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }) : "—");
 const KIND: Record<string, string> = { charge: "Fee charged", payment: "Payment", concession: "Concession", fine: "Fine", reversal: "Reversal", opening_balance: "Opening balance" };
@@ -101,7 +103,7 @@ export default async function StudentProfile({ params, searchParams }: { params:
       {tab === "attendance" && <Attendance rows={a} since={since} />}
       {tab === "results" && <Results exams={exams} id={id} />}
       {tab === "documents" && <Documents id={id} docs={docs ?? []} today={today} />}
-      {tab === "certificates" && <Certificates id={id} />}
+      {tab === "certificates" && <Certificates id={id} sp={sp} isAdmin={me.role !== "accountant"} studying={studying} />}
       {tab === "status" && <StatusTab id={id} status={s.status} />}
       {tab === "profile" && <Profile s={s} fam={fam} id={id} campusId={me.campus_id} />}
     </>
@@ -316,30 +318,91 @@ function Documents({ id, docs, today }: { id: string; docs: Doc[]; today: string
   );
 }
 
-async function Certificates({ id }: { id: string }) {
+async function Certificates({ id, sp, isAdmin, studying }: { id: string; sp: Search; isAdmin: boolean; studying: boolean }) {
   const supabase = await createClient();
-  const { data } = await supabase.from("student_certificates").select("id, kind, serial_no, issued_on, profiles(full_name)").eq("student_id", id).order("created_at", { ascending: false });
-  const rows = (data ?? []) as unknown as { id: string; kind: string; serial_no: string; issued_on: string; profiles: { full_name: string } | null }[];
+  const [{ data }, { data: reqs }] = await Promise.all([
+    supabase.from("student_certificates").select("id, kind, serial_no, issued_on, title, dues_paisa, override_by, profiles!student_certificates_issued_by_fkey(full_name)").eq("student_id", id).order("created_at", { ascending: false }),
+    supabase.from("certificate_requests").select("id, kind, title, reason, requested_role, teacher_remark, status, office_note, created_at, profiles!certificate_requests_requested_by_fkey(full_name)").eq("student_id", id).order("created_at", { ascending: false }).limit(20),
+  ]);
+  const rows = (data ?? []) as unknown as { id: string; kind: string; serial_no: string; issued_on: string; title: string | null; dues_paisa: number; override_by: string | null; profiles: { full_name: string } | null }[];
+  type Rq = { id: string; kind: string; title: string | null; reason: string | null; requested_role: string | null; teacher_remark: string | null; status: string; office_note: string | null; created_at: string; profiles: { full_name: string } | null };
+  const requests = (reqs ?? []) as unknown as Rq[];
+  const pending = requests.filter((r) => r.status === "pending");
+  const back = `/principal/students/${id}?tab=certificates`;
+  const hidden = (kind: string, extra?: React.ReactNode) => (<><input type="hidden" name="student_id" value={id} /><input type="hidden" name="kind" value={kind} /><input type="hidden" name="back" value={back} />{extra}</>);
   return (
     <div className="grid gap-5 xl:grid-cols-2 xl:items-start">
-      <section className="card flex flex-col gap-2">
-        <h2 className="h2">Issue a certificate</h2>
-        <p className="muted text-sm">Each certificate gets its own serial number and is kept here, so it can be checked later. The dates come from the record, even years after the student left.</p>
-        <div className="flex flex-wrap gap-2">
-          {Object.entries(CERT_LABEL).map(([k, l]) => (
-            <form key={k} action={issueCertificate}><input type="hidden" name="student_id" value={id} /><input type="hidden" name="kind" value={k} /><button className="btn-ghost" type="submit">{l}</button></form>
-          ))}
-        </div>
-        <Link href={`/print/id-card/${id}`} target="_blank" className="text-sm font-extrabold underline">Print ID card</Link>
-      </section>
+      <div className="flex flex-col gap-5">
+        {sp.left && <div className="notice-warn">The student is marked as left. Issue the school leaving certificate now? <a href="#issue" className="underline">Yes, below</a></div>}
+        {sp.dues && (
+          <form action={issueCert} className="notice-warn flex flex-col gap-2">
+            {hidden(sp.kind === "fee" ? "fee" : "leaving")}
+            <span>Dues of {rupees(Number(sp.dues))} are outstanding. <Link href={`/principal/students/${id}?tab=fees`} className="underline">Collect them first</Link>.</span>
+            {sp.kind === "leaving" && (isAdmin ? (
+              <>
+                <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="override" className="h-5 w-5" required /> Issue the leaving certificate anyway (the dues are printed on it)</label>
+                <button className="btn self-start" type="submit">Issue anyway</button>
+              </>
+            ) : <span className="text-sm">Only the principal can issue it anyway.</span>)}
+          </form>
+        )}
+        {pending.length > 0 && (
+          <section className="card flex flex-col gap-2">
+            <h2 className="h2">Asked for ({pending.length})</h2>
+            {pending.map((r) => (
+              <div key={r.id} className="flex flex-col gap-2 border-t-2 border-[#f1f5f9] pt-2 first:border-0 first:pt-0">
+                <div className="font-black">{CERT_LABEL[r.kind] ?? r.kind}{r.title ? `: ${r.title}` : ""}</div>
+                <div className="muted text-sm">By {r.profiles?.full_name ?? "—"} ({r.requested_role}) · {d(r.created_at.slice(0, 10))}{r.reason ? ` · ${r.reason}` : ""}</div>
+                {r.kind === "character" && <div className="text-sm">{r.teacher_remark ? <>Class teacher: <i>&ldquo;{r.teacher_remark}&rdquo;</i></> : <span className="muted">No remark from the class teacher yet.</span>}</div>}
+                <div className="flex flex-wrap gap-2">
+                  <form action={issueCert}>{hidden(r.kind, <input type="hidden" name="request_id" value={r.id} />)}<button className="btn" style={{ minHeight: 36 }} type="submit">Issue and print</button></form>
+                  <form action={refuseCertRequest} className="flex gap-2"><input type="hidden" name="request_id" value={r.id} /><input type="hidden" name="back" value={back} />
+                    <input className="input" style={{ minHeight: 36 }} name="note" placeholder="Why refused (parent sees it)" /><button className="btn-ghost" style={{ minHeight: 36 }} type="submit">Refuse</button></form>
+                </div>
+              </div>
+            ))}
+          </section>
+        )}
+        <section className="card flex flex-col gap-2" id="issue">
+          <h2 className="h2">Issue a certificate</h2>
+          <p className="muted text-sm">Each certificate gets its own serial number and a QR that anyone can scan to check it. Leaving and fee clearance stop if dues are outstanding.</p>
+          <div className="flex flex-wrap gap-2">
+            {(["leaving", "character", "bonafide", "fee"] as const).filter((k) => studying || k !== "bonafide").map((k) => (
+              <form key={k} action={issueCert}>{hidden(k)}<button className={sp.left && k === "leaving" ? "btn" : "btn-ghost"} type="submit">{CERT_LABEL[k]}</button></form>
+            ))}
+          </div>
+          <form action={issueCert} className="flex flex-col gap-2 border-t-2 border-[#f1f5f9] pt-2">
+            {hidden("character")}
+            <label className="field text-sm">Character certificate with a conduct remark<input className="input" name="remark" placeholder="e.g. Punctual, helpful and respectful" /></label>
+            <button className="btn-ghost self-start" type="submit">Issue with remark</button>
+          </form>
+          <form action={issueCert} className="flex flex-col gap-2 border-t-2 border-[#f1f5f9] pt-2">
+            {hidden("achievement")}
+            <label className="field text-sm">Achievement<input className="input" name="title" required placeholder="e.g. 1st Position, Annual Exam 2026" /></label>
+            <button className="btn-ghost self-start" type="submit">Issue achievement</button>
+          </form>
+          <div className="flex flex-wrap gap-3 text-sm font-extrabold">
+            <Link href={`/print/id-card/${id}`} target="_blank" className="underline">Print ID card</Link>
+            <Link href="/principal/students/certificates" className="underline">All certificates and requests</Link>
+          </div>
+        </section>
+      </div>
       <section className="card flex flex-col gap-1">
         <h2 className="h2">Issued</h2>
         {rows.length === 0 && <p className="muted">None yet.</p>}
         {rows.map((c) => (
           <div key={c.id} className="flex flex-wrap items-center justify-between gap-2 border-t-2 border-[#f1f5f9] py-2 first:border-0">
-            <div><div className="font-black">{CERT_LABEL[c.kind] ?? c.kind} · {c.serial_no}</div><div className="muted text-sm">{d(c.issued_on)}{c.profiles ? ` · by ${c.profiles.full_name}` : ""}</div></div>
-            <Link href={`/print/certificate/${id}?cert=${c.id}`} target="_blank" className="btn-ghost" style={{ minHeight: 36 }}>Print again</Link>
+            <div><div className="font-black">{CERT_LABEL[c.kind] ?? c.kind}{c.title ? `: ${c.title}` : ""} · {c.serial_no}</div>
+              <div className="muted text-sm">{d(c.issued_on)}{c.profiles ? ` · by ${c.profiles.full_name}` : ""}{c.override_by ? ` · issued with ${rupees(Number(c.dues_paisa))} due` : ""}</div></div>
+            <div className="flex gap-2">
+              <Link href={`/print/certificate/${id}?cert=${c.id}`} target="_blank" className="btn-ghost" style={{ minHeight: 36 }}>Print</Link>
+              <Link href={`/print/certificate/${id}?cert=${c.id}&lang=ur`} target="_blank" className="btn-ghost" style={{ minHeight: 36 }}>اردو</Link>
+            </div>
           </div>
+        ))}
+        {requests.some((r) => r.status !== "pending") && <h3 className="mt-3 font-black">Earlier requests</h3>}
+        {requests.filter((r) => r.status !== "pending").map((r) => (
+          <div key={r.id} className="muted flex justify-between gap-2 text-sm"><span>{CERT_LABEL[r.kind] ?? r.kind} · {r.profiles?.full_name ?? ""}{r.office_note ? ` · ${r.office_note}` : ""}</span><span className={`pill ${REQ_STATUS[r.status]?.[1]}`}>{REQ_STATUS[r.status]?.[0]}</span></div>
         ))}
       </section>
     </div>

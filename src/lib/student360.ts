@@ -11,4 +11,4 @@ export const MOVE_LABEL: Record<string, string> = {
   move: "Moved section", pass_out: "Passed out", strike_off: "Struck off", rejoin: "Re-joined", status: "Status changed",
 };
 
-export const CERT_LABEL: Record<string, string> = { character: "Character", leaving: "School leaving", fee: "Fee clearance", bonafide: "Bonafide student" };
+export const CERT_LABEL: Record<string, string> = { character: "Character", leaving: "School leaving", fee: "Fee clearance", bonafide: "Bonafide student", achievement: "Achievement" };
