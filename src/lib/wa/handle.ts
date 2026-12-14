@@ -95,13 +95,13 @@ export async function handleInbound(inb: Inbound, siteUrl: string) {
     else if (out.clearPending || p) await db.from("wa_pending").delete().eq("campus_id", inb.campusId).eq("phone", inb.from);
     if (out.context) await db.from("wa_context").upsert({ campus_id: inb.campusId, phone: inb.from, ...out.context, updated_at: new Date().toISOString() });
 
-    // a voice note gets a voice note back (free Azure minutes), then the same answer as text
+    // a voice note gets a voice reply back (free Gemini or Azure), then the same answer as text
     if (inb.audio && cs.wa_bot_voice !== false && ttsReady()) {
       const english = (out.context?.lang ?? guessLang(text)) === "en";
       let words = out.speech ?? null;
       if (!words) words = english || /[؀-ۿ]/.test(out.reply) ? out.reply : await spokenUrdu(sb, out.reply).catch(() => null);
-      const ogg = words ? await speak(words, english).catch(() => null) : null;
-      if (ogg) await sendVoice(inb.channel, inb.from, ogg).catch((e) => console.error("wa voice", e));
+      const audio = words ? await speak(words, english).catch(() => null) : null;
+      if (audio) await sendVoice(inb.channel, inb.from, audio).catch((e) => console.error("wa voice", e));
     }
     await reply(out.reply, out.extras);
     return { ok: true, who };
