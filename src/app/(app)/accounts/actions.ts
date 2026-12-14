@@ -299,3 +299,43 @@ export async function decideClaim(f: FormData) {
   revalidatePath("/accounts/online");
   redirect(`/accounts/online?saved=${ok ? "confirmed" : "rejected"}`);
 }
+
+// Outstanding tab: a fee reminder to one family (family_id) or to every family with dues in a class (class_id, or all).
+// Unlike the bulk reminder in Messages, it does not skip a family reminded lately when asked for one by name.
+export async function remindDues(f: FormData) {
+  const me = await requireRole("accountant", "principal", "owner");
+  const supabase = await createClient();
+  const one = str(f, "family_id");
+  const cls = str(f, "class_id");
+  const back = (q: string) => `/accounts/dues?${cls ? `class=${cls}&` : ""}${q}`;
+  let ids: string[];
+  if (one) ids = [one];
+  else {
+    const owing = await allRows<{ family_id: string }>((a, b) =>
+      supabase.from("family_balances").select("family_id").gt("balance_paisa", 0).order("family_id").range(a, b));
+    ids = owing.map((o) => o.family_id);
+    if (cls) {
+      const kids = await allRows<{ family_id: string }>((a, b) => supabase.from("students").select("family_id, sections!inner(class_id)")
+        .eq("status", "enrolled").eq("sections.class_id", cls).order("id").range(a, b) as unknown as PromiseLike<{ data: { family_id: string }[] | null; error: { message: string } | null }>);
+      const inCls = new Set(kids.map((k) => k.family_id));
+      ids = ids.filter((id) => inCls.has(id));
+    }
+  }
+  if (!ids.length) redirect(back("reminded=0"));
+  const balance = new Map<string, number>();
+  for (let i = 0; i < ids.length; i += 150) {
+    const { data } = await supabase.from("family_balances").select("family_id, balance_paisa").in("family_id", ids.slice(i, i + 150));
+    for (const r of data ?? []) balance.set(r.family_id as string, Number(r.balance_paisa));
+  }
+  const families = (await familiesByIds(supabase, ids)).filter((x) => (balance.get(x.id) ?? 0) > 0);
+  const { data: inv } = await supabase.from("invoices").select("due_on").order("billing_month", { ascending: false }).limit(1).maybeSingle();
+  const res = await queueForFamilies(supabase, {
+    campusId: me.campus_id, families, kind: "fee_reminder", fees: !one,
+    text: (fam) => feeReminderText({ familyName: fam.name, balancePaisa: balance.get(fam.id) ?? 0, dueOn: inv?.due_on ?? null, campus: me.campus_name }),
+  });
+  if (res.error) redirect(back(`error=${encodeURIComponent(res.error)}`));
+  const d = await deliverQueued(supabase);
+  revalidatePath("/accounts/dues");
+  revalidatePath("/accounts/messages");
+  redirect(back(`reminded=${res.queued}&skipped=${res.skipped}&sent=${d.sent}`));
+}
