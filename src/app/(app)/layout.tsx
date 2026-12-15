@@ -51,6 +51,7 @@ const NAV: Record<Role, NavItem[]> = {
     { href: "/teacher/class/students", label: "Students", icon: "people", also: ["/teacher/class"] },
     { href: "/teacher/homework", label: "Homework", icon: "book" },
     { href: "/teacher/marks", label: "Marks", icon: "star" },
+    { href: "/teacher/coordinator", label: "My classes (coordinator)", icon: "people" },
     { href: "/teacher/plans", label: "Lesson plans", icon: "book", also: ["/teacher/diary"] },
     { href: "/teacher/paper-check", label: "AI paper checking", icon: "pencil", also: ["/teacher/tutor-report"] },
     { href: "/teacher/leave", label: "Leave & pay", icon: "clock" },
@@ -96,7 +97,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             <form action={signOut}><button className="muted px-3 py-2 underline" type="submit">Sign out</button></form>
           </div>
         </div>
-        <Nav bar={me.role === "teacher"} items={await navFor(me.role)} />
+        <Nav bar={me.role === "teacher"} items={await navFor(me.role, me.id)} />
         <div className="flex flex-wrap items-center gap-2 px-3">{(me.role === "parent" || me.role === "student") && <UrduSwitch urduFirst={me.role === "parent"} />}<PushToggle /></div>
         <div className="mt-4 hidden border-t-2 px-3 pt-3 text-[13px] font-bold lg:block" style={{ borderColor: "var(--line)", color: "var(--muted)" }}>
           <Link href="/profile" className="flex items-center gap-2.5 hover:underline">
@@ -114,8 +115,13 @@ export default async function AppLayout({ children }: { children: React.ReactNod
 }
 
 // Pages a module or setting has switched off are left out of the menu.
-async function navFor(role: Role) {
+async function navFor(role: Role, meId?: string) {
   let items = NAV[role];
+  // "My classes" only for a teacher the principal made coordinator of some classes
+  if (role === "teacher") {
+    const { count } = await (await createClient()).from("class_coordinators").select("class_id", { count: "exact", head: true }).eq("profile_id", meId ?? "");
+    if (!count) items = items.filter((i) => i.href !== "/teacher/coordinator");
+  }
   if (!(await moduleOn("board"))) items = items.filter((i) => !i.href.endsWith("/board"));
   // AI paper checking only once the school has turned AI on (Settings → AI)
   if (role === "teacher" && !(await aiStatus(await createClient()))?.ready) items = items.filter((i) => i.href !== "/teacher/paper-check");

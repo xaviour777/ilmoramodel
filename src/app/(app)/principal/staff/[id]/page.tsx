@@ -6,7 +6,7 @@ import { StaffTabs } from "@/components/staff-tabs";
 import { PhotoUpload } from "@/components/photo-upload";
 import { rupees, shortDate, todayPK } from "@/lib/format";
 import { advanceState, PAY_MODE } from "@/lib/payroll";
-import { giveAdvance, giveLogin, saveStaffBasic, saveStaffDetails } from "../actions";
+import { giveAdvance, giveLogin, saveCoordinator, saveStaffBasic, saveStaffDetails } from "../actions";
 import { LoginButton } from "@/components/login-button";
 import { showLogin } from "@/lib/temp-password";
 
@@ -29,6 +29,11 @@ export default async function StaffRecord({ params, searchParams }: { params: Pr
     supabase.from("staff_attendance").select("status").eq("profile_id", id).gte("date", since),
     supabase.from("sections").select("name, classes(name)").eq("class_teacher_id", id),
   ]);
+  const [{ data: allClasses }, { data: coord }] = await Promise.all([
+    supabase.from("classes").select("id, name, sort").order("sort").order("name"),
+    supabase.from("class_coordinators").select("class_id").eq("profile_id", id),
+  ]);
+  const coordIds = new Set((coord ?? []).map((c) => c.class_id));
   if (!p || !["principal", "teacher", "accountant", "owner"].includes(p.role)) notFound();
   const adv = advanceState((advances ?? []) as never, (salaries ?? []).reduce((t, s) => t + Number(s.advance_cut_paisa), 0));
   const count = (st: string) => (att ?? []).filter((a) => a.status === st).length;
@@ -56,6 +61,22 @@ export default async function StaffRecord({ params, searchParams }: { params: Pr
         <div className="tile"><span className="muted">Advance still owed</span><b>{rupees(adv.owed)}</b><span className="muted text-xs">{adv.dueNow ? `${rupees(adv.dueNow)} cut next salary` : "nothing to cut"}</span></div>
         <div className="tile"><span className="muted">Record</span><b>{missing.length ? `${missing.length} missing` : "Complete"}</b><span className="muted text-xs">{missing.join(", ") || "all filled"}</span></div>
       </div>
+
+      {admin && p.role !== "owner" && (
+        <details className="card" open={coordIds.size > 0}>
+          <summary className="h2 cursor-pointer">Coordinator of classes{coordIds.size ? ` · ${coordIds.size}` : ""}</summary>
+          <form action={saveCoordinator} className="mt-2 flex flex-col gap-3">
+            <input type="hidden" name="profile_id" value={id} />
+            <p className="muted text-sm">Tick the classes this person looks after. They see those classes&apos; students, attendance, results, fees due and certificates, and a &quot;My classes&quot; page with every class teacher and subject teacher.</p>
+            <div className="flex flex-wrap gap-2">
+              {(allClasses ?? []).map((c) => (
+                <label key={c.id} className="chip cursor-pointer"><input type="checkbox" name="class_id" value={c.id} defaultChecked={coordIds.has(c.id)} className="mr-1.5 h-4 w-4" />{c.name}</label>
+              ))}
+            </div>
+            <button className="btn self-start" type="submit">Save classes</button>
+          </form>
+        </details>
+      )}
 
       <div className="grid gap-5 xl:grid-cols-2 xl:items-start">
         <div className="flex flex-col gap-5">
