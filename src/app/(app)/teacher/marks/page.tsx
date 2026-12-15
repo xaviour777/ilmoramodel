@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { requireRole } from "@/lib/me";
 import { createClient } from "@/lib/supabase/server";
-import { mySections } from "@/lib/teacher";
+import { mySections, mySubjects } from "@/lib/teacher";
 import { saveMarks } from "../actions";
 
 type Search = { exam?: string; subject?: string; section?: string; saved?: string; error?: string };
@@ -13,7 +13,7 @@ export default async function MarksPage({ searchParams }: { searchParams: Promis
   const sections = await mySections(me.id);
   const [{ data: exams }, { data: subjectRows }] = await Promise.all([
     supabase.from("exams").select("id, name, total_marks, status").in("status", ["marks_entry", "date_sheet"]).order("starts_on"),
-    supabase.from("section_subjects").select("section_id, subject_id, subjects(name)").eq("teacher_id", me.id),
+    mySubjects(me.id, sections).then((data) => ({ data })),
   ]);
   const exam = (exams ?? []).find((e) => e.id === sp.exam) ?? (exams ?? [])[0];
   const section = sections.find((s) => s.id === sp.section) ?? sections[0];

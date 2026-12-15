@@ -29,3 +29,27 @@ export async function mySections(meId: string): Promise<SectionOption[]> {
     .sort((a, b) => Number(b.isClassTeacher) - Number(a.isClassTeacher) || a.sort - b.sort || a.label.localeCompare(b.label))
     .map((s) => ({ id: s.id, label: s.label, isClassTeacher: s.isClassTeacher, classId: s.classId }));
 }
+
+export type SubjectRow = { section_id: string; subject_id: string; subjects: { name: string } };
+
+// Subjects the teacher can use for homework, diary and marks: the ones they are the
+// subject teacher of, plus every subject of their own class (as class teacher or
+// coordinator) that has no subject teacher yet. Kids classes usually have one teacher
+// for everything, so the class teacher sees all subjects until someone else is set.
+export async function mySubjects(meId: string, sections?: SectionOption[]): Promise<SubjectRow[]> {
+  const supabase = await createClient();
+  const own = (sections ?? (await mySections(meId))).filter((s) => s.isClassTeacher).map((s) => s.id);
+  const [{ data: mine }, { data: open }] = await Promise.all([
+    supabase.from("section_subjects").select("section_id, subject_id, subjects(name)").eq("teacher_id", meId),
+    own.length ? supabase.from("section_subjects").select("section_id, subject_id, subjects(name)").in("section_id", own).is("teacher_id", null) : Promise.resolve({ data: [] }),
+  ]);
+  const seen = new Set<string>();
+  const out: SubjectRow[] = [];
+  for (const r of [...(mine ?? []), ...(open ?? [])] as unknown as SubjectRow[]) {
+    const k = `${r.section_id}:${r.subject_id}`;
+    if (!r.subjects || seen.has(k)) continue;
+    seen.add(k);
+    out.push(r);
+  }
+  return out.sort((a, b) => a.subjects.name.localeCompare(b.subjects.name));
+}

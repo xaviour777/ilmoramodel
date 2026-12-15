@@ -1,7 +1,7 @@
 import { requireRole } from "@/lib/me";
 import { LessonTabs } from "@/components/lesson-tabs";
 import { createClient } from "@/lib/supabase/server";
-import { mySections } from "@/lib/teacher";
+import { mySections, mySubjects } from "@/lib/teacher";
 import { shortDate } from "@/lib/format";
 import { addBehaviour, addDiary } from "../actions";
 
@@ -12,7 +12,7 @@ export default async function DiaryPage({ searchParams }: { searchParams: Promis
   const sections = await mySections(me.id);
   const label = new Map(sections.map((s) => [s.id, s.label]));
   const [{ data: subjects }, { data: diary }, { data: notes }, { data: students }] = await Promise.all([
-    supabase.from("section_subjects").select("subject_id, subjects(name)").eq("teacher_id", me.id),
+    mySubjects(me.id, sections).then((data) => ({ data })),
     supabase.from("lesson_diary").select("id, date, topic, notes, section_id, subjects(name)").eq("teacher_id", me.id).order("date", { ascending: false }).limit(10),
     supabase.from("behaviour_notes").select("id, kind, note, share_with_parents, created_at, students(full_name)").eq("teacher_id", me.id).order("created_at", { ascending: false }).limit(10),
     supabase.from("students").select("id, full_name, section_id").in("section_id", sections.map((s) => s.id)).eq("status", "enrolled").order("full_name"),
