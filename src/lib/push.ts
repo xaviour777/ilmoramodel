@@ -39,3 +39,19 @@ export async function pushVia(rpc: "sos_push_targets" | "custody_push_targets", 
     return res.filter((r) => r.status === "fulfilled").length;
   } catch { return 0; }
 }
+
+// For scheduled jobs that run with the service key (no signed-in person): sends to every
+// device these people turned alerts on for.
+export async function pushProfilesAsService(sb: SupabaseClient, profiles: string[], msg: { title: string; body: string; url?: string }) {
+  if (!pushReady() || !profiles.length) return 0;
+  const { data } = await sb.from("push_subscriptions").select("endpoint, p256dh, auth").in("profile_id", profiles);
+  if (!data?.length) return 0;
+  webpush.setVapidDetails("mailto:support@ilmora.pk", process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY!, process.env.VAPID_PRIVATE_KEY!);
+  const payload = JSON.stringify({ title: msg.title, body: msg.body.slice(0, 300), url: msg.url ?? "/" });
+  const res = await Promise.allSettled((data as Target[]).map((d) =>
+    webpush.sendNotification({ endpoint: d.endpoint, keys: { p256dh: d.p256dh, auth: d.auth } }, payload, { TTL: 3 * 3600 }).catch(async (e: { statusCode?: number }) => {
+      if (e.statusCode === 404 || e.statusCode === 410) await sb.from("push_subscriptions").delete().eq("endpoint", d.endpoint);
+      throw e;
+    })));
+  return res.filter((r) => r.status === "fulfilled").length;
+}
