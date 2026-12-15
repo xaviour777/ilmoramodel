@@ -112,7 +112,8 @@ export default async function PrincipalAttendance({ searchParams }: { searchPara
   // ---------- today: sections not marked yet ----------
   const schoolDay = wd(today) <= 6 && !holidayToday.data;
   const marked = new Set((todayDone.data ?? []).map((x) => x.section_id));
-  const notMarked = schoolDay ? secs.filter((s) => !marked.has(s.id)) : [];
+  const notMarked = (schoolDay ? secs.filter((s) => !marked.has(s.id)) : [])
+    .sort((a, b) => a.classes.sort - b.classes.sort || a.classes.name.localeCompare(b.classes.name) || a.name.localeCompare(b.name));
   const nowHM = pkTime(new Date().toISOString());
 
   // ---------- trend: this period vs comparison, bucketed ----------
@@ -233,12 +234,24 @@ export default async function PrincipalAttendance({ searchParams }: { searchPara
           <div className="min-w-0 flex-[1_1_300px]">
             <div className="text-[17px] font-black">Today: {notMarked.length} section{notMarked.length === 1 ? "" : "s"} not marked yet</div>
             <div className="muted text-[13px]">{notMarked.slice(0, 8).map((s) => `${s.classes.name}-${s.name} (${s.profiles?.full_name ?? "no class teacher"})`).join(", ")}{notMarked.length > 8 ? ` and ${notMarked.length - 8} more` : ""}. {marked.size ? `${marked.size} of ${secs.length} sections have marked.` : `It is ${nowHM}.`}</div>
-            <div className="mt-2 flex flex-wrap gap-2">
-              {notMarked.slice(0, 6).map((s) => {
-                const link = wa(s.profiles?.phone, remindText(s));
-                return link ? <a key={s.id} href={link} target="_blank" rel="noreferrer" className="btn" style={{ minHeight: 32, padding: "0 12px", fontSize: 11 }}>Remind {s.profiles?.full_name?.split(" ")[0]}</a> : null;
-              })}
-            </div>
+            {/* every section with its class teacher, a call and a WhatsApp reminder */}
+            <details className="mt-2" open={notMarked.length <= 6}>
+              <summary className="btn cursor-pointer" style={{ minHeight: 34, padding: "0 14px", fontSize: 12, display: "inline-flex" }}>See all {notMarked.length} with teacher in charge</summary>
+              <div className="mt-2 flex flex-col gap-1.5">
+                {notMarked.map((s) => {
+                  const link = wa(s.profiles?.phone, remindText(s));
+                  const phone = s.profiles?.phone?.replace(/[^\d+]/g, "");
+                  return (
+                    <div key={s.id} className="flex flex-wrap items-center gap-2 rounded-xl border-2 bg-white px-3 py-2" style={{ borderColor: "#fde68a" }}>
+                      <b className="min-w-[110px]">{s.classes.name}-{s.name}</b>
+                      <span className="min-w-0 flex-1 text-[13px]">{s.profiles?.full_name ?? <span className="text-[#b91c1c]">No class teacher set</span>}{s.profiles?.phone ? <span className="muted"> · {s.profiles.phone}</span> : null}</span>
+                      {phone && <a href={`tel:${phone}`} className="btn-ghost" style={{ minHeight: 30, padding: "0 10px", fontSize: 11 }}>Call</a>}
+                      {link && <a href={link} target="_blank" rel="noreferrer" className="btn" style={{ minHeight: 30, padding: "0 10px", fontSize: 11 }}>Remind</a>}
+                    </div>
+                  );
+                })}
+              </div>
+            </details>
           </div>
         </section>
       )}
