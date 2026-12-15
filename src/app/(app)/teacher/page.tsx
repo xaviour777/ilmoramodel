@@ -33,8 +33,8 @@ export default async function TeacherAttendance({ searchParams }: { searchParams
       ? supabase.from("students").select("id, full_name, roll_no").eq("section_id", section.id).eq("status", "enrolled").order("roll_no")
       : Promise.resolve({ data: [] as { id: string; full_name: string; roll_no: string }[] }),
     section
-      ? supabase.from("attendance").select("student_id, status").eq("section_id", section.id).eq("date", date)
-      : Promise.resolve({ data: [] as { student_id: string; status: string }[] }),
+      ? supabase.from("attendance").select("student_id, status, marked_at").eq("section_id", section.id).eq("date", date)
+      : Promise.resolve({ data: [] as { student_id: string; status: string; marked_at: string | null }[] }),
     supabase.from("timetable_slots")
       .select("id, periods!inner(name, starts_at, ends_at, sort, timing_profiles!inner(is_active)), subjects(name), sections(name, classes(name))")
       .eq("teacher_id", me.id).eq("weekday", weekday).eq("periods.timing_profiles.is_active", true),
@@ -48,6 +48,10 @@ export default async function TeacherAttendance({ searchParams }: { searchParams
   const subs = ((subFor ?? []) as unknown as Sub[]).filter((x) => x.timetable_slots).sort((a, b) => a.timetable_slots!.periods.sort - b.timetable_slots!.periods.sort);
   const mark = new Map((marks ?? []).map((m) => [m.student_id, m.status as string]));
   const already = (marks ?? []).length > 0;
+  const isToday = date === todayPK();
+  const longDate = new Date(date + "T00:00:00Z").toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+  const savedAt = (marks ?? []).map((m) => m.marked_at).filter(Boolean).sort().pop();
+  const savedTime = savedAt ? new Date(savedAt).toLocaleTimeString("en-GB", { hour: "numeric", minute: "2-digit", hour12: true, timeZone: "Asia/Karachi" }) : "";
   const counts = { present: 0, absent: 0, late: 0, leave: 0 } as Record<string, number>;
   for (const s of students ?? []) counts[mark.get(s.id) ?? "present"]++;
 
@@ -85,10 +89,17 @@ export default async function TeacherAttendance({ searchParams }: { searchParams
         <div className="flex flex-col gap-5 xl:flex-row xl:items-start">
           <section className="card flex-[2]">
             <SectionPicker sections={sections} current={section!.id} base="/teacher" extra={`&date=${date}`} />
-            <div>
-              <div className="eyebrow">{already ? "Already marked · you can change it" : "Not marked yet"}</div>
-              <h2 className="h2 text-2xl">Mark attendance · {section!.label}</h2>
+            {/* which day, in big letters: an old date is easy to miss in the small date box */}
+            <div className="rounded-2xl border-2 p-3" style={isToday ? { borderColor: "var(--blue-ring)", background: "var(--blue-soft)" } : { borderColor: "var(--orange)", background: "var(--orange-soft)" }}>
+              <div className="eyebrow">{isToday ? "Attendance for today" : "Old date · not today"}</div>
+              <div className="text-xl font-black">{longDate}</div>
+              {!isToday && <Link href={`/teacher?section=${section!.id}`} className="text-sm font-extrabold underline">Go back to today</Link>}
             </div>
+            {/* saved or not: everyone is shown as present before saving, so say clearly that nothing is saved yet */}
+            {already
+              ? <div className="notice-ok">Submitted{savedTime && isToday ? ` at ${savedTime}` : ""}. You can still change it and press Update.</div>
+              : <div className="notice-bad"><b>Not submitted yet.</b> Everyone shows as present, but nothing is saved until you press <b>Submit attendance</b> at the bottom.</div>}
+            <h2 className="h2 text-2xl">Mark attendance · {section!.label}</h2>
             {sp.saved && <div className="notice-ok">Saved.{Number(sp.alerts) > 0 ? ` A message is going to the parents of ${sp.alerts} absent student${sp.alerts === "1" ? "" : "s"}.` : ""}</div>}
             {sp.error && <div className="notice-bad">{sp.error}</div>}
             <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
@@ -124,11 +135,11 @@ export default async function TeacherAttendance({ searchParams }: { searchParams
                   </fieldset>
                 );
               })}
-              <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
+              <div className="sticky bottom-20 z-10 mt-2 flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 bg-white p-3 lg:bottom-3" style={{ borderColor: already ? "var(--line)" : "var(--red)" }}>
                 <span className="muted">Everyone starts as present. Tap only the ones who aren&apos;t.</span>
                 <div className="flex gap-2">
                   <button className="btn-ghost" type="reset">Undo changes</button>
-                  <button className="btn" type="submit">{already ? "Update attendance" : "Submit attendance"}</button>
+                  <button className="btn" type="submit">{already ? "Update attendance" : `Submit attendance · ${(students ?? []).length}`}</button>
                 </div>
               </div>
             </form>

@@ -3,8 +3,10 @@ import { createClient as createService } from "@supabase/supabase-js";
 import { SUPABASE_URL } from "@/lib/supabase/env";
 import { runFlows } from "@/lib/flows";
 import { deliverQueued } from "@/lib/deliver";
+import { remindAttendance } from "@/lib/attendance-remind";
 
-// Runs every school's WhatsApp flows and sends what is waiting. Vercel calls it daily; an outside
+// Runs every school's WhatsApp flows and sends what is waiting; at 9 am it also reminds class teachers
+// who haven't saved attendance. Vercel calls it daily; an outside
 // scheduler (e.g. cron-job.org, free) can call it every 5–10 minutes so messages go out through the day.
 // Needs CRON_SECRET and SUPABASE_SERVICE_ROLE_KEY.
 export const maxDuration = 60;
@@ -14,6 +16,9 @@ export async function GET(req: Request) {
   if (!secret || auth !== `Bearer ${secret}`) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   if (!key) return NextResponse.json({ error: "service key missing" }, { status: 500 });
   const sb = createService(SUPABASE_URL, key, { auth: { persistSession: false } });
+  // the daily run is at 9 am Pakistan time: remind class teachers who haven't saved attendance
+  const hourPK = Number(new Date().toLocaleString("en-GB", { hour: "2-digit", hour12: false, timeZone: "Asia/Karachi" }));
+  const attendance = hourPK === 9 ? await remindAttendance(sb).catch((e) => ({ error: String(e) })) : null;
   const { data: camps } = await sb.from("campuses").select("id, name, schools!inner(modules, status)").contains("schools.modules", ["whatsapp"]);
   const out = [];
   const started = Date.now();
@@ -23,5 +28,5 @@ export async function GET(req: Request) {
     const d = Date.now() - started < 40000 ? await deliverQueued(sb, 40, c.id) : { sent: 0, left: -1 };
     out.push({ campus: c.name, ...r, sent: d.sent, left: d.left });
   }
-  return NextResponse.json({ ok: true, out });
+  return NextResponse.json({ ok: true, attendance, out });
 }
