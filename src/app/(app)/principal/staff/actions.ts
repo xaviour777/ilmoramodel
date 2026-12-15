@@ -159,6 +159,19 @@ export async function saveCoordinator(f: FormData) {
   go(`/principal/staff/${id}`, error?.message, "coordinator");
 }
 
+// ---------- Move to another campus (director) ----------
+export async function moveStaffCampus(f: FormData) {
+  await requireRole("principal", "owner");
+  const supabase = await createClient();
+  const id = str(f, "profile_id");
+  const campus = str(f, "campus_id");
+  if (!campus) go(`/principal/staff/${id}`, "Pick a campus first.");
+  const { error } = await supabase.rpc("move_staff_campus", { p_profile: id, p_campus: campus });
+  if (error) go(`/principal/staff/${id}`, error.message);
+  // they are no longer on this campus, so their record here is gone: back to the list
+  go("/principal/staff", undefined, "moved");
+}
+
 // ---------- Late and leave rules ----------
 export async function saveStaffRules(f: FormData) {
   const me = await office();

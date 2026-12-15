@@ -6,7 +6,7 @@ import { StaffTabs } from "@/components/staff-tabs";
 import { PhotoUpload } from "@/components/photo-upload";
 import { rupees, shortDate, todayPK } from "@/lib/format";
 import { advanceState, PAY_MODE } from "@/lib/payroll";
-import { giveAdvance, giveLogin, saveCoordinator, saveStaffBasic, saveStaffDetails } from "../actions";
+import { giveAdvance, giveLogin, moveStaffCampus, saveCoordinator, saveStaffBasic, saveStaffDetails } from "../actions";
 import { LoginButton } from "@/components/login-button";
 import { showLogin } from "@/lib/temp-password";
 
@@ -33,6 +33,9 @@ export default async function StaffRecord({ params, searchParams }: { params: Pr
     supabase.from("classes").select("id, name, sort").order("sort").order("name"),
     supabase.from("class_coordinators").select("class_id").eq("profile_id", id),
   ]);
+  // only the director (owner) can read every campus of the school
+  const { data: campusList } = admin ? await supabase.from("campuses").select("id, name").order("name") : { data: [] };
+  const otherCampuses = (campusList ?? []).filter((c) => c.id !== me.campus_id);
   const coordIds = new Set((coord ?? []).map((c) => c.class_id));
   if (!p || !["principal", "teacher", "accountant", "owner"].includes(p.role)) notFound();
   const adv = advanceState((advances ?? []) as never, (salaries ?? []).reduce((t, s) => t + Number(s.advance_cut_paisa), 0));
@@ -74,6 +77,21 @@ export default async function StaffRecord({ params, searchParams }: { params: Pr
               ))}
             </div>
             <button className="btn self-start" type="submit">Save classes</button>
+          </form>
+        </details>
+      )}
+
+      {admin && p.role !== "owner" && otherCampuses.length > 0 && (
+        <details className="card">
+          <summary className="h2 cursor-pointer">Move to another campus</summary>
+          <form action={moveStaffCampus} className="mt-2 flex flex-col gap-3">
+            <input type="hidden" name="profile_id" value={id} />
+            <p className="muted text-sm">Same login and password. Their class teacher, subject and coordinator duties on this campus are removed, so give them classes on the new campus after moving. Attendance and salary history stay here.</p>
+            <label className="field">New campus<select className="input" name="campus_id" required defaultValue="">
+              <option value="" disabled>Pick a campus</option>
+              {otherCampuses.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </select></label>
+            <button className="btn self-start" type="submit">Move {p.full_name.split(" ")[0]}</button>
           </form>
         </details>
       )}
