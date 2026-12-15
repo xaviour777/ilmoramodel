@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { requireRole } from "@/lib/me";
 import { createClient } from "@/lib/supabase/server";
-import { mySections } from "@/lib/teacher";
+import { mySections, mySubjects } from "@/lib/teacher";
 import { shortDate, todayPK } from "@/lib/format";
 import { createHomework } from "../actions";
 
@@ -12,7 +12,7 @@ export default async function HomeworkPage({ searchParams }: { searchParams: Pro
   const sections = await mySections(me.id);
   const label = new Map(sections.map((s) => [s.id, s.label]));
   const [{ data: subjects }, { data: tasks }] = await Promise.all([
-    supabase.from("section_subjects").select("subject_id, subjects(name)").eq("teacher_id", me.id),
+    mySubjects(me.id, sections).then((data) => ({ data })),
     supabase.from("homework_progress").select("*").eq("teacher_id", me.id).order("due_on", { ascending: false }).limit(30),
   ]);
   const subjectOptions = [...new Map(((subjects ?? []) as unknown as { subject_id: string; subjects: { name: string } }[])
