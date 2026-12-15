@@ -87,7 +87,7 @@ export default async function StaffPage({ searchParams }: { searchParams: Promis
       </PageHead>
       <StaffTabs current={tab} />
       {sp.error && <div className="notice-bad">{sp.error}</div>}
-      {sp.saved && <div className="notice-ok">Saved.</div>}
+      {sp.saved && <div className="notice-ok">{sp.saved === "moved" ? "Moved to the new campus. Switch to that campus to give them classes." : "Saved."}</div>}
 
       <div className="flex flex-wrap items-center justify-between gap-2.5">
         <Chips label="Period" current={period} items={[["week", "This week"], ["month", "This month"], ["term", "This term"], ["custom", "Custom"]].map(([id, label]) => ({ id, label, href: periodHref(id) }))} />
