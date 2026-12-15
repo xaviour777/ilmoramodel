@@ -144,6 +144,21 @@ export async function paySalary(f: FormData) {
   go(back, error?.message, "paid");
 }
 
+// ---------- Class coordinator ----------
+export async function saveCoordinator(f: FormData) {
+  await requireRole("principal", "owner");
+  const supabase = await createClient();
+  const id = str(f, "profile_id");
+  const classes = f.getAll("class_id").map(String);
+  const { error } = await supabase.rpc("set_coordinator_classes", { p_profile: id, p_classes: classes });
+  // the title on their record follows, unless the principal wrote another one
+  if (!error && classes.length) {
+    const { data: d } = await supabase.from("staff_details").select("designation").eq("profile_id", id).maybeSingle();
+    if (!d?.designation) await supabase.from("staff_details").upsert({ profile_id: id, campus_id: (await office()).campus_id, designation: "Coordinator" }, { onConflict: "profile_id" });
+  }
+  go(`/principal/staff/${id}`, error?.message, "coordinator");
+}
+
 // ---------- Late and leave rules ----------
 export async function saveStaffRules(f: FormData) {
   const me = await office();
