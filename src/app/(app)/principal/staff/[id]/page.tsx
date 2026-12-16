@@ -6,7 +6,7 @@ import { StaffTabs } from "@/components/staff-tabs";
 import { PhotoUpload } from "@/components/photo-upload";
 import { rupees, shortDate, todayPK } from "@/lib/format";
 import { advanceState, PAY_MODE } from "@/lib/payroll";
-import { giveAdvance, giveLogin, moveStaffCampus, saveCoordinator, saveStaffBasic, saveStaffDetails } from "../actions";
+import { giveAdvance, giveLogin, moveStaffCampus, saveCoordinator, saveStaffBasic, saveStaffDetails, saveTeacherClasses } from "../actions";
 import { LoginButton } from "@/components/login-button";
 import { showLogin } from "@/lib/temp-password";
 
@@ -33,6 +33,22 @@ export default async function StaffRecord({ params, searchParams }: { params: Pr
     supabase.from("classes").select("id, name, sort").order("sort").order("name"),
     supabase.from("class_coordinators").select("class_id").eq("profile_id", id),
   ]);
+  // every section of this campus with its linked subjects, for the "Classes and subjects" card
+  type SecRow = { id: string; name: string; class_teacher_id: string | null; classes: { name: string; sort: number } | null };
+  type SubRow = { section_id: string; subject_id: string; teacher_id: string | null; subjects: { name: string } | null };
+  const [{ data: secRows }, { data: subRows }, { data: people }] = admin ? await Promise.all([
+    supabase.from("sections").select("id, name, class_teacher_id, classes(name, sort)"),
+    supabase.from("section_subjects").select("section_id, subject_id, teacher_id, subjects(name)"),
+    supabase.from("profiles").select("id, full_name").in("role", ["teacher", "principal"]),
+  ]) : [{ data: [] }, { data: [] }, { data: [] }];
+  const nameOf = new Map((people ?? []).map((x) => [x.id, x.full_name as string]));
+  const secs = ((secRows ?? []) as unknown as SecRow[]).sort((a, b) => (a.classes?.sort ?? 0) - (b.classes?.sort ?? 0) || (a.classes?.name ?? "").localeCompare(b.classes?.name ?? "") || a.name.localeCompare(b.name));
+  const subsBySec = new Map<string, SubRow[]>();
+  for (const r of (subRows ?? []) as unknown as SubRow[]) subsBySec.set(r.section_id, [...(subsBySec.get(r.section_id) ?? []), r]);
+  for (const l of subsBySec.values()) l.sort((a, b) => (a.subjects?.name ?? "").localeCompare(b.subjects?.name ?? ""));
+  const byClass = new Map<string, SecRow[]>();
+  for (const s of secs) byClass.set(s.classes?.name ?? "", [...(byClass.get(s.classes?.name ?? "") ?? []), s]);
+  const mySubjCount = ((subRows ?? []) as unknown as SubRow[]).filter((r) => r.teacher_id === id).length;
   // only the director (owner) can read every campus of the school
   const { data: campusList } = admin ? await supabase.from("campuses").select("id, name").order("name") : { data: [] };
   const otherCampuses = (campusList ?? []).filter((c) => c.id !== me.campus_id);
@@ -56,7 +72,8 @@ export default async function StaffRecord({ params, searchParams }: { params: Pr
       </div>
       {sp.error && <div className="notice-bad">{sp.error}</div>}
       {sp.saved === "new" && <div className="notice-ok">Added. Now fill the record below.</div>}
-      {sp.saved && sp.saved !== "new" && <div className="notice-ok">Saved.</div>}
+      {sp.saved === "classes" && <div className="notice-ok">Classes and subjects saved. They see them next time they open the app.</div>}
+      {sp.saved && sp.saved !== "new" && sp.saved !== "classes" && <div className="notice-ok">Saved.</div>}
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         <div className="tile"><span className="muted">This month</span><b>{count("absent")} absent</b><span className="muted text-xs">{count("late")} late · {count("leave")} leave</span></div>
@@ -64,6 +81,41 @@ export default async function StaffRecord({ params, searchParams }: { params: Pr
         <div className="tile"><span className="muted">Advance still owed</span><b>{rupees(adv.owed)}</b><span className="muted text-xs">{adv.dueNow ? `${rupees(adv.dueNow)} cut next salary` : "nothing to cut"}</span></div>
         <div className="tile"><span className="muted">Record</span><b>{missing.length ? `${missing.length} missing` : "Complete"}</b><span className="muted text-xs">{missing.join(", ") || "all filled"}</span></div>
       </div>
+
+      {admin && (p.role === "teacher" || p.role === "principal") && secs.length > 0 && (
+        <details className="card" open>
+          <summary className="h2 cursor-pointer">Classes and subjects{classOf || mySubjCount ? ` · ${classOf ? "class teacher" : ""}${classOf && mySubjCount ? ", " : ""}${mySubjCount ? `${mySubjCount} subject${mySubjCount > 1 ? "s" : ""}` : ""}` : ""}</summary>
+          <form action={saveTeacherClasses} className="mt-2 flex flex-col gap-3">
+            <input type="hidden" name="profile_id" value={id} />
+            <p className="muted text-sm">Open a class, tick <b>Class teacher</b> for the section they are in charge of, and tick the subjects they teach there. If someone else had it, their name shows and they are replaced when you save.</p>
+            {[...byClass].map(([cls, list]) => {
+              const mineHere = list.some((s) => s.class_teacher_id === id || (subsBySec.get(s.id) ?? []).some((r) => r.teacher_id === id));
+              return (
+                <details key={cls} className="rounded-xl border border-slate-200 p-3" open={mineHere}>
+                  <summary className="cursor-pointer font-bold">{cls}{mineHere ? " ✓" : ""}</summary>
+                  <div className="mt-2 flex flex-col gap-3">
+                    {list.map((s) => (
+                      <div key={s.id} className="flex flex-col gap-1.5">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <b className="text-sm">{cls}-{s.name}</b>
+                          <label className="chip cursor-pointer"><input type="checkbox" name="ct" value={s.id} defaultChecked={s.class_teacher_id === id} className="mr-1.5 h-4 w-4" />Class teacher{s.class_teacher_id && s.class_teacher_id !== id ? <span className="muted ml-1 text-xs">(now {nameOf.get(s.class_teacher_id) ?? "someone"})</span> : null}</label>
+                        </div>
+                        <div className="flex flex-wrap gap-1.5">
+                          {(subsBySec.get(s.id) ?? []).map((r) => (
+                            <label key={r.subject_id} className="chip cursor-pointer text-xs"><input type="checkbox" name="ss" value={`${s.id}|${r.subject_id}`} defaultChecked={r.teacher_id === id} className="mr-1 h-4 w-4" />{r.subjects?.name}{r.teacher_id && r.teacher_id !== id ? <span className="muted ml-1">({nameOf.get(r.teacher_id)?.split(" ")[0] ?? "other"})</span> : null}</label>
+                          ))}
+                          {!(subsBySec.get(s.id) ?? []).length && <span className="muted text-xs">No subjects added to this section yet.</span>}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </details>
+              );
+            })}
+            <button className="btn self-start" type="submit">Save classes and subjects</button>
+          </form>
+        </details>
+      )}
 
       {admin && p.role !== "owner" && (coordIds.size > 0 || /coordinat/i.test(d?.designation ?? "")) && (
         <details className="card" open>

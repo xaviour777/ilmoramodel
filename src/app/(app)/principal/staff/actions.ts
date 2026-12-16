@@ -159,6 +159,41 @@ export async function saveCoordinator(f: FormData) {
   go(`/principal/staff/${id}`, error?.message, "coordinator");
 }
 
+// ---------- Classes and subjects from the teacher's own page ----------
+// Ticked sections make them class teacher (replacing whoever had it); ticked
+// section-subjects make them the subject teacher. Unticked ones they had are cleared.
+export async function saveTeacherClasses(f: FormData) {
+  const me = await requireRole("principal", "owner");
+  const supabase = await createClient();
+  const id = str(f, "profile_id");
+  const back = `/principal/staff/${id}`;
+  const ct = f.getAll("ct").map(String).filter(Boolean);
+  const ss = f.getAll("ss").map(String).filter((v) => v.includes("|")).map((v) => v.split("|"));
+
+  const clearCt = supabase.from("sections").update({ class_teacher_id: null }).eq("class_teacher_id", id);
+  const r1 = await (ct.length ? clearCt.not("id", "in", `(${ct.join(",")})`) : clearCt);
+  if (r1.error) go(back, r1.error.message);
+  if (ct.length) {
+    const r = await supabase.from("sections").update({ class_teacher_id: id }).in("id", ct);
+    if (r.error) go(back, r.error.message);
+  }
+
+  const { data: mine } = await supabase.from("section_subjects").select("section_id, subject_id").eq("teacher_id", id).eq("campus_id", me.campus_id);
+  const keep = new Set(ss.map(([a, b]) => `${a}|${b}`));
+  for (const m of mine ?? []) {
+    if (keep.has(`${m.section_id}|${m.subject_id}`)) continue;
+    const r = await supabase.from("section_subjects").update({ teacher_id: null }).eq("section_id", m.section_id).eq("subject_id", m.subject_id);
+    if (r.error) go(back, r.error.message);
+  }
+  const had = new Set((mine ?? []).map((m) => `${m.section_id}|${m.subject_id}`));
+  for (const [sec, sub] of ss) {
+    if (had.has(`${sec}|${sub}`)) continue;
+    const r = await supabase.from("section_subjects").update({ teacher_id: id }).eq("section_id", sec).eq("subject_id", sub);
+    if (r.error) go(back, r.error.message);
+  }
+  go(back, undefined, "classes");
+}
+
 // ---------- Move to another campus (director) ----------
 export async function moveStaffCampus(f: FormData) {
   await requireRole("principal", "owner");
