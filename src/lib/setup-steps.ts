@@ -19,6 +19,7 @@ export const START_STEPS: Record<StartRole, StartStep[]> = {
   ],
   teacher: [
     PASSWORD,
+    { key: "my-record", title: "Complete your profile", href: "/profile", sel: '[data-guide="my-record"]', tip: "CNIC, joining date, qualification and salary account. Then press Save my record." },
     { key: "add-student", title: "Add the children of your class", href: "/teacher/class/students", sel: '[data-guide="add-student"]', tip: "Scan the B-form or type the name, father and mobile, and take a photo. One child at a time." },
     { key: "make-logins", title: "Make logins for your class", href: "/teacher/class/students", sel: '[data-guide="make-logins"]', tip: "One press makes every student and parent login. Print slips or send on WhatsApp." },
     { key: "t-attendance", title: "Mark today's attendance", href: "/teacher", sel: '[data-guide="t-attendance"]', tip: "Everyone starts as present. Tap the absent children, then Submit." },
