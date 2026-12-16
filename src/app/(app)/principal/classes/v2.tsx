@@ -96,10 +96,10 @@ export async function SectionsMode({ secId, lvm, wsTab, sf }: { secId?: string; 
             <span>Click a row to open that section</span>
           </div>
         </div>
-        <div className="mt-3"><Chips label="Show level" current={lv} items={[{ id: "all", label: "All" }, ...LEVELS.map((l) => ({ id: l.id, label: l.label }))].map((x) => ({ ...x, href: href({ lvm: x.id === "all" ? undefined : x.id, sec: undefined }) }))} /></div>
+        <div className="mt-3"><Chips label="Show level" current={lv} items={[{ id: "all", label: "All" }, ...LEVELS.filter((l) => s.classes.some((c) => c.lvl === l.id)).map((l) => ({ id: l.id, label: l.label }))].map((x) => ({ ...x, href: href({ lvm: x.id === "all" ? undefined : x.id, sec: undefined }) }))} /></div>
         {shown.length === 0 ? (
           <div className="mt-3 rounded-[14px] border-2 border-[#fcd34d] bg-[#fffbeb] p-3"><div className="font-black">No sections at this level yet</div>
-            <div className="muted text-[13px]">Add Class 11 groups (FSc, ICS, FA, I.Com) or a BS program from &ldquo;Add class or program&rdquo; below.{notStarted.filter((c) => c.lvl === lv).length ? ` Not started: ${notStarted.filter((c) => c.lvl === lv).map(classTitle).join(", ")}.` : ""}</div></div>
+            <div className="muted text-[13px]">This campus has no classes at this level. Pick another campus at the top, or add Class 11 groups (FSc, ICS, FA, I.Com) or a BS program from &ldquo;Add class or program&rdquo; below.{notStarted.filter((c) => c.lvl === lv).length ? ` Not started: ${notStarted.filter((c) => c.lvl === lv).map(classTitle).join(", ")}.` : ""}</div></div>
         ) : (
           <div className="mt-3 overflow-x-auto">
             <div className="grid min-w-[760px] gap-1.5" style={{ gridTemplateColumns: "150px repeat(8, minmax(0, 1fr))" }}>
@@ -114,7 +114,7 @@ export async function SectionsMode({ secId, lvm, wsTab, sf }: { secId?: string; 
 
       <section className="flex flex-wrap items-start gap-5">
         <div className="card flex min-w-0 flex-[1_1_220px] flex-col gap-1 lg:max-w-[260px]">
-          {LEVELS.filter((l) => s.classes.some((c) => c.lvl === l.id)).map((l) => (
+          {LEVELS.filter((l) => (lv === "all" || l.id === lv) && s.classes.some((c) => c.lvl === l.id)).map((l) => (
             <div key={l.id} className="mb-2">
               <div className="kick mb-1">{l.label}</div>
               {live.filter((x) => x.cls.lvl === l.id).map((x) => {
