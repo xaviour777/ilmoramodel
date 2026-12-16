@@ -49,3 +49,17 @@ export async function changePassword(f: FormData) {
   if (error) back(`error=${encodeURIComponent(error.message)}`);
   back("saved=password");
 }
+
+// Staff complete their own record; salary amount and designation stay with the office.
+export async function saveMyRecord(f: FormData) {
+  await getMe();
+  const supabase = await createClient();
+  const keys = ["cnic", "date_of_birth", "gender", "father_or_husband", "marital_status", "address", "emergency_phone",
+    "qualification", "education", "experience", "joining_date", "pay_mode", "bank_name", "account_title", "account_no", "wallet_no"];
+  const cnic = str(f, "cnic");
+  if (cnic && cnic.replace(/\D/g, "").length !== 13) back(`error=${encodeURIComponent("CNIC must have 13 digits, like 35202-1234567-1.")}`);
+  const { error } = await supabase.rpc("save_my_staff_details", { p: Object.fromEntries(keys.map((k) => [k, str(f, k)])) });
+  if (error) back(`error=${encodeURIComponent(error.message)}`);
+  revalidatePath("/profile");
+  back("saved=record");
+}

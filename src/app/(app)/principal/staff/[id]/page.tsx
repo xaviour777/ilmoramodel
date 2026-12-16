@@ -197,12 +197,8 @@ export default async function StaffRecord({ params, searchParams }: { params: Pr
             <h2 className="h2">Education and experience</h2>
             <input type="hidden" name="profile_id" value={id} />
             <label className="field">Highest qualification<input className="input" name="qualification" defaultValue={d?.qualification ?? ""} placeholder="M.Sc Mathematics, B.Ed" /></label>
-            <label className="field">Education (one degree per line)
-              <textarea className="input min-h-24 py-3" name="education" defaultValue={d?.education ?? ""} placeholder={"Matric, BISE Lahore, 2010, 850/1050\nB.Sc, University of the Punjab, 2016, 3.2 CGPA"} />
-            </label>
-            <label className="field">Previous schools (one per line)
-              <textarea className="input min-h-24 py-3" name="experience" defaultValue={d?.experience ?? ""} placeholder={"City School Gulberg, Science teacher, 2016 to 2020"} />
-            </label>
+            <label className="field">University / board and year<input className="input" name="education" defaultValue={d?.education ?? ""} placeholder="University of the Punjab, 2016" /></label>
+            <label className="field">Last school (if any)<input className="input" name="experience" defaultValue={d?.experience ?? ""} placeholder="City School, Science teacher, 2016-2020" /></label>
             <button className="btn self-start" type="submit">Save education</button>
           </form>
         </div>
