@@ -152,13 +152,13 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
                     <input type="hidden" name="which" value="whatsapp" />
                     <label className="flex items-center gap-2.5 text-sm font-extrabold"><input type="checkbox" name="enabled" defaultChecked={c?.whatsapp_enabled ?? false} className="h-5 w-5" /> Send WhatsApp messages automatically</label>
                     <div className="grid gap-3 sm:grid-cols-2">
-                      <label className="field">Phone number ID<input className="input" name="phone_number_id" inputMode="numeric" defaultValue={c?.whatsapp_phone_number_id ?? ""} placeholder="1234567890123456" /></label>
-                      <label className="field">WhatsApp Business Account ID<input className="input" name="waba_id" inputMode="numeric" defaultValue={c?.whatsapp_waba_id ?? ""} placeholder="1029384756" /></label>
+                      <label className="field">Phone number ID<input className="input" name="phone_number_id" inputMode="numeric" autoComplete="off" data-1p-ignore data-lpignore="true" pattern="[0-9]{5,25}" defaultValue={c?.whatsapp_phone_number_id ?? ""} placeholder="1234567890123456" /></label>
+                      <label className="field">WhatsApp Business Account ID<input className="input" name="waba_id" inputMode="numeric" autoComplete="off" data-1p-ignore data-lpignore="true" pattern="[0-9]{5,25}" defaultValue={c?.whatsapp_waba_id ?? ""} placeholder="1029384756" /></label>
                     </div>
-                    <label className="field">Access token ({tail(k?.whatsapp_token)})<input className="input" name="secret" type="password" autoComplete="off" placeholder="Paste to save or replace" /></label>
+                    <label className="field">Access token ({tail(k?.whatsapp_token)})<input className="input" name="secret" type="password" autoComplete="new-password" data-1p-ignore data-lpignore="true" placeholder="Paste to save or replace" /></label>
                     <div className="grid gap-3 sm:grid-cols-2">
-                      <label className="field">App secret ({tail(k?.whatsapp_app_secret)})<input className="input" name="app_secret" type="password" autoComplete="off" placeholder="Paste to save or replace" /></label>
-                      <label className="field">Two-step PIN (not saved)<input className="input" name="pin" inputMode="numeric" autoComplete="off" maxLength={6} placeholder="Only when connecting" /></label>
+                      <label className="field">App secret ({tail(k?.whatsapp_app_secret)})<input className="input" name="app_secret" type="password" autoComplete="new-password" data-1p-ignore data-lpignore="true" placeholder="Paste to save or replace" /></label>
+                      <label className="field">Two-step PIN (not saved)<input className="input" name="pin" inputMode="numeric" autoComplete="off" data-1p-ignore data-lpignore="true" pattern="[0-9]{6}" maxLength={6} placeholder="Only when connecting" /></label>
                     </div>
                     <div className="grid grid-cols-[1fr_8rem] gap-3">
                       <label className="field">Own template (optional)<input className="input" name="template" defaultValue={c?.whatsapp_template ?? ""} placeholder="Leave empty" /></label>
@@ -214,7 +214,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
                     <label className="field">POST body (only for POST)
                       <textarea className="input min-h-20 py-3 font-mono text-xs" name="body" defaultValue={c?.sms_body ?? ""} placeholder={'{"to":"{to}","sender":"{sender}","message":"{message}","api_key":"{key}"}'} />
                     </label>
-                    <label className="field">API key ({tail(k?.sms_api_key)})<input className="input" name="secret" type="password" autoComplete="off" placeholder="Paste to save or replace" /></label>
+                    <label className="field">API key ({tail(k?.sms_api_key)})<input className="input" name="secret" type="password" autoComplete="new-password" data-1p-ignore data-lpignore="true" placeholder="Paste to save or replace" /></label>
                     <button className="btn self-start" type="submit">Save SMS</button>
                   </form>
                   <form action={sendTest} className="flex items-end gap-2">
