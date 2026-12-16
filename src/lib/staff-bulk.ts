@@ -22,6 +22,10 @@ function parse(text: string) {
   return text.split(/\r?\n/).map((raw, i) => ({ raw: raw.trim(), line: i + 1 }))
     .filter((r) => r.raw)
     .map(({ raw, line }) => {
+      // no tabs or commas, e.g. "Memoona Aslam 03095024947 FA part 2": the name is what comes before the
+      // mobile; the words after it (degree, subject) are left out
+      const loose = !raw.includes("\t") && !raw.includes(",") ? raw.match(/^(.*?)\s*((?:\+?92|0)\s?3\d{2}[\s-]?\d{7})(?:\s|$)/) : null;
+      if (loose && loose[1].trim()) return { line, name: loose[1].trim(), phone: loose[2], role: "", cls: "", email: "" };
       const cells = (raw.includes("\t") ? raw.split("\t") : raw.split(",")).map((c) => c.trim().replace(/^"|"$/g, ""));
       return { line, name: cells[0] ?? "", phone: cells[1] ?? "", role: (cells[2] ?? "").toLowerCase(), cls: cells[3] ?? "", email: (cells[4] ?? "").toLowerCase() };
     })
