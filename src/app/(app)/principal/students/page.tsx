@@ -225,6 +225,9 @@ export default async function StudentsPage({ searchParams }: { searchParams: Pro
           </label>
           <label className="field">Date of birth<input className="input" type="date" name="date_of_birth" /></label>
           <label className="field">Father / guardian<input className="input" name="guardian_name" /></label>
+          <label className="field">Father&apos;s occupation<input className="input" name="guardian_occupation" placeholder="Shopkeeper, teacher, farmer" /></label>
+          <label className="field">B-form no<input className="input" name="b_form" inputMode="numeric" placeholder="35202-1234567-1" /></label>
+          <label className="field">Monthly fee (Rs)<input className="input" name="monthly_fee" inputMode="numeric" placeholder="3000" /></label>
           <label className="field">Parent&apos;s mobile<input className="input" name="phone" inputMode="tel" required placeholder="03001234567" /></label>
           <label className="field">Student&apos;s mobile (if any)<input className="input" name="student_phone" inputMode="tel" placeholder="03001234567" /></label>
           <label className="field">Address<input className="input" name="address" /></label>

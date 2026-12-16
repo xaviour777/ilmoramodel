@@ -8,7 +8,7 @@ import { createClient } from "@/lib/supabase/server";
 import { requireRole } from "@/lib/me";
 import { mobilePK } from "@/lib/messages";
 import { publishNotice } from "@/lib/publish-notice";
-import { firstChallan } from "@/lib/challan";
+import { ensureMonthChallan, firstChallan } from "@/lib/challan";
 import { writeNotice, type NoticeDraft } from "@/lib/notice-writer";
 import { allWeeks } from "@/lib/timetable";
 
@@ -314,12 +314,18 @@ export async function admitStudent(f: FormData) {
     roll_no: str(f, "roll_no") || null,
     father_name: a.guardian_name, father_cnic: a.father_cnic, b_form: a.b_form, gender: a.gender, date_of_birth: a.date_of_birth,
     address: a.address, previous_school: a.previous_school, last_class_passed: a.last_class_passed, photo_url: a.photo_url ?? null,
+    guardian_occupation: str(f, "guardian_occupation") || null,
+    ...(Number(str(f, "monthly_fee").replace(/[,\s]/g, "")) > 0 ? { monthly_fee_paisa: Math.round(Number(str(f, "monthly_fee").replace(/[,\s]/g, "")) * 100) } : {}),
   }).select("id").single();
   if (e2) return back("/principal/admissions", e2.message);
   const { error: e3 } = await supabase.from("admissions").update({ status: "admitted", student_id: stu.id }).eq("id", a.id);
   if (e3) return back("/principal/admissions", e3.message);
   if (f.get("first_challan") === "on") {
-    const c = await firstChallan(supabase, me, { familyId: fam.id, studentId: stu.id, studentName: a.child_name, sectionId: str(f, "section_id") });
+    // a fee written for this child: this month's challan from it; otherwise the class's fee heads
+    const ownFee = Number(str(f, "monthly_fee").replace(/[,\s]/g, "")) > 0;
+    const c = ownFee
+      ? await ensureMonthChallan(supabase, me, fam.id)
+      : await firstChallan(supabase, me, { familyId: fam.id, studentId: stu.id, studentName: a.child_name, sectionId: str(f, "section_id") });
     if (c.error) redirect(`/principal/students/${stu.id}?saved=admitted&error=${encodeURIComponent(c.error)}`);
     redirect(`/principal/students/${stu.id}?saved=admitted&challan=${fam.id}`);
   }

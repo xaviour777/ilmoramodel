@@ -12,6 +12,7 @@ import { SendButton } from "@/components/send-button";
 import { CHANNEL_LABEL, CHOICE_LABEL, feeReminderText, showPhone, type Channel } from "@/lib/messages";
 import { withRecommendations, type FamilyContact } from "@/lib/outbox";
 import { recordPayment, setReminderContact } from "./actions";
+import { monthFeeLines } from "@/lib/challan";
 import { AutoSend } from "@/components/auto-send";
 import { loadMessagingConfig, readyChannels } from "@/lib/deliver";
 
@@ -19,15 +20,36 @@ import { loadMessagingConfig, readyChannels } from "@/lib/deliver";
 const MODES = [["cash", "Cash"], ["jazzcash", "JazzCash"], ["easypaisa", "Easypaisa"]];
 const MODE_LABEL: Record<string, string> = { cash: "Cash", jazzcash: "JazzCash", easypaisa: "Easypaisa", cheque: "Cheque", bank_deposit: "Bank deposit", onebill: "1Bill", raast: "Raast", card: "Card" };
 
+// Find a family by parent name or phone, or by a child's name, roll no or B-form.
+async function searchFamilies(supabase: Awaited<ReturnType<typeof createClient>>, q: string) {
+  const t = q.replace(/[%,()]/g, "").trim();
+  const [{ data: fams }, { data: kids }] = await Promise.all([
+    supabase.from("families").select("id, name, phone").or(["name", "phone", "reminder_phone"].map((c) => `${c}.ilike.%${t}%`).join(",")).limit(8),
+    supabase.from("students").select("family_id, full_name, roll_no, sections(name, classes(name)), families(id, name, phone)")
+      .or(["full_name", "roll_no", "b_form"].map((c) => `${c}.ilike.%${t}%`).join(",")).eq("status", "enrolled").limit(12),
+  ]);
+  type Kid = { family_id: string; full_name: string; roll_no: string | null; sections: { name: string; classes: { name: string } } | null; families: { id: string; name: string; phone: string } | null };
+  const out = new Map<string, { id: string; name: string; phone: string; kids?: string }>();
+  for (const f of fams ?? []) out.set(f.id, f);
+  for (const k of (kids ?? []) as unknown as Kid[]) {
+    if (!k.families) continue;
+    const label = `${k.full_name}${k.sections ? ` · ${k.sections.classes.name}-${k.sections.name}` : ""}`;
+    const cur = out.get(k.families.id) ?? { ...k.families };
+    out.set(k.families.id, { ...cur, kids: cur.kids ? `${cur.kids}, ${label}` : label });
+  }
+  return { data: [...out.values()].slice(0, 12) };
+}
+
 export default async function FeeDesk({ searchParams }: { searchParams: Promise<{ view?: string; q?: string; family?: string; saved?: string; error?: string; receipt?: string; wa?: string }> }) {
   const me = await requireRole("accountant", "principal", "owner");
   const sp = await searchParams;
   // principals open on the overview; the accounts office opens on the desk
-  const overview = sp.view === "overview" || (me.role !== "accountant" && sp.view !== "desk" && !sp.q && !sp.family && !sp.saved && !sp.error);
+  // everyone opens on the desk, so taking a fee is one tap away; the overview is a tab
+  const overview = sp.view === "overview";
   if (overview) return (
     <>
       <PageHead kick="Money" title="Fees" sub="Make challans, take payments by cash, JazzCash or Easypaisa, and follow up on defaulters.">
-        <Link href="/accounts?view=desk" className="btn-ghost">Collect at desk</Link>
+        <Link href="/accounts?view=desk" className="btn-ghost">Collect fee</Link>
         <Link href="/accounts/setup" className="btn">Make challans</Link>
       </PageHead>
       <FeesTabs current="overview" salaries={me.role === "accountant"} />
@@ -42,8 +64,8 @@ export default async function FeeDesk({ searchParams }: { searchParams: Promise<
     supabase.from("payments").select("amount_paisa, mode").gte("received_at", dayStart),
     supabase.from("family_balances").select("family_id, name, balance_paisa").gt("balance_paisa", 0).order("balance_paisa", { ascending: false }).limit(8),
     sp.q
-      ? supabase.from("families").select("id, name, phone").or(["name", "phone", "reminder_phone"].map((c) => `${c}.ilike.%${sp.q!.replace(/[%,()]/g, "")}%`).join(",")).limit(8)
-      : Promise.resolve({ data: [] as { id: string; name: string; phone: string }[] }),
+      ? searchFamilies(supabase, sp.q)
+      : Promise.resolve({ data: [] as { id: string; name: string; phone: string; kids?: string }[] }),
   ]);
   const total = (todayPayments ?? []).reduce((t, p) => t + Number(p.amount_paisa), 0);
   const cash = (todayPayments ?? []).filter((p) => p.mode === "cash").reduce((t, p) => t + Number(p.amount_paisa), 0);
@@ -51,19 +73,24 @@ export default async function FeeDesk({ searchParams }: { searchParams: Promise<
   let family: FamilyContact | null = null;
   let balance = 0;
   let lines: { id: string; description: string; amount_paisa: number }[] = [];
-  let invoice: { id: string; challan_no: string; due_on: string } | null = null;
+  let invoice: { id: string; challan_no: string; due_on: string; billing_month: string } | null = null;
   let history: { id: string; amount_paisa: number; mode: string; received_at: string; receipt_no: string | null }[] = [];
   if (sp.family) {
     const [f, b, inv, pays] = await Promise.all([
       supabase.from("families").select("id, name, phone, reminder_phone, reminder_channel").eq("id", sp.family).single(),
       supabase.from("family_balances").select("balance_paisa").eq("family_id", sp.family).single(),
-      supabase.from("invoices").select("id, challan_no, due_on, invoice_lines(id, description, amount_paisa)").eq("family_id", sp.family).order("billing_month", { ascending: false }).limit(1).maybeSingle(),
+      supabase.from("invoices").select("id, challan_no, due_on, billing_month, invoice_lines(id, description, amount_paisa)").eq("family_id", sp.family).order("billing_month", { ascending: false }).limit(1).maybeSingle(),
       supabase.from("payments").select("id, amount_paisa, mode, received_at, receipt_no").eq("family_id", sp.family).order("received_at", { ascending: false }).limit(5),
     ]);
     family = f.data; balance = Number(b.data?.balance_paisa ?? 0);
     if (inv.data) { invoice = inv.data; lines = inv.data.invoice_lines; }
     history = pays.data ?? [];
   }
+  // no challan this month yet: show what this month's fee is, child by child, and make it when paid
+  const month = today.slice(0, 7);
+  const needMonth = !!family && (!invoice || !invoice.billing_month.startsWith(month));
+  const preview = needMonth && family ? await monthFeeLines(supabase, family.id) : [];
+  const previewTotal = preview.reduce((t, l) => t + l.amount_paisa, 0);
   const [{ data: kids }, { data: linked }] = family
     ? await Promise.all([
         supabase.from("students").select("full_name, sections(name, classes(name))").eq("family_id", family.id),
@@ -109,17 +136,17 @@ export default async function FeeDesk({ searchParams }: { searchParams: Promise<
         <section className="card flex-[2]">
           <form className="flex items-end gap-2" data-guide="a-find">
             <input type="hidden" name="view" value="desk" />
-            <label className="field flex-1">Find a family<input className="input" name="q" defaultValue={sp.q} placeholder="Name or phone number" /></label>
+            <label className="field flex-1">Find a family<input className="input" name="q" defaultValue={sp.q} placeholder="Child's name, roll no, parent name or phone" /></label>
             <button className="btn-ghost" type="submit">Search</button>
           </form>
           {(results.data ?? []).map((r) => (
-            <Link key={r.id} href={`/accounts?view=desk&family=${r.id}`} className="row-box hover:border-[var(--blue-ring)]"><b className="flex-1">{r.name}</b><span className="muted">{r.phone}</span></Link>
+            <Link key={r.id} href={`/accounts?view=desk&family=${r.id}`} className="row-box hover:border-[var(--blue-ring)]"><span className="flex-1"><b>{r.name}</b>{r.kids && <span className="muted block text-sm">{r.kids}</span>}</span><span className="muted">{r.phone}</span></Link>
           ))}
           {sp.saved === "contact" && <div className="notice-ok">Reminder number saved.</div>}
           {sp.saved && sp.saved !== "contact" && (
             <div className="notice-ok flex flex-wrap items-center gap-2">
               <span className="flex-1">Payment saved.</span>
-              {sp.receipt && <Link href={`/print/receipt/${sp.receipt}`} target="_blank" className="btn-ghost min-h-10 px-3 text-sm">Print receipt</Link>}
+              {sp.receipt && <Link href={`/print/receipt/${sp.receipt}`} target="_blank" className="btn min-h-10 px-3 text-sm">Print receipt</Link>}
               {sp.wa === "1" && <span className="pill pill-green">Receipt sent on WhatsApp ✓</span>}
               {sp.wa !== "1" && sp.receipt && receiptText && rec?.phone && <SendButton channel="whatsapp" phone={rec.phone} body={receiptText} kind="receipt" familyId={family?.id} label="Receipt on WhatsApp" />}
             </div>
@@ -153,9 +180,20 @@ export default async function FeeDesk({ searchParams }: { searchParams: Promise<
                   <div className="flex justify-between border-t-2 pt-2 text-xl font-black" style={{ borderColor: "var(--line)" }}><span>Balance now</span><span>{rupees(balance)}</span></div>
                 </div>
               )}
+              {preview.length > 0 && (
+                <div className="flex flex-col gap-2 rounded-2xl border-2 p-3" style={{ borderColor: "var(--line)" }}>
+                  <div className="eyebrow">This month&apos;s fee · challan is made when you save</div>
+                  {preview.map((l, i) => (
+                    <div key={i} className="flex justify-between gap-3 font-extrabold tabular-nums"><span>{l.child}</span><span>{rupees(l.amount_paisa)}</span></div>
+                  ))}
+                  <div className="flex justify-between border-t-2 pt-2 text-lg font-black" style={{ borderColor: "var(--line)" }}><span>To pay now{balance > 0 ? " (with old balance)" : ""}</span><span>{rupees(balance + previewTotal)}</span></div>
+                </div>
+              )}
+              {needMonth && !preview.length && <p className="muted text-sm">No monthly fee is set for these children yet. The class teacher can write it in My class → Students, or set class fees in Fees and challans. You can still take money now; it is kept as advance.</p>}
               <form action={recordPayment} className="flex flex-col gap-3">
                 <input type="hidden" name="family_id" value={family.id} />
-                <input type="hidden" name="invoice_id" value={invoice?.id ?? ""} />
+                <input type="hidden" name="invoice_id" value={preview.length ? "" : invoice?.id ?? ""} />
+                {preview.length > 0 && <input type="hidden" name="this_month" value="1" />}
                 <input type="hidden" name="idempotency_key" value={randomUUID()} />
                 <fieldset className="field"><legend className="mb-1.5">Paid by</legend>
                   <div className="flex flex-wrap gap-2">
@@ -165,7 +203,7 @@ export default async function FeeDesk({ searchParams }: { searchParams: Promise<
                   </div>
                 </fieldset>
                 <div className="grid gap-3 md:grid-cols-3">
-                  <label className="field">Amount (Rs)<input className="input" name="amount" inputMode="numeric" required defaultValue={balance > 0 ? Math.round(balance / 100) : ""} /></label>
+                  <label className="field">Amount (Rs)<input className="input" name="amount" inputMode="numeric" required defaultValue={balance + previewTotal > 0 ? Math.round((balance + previewTotal) / 100) : ""} /></label>
                   <label className="field">Receipt no.<input className="input" name="receipt_no" /></label>
                   <label className="field">Reference<input className="input" name="reference" placeholder="JazzCash or Easypaisa transaction ID" /></label>
                 </div>
@@ -208,7 +246,7 @@ export default async function FeeDesk({ searchParams }: { searchParams: Promise<
               ))}
             </>
           )}
-          {!family && !sp.q && <p className="muted">Search by parent name or phone to take a payment.</p>}
+          {!family && !sp.q && <p className="muted">Search by the child&apos;s name, roll no, parent name or phone to take a payment.</p>}
         </section>
         <section className="card flex-1">
           <h2 className="h2">Largest balances</h2>

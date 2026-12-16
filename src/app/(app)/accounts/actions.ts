@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { ensureMonthChallan } from "@/lib/challan";
 import { requireRole } from "@/lib/me";
 import { todayPK } from "@/lib/format";
 import { feeReminderText, mobilePK } from "@/lib/messages";
@@ -27,14 +28,25 @@ export async function recordPayment(f: FormData) {
   const supabase = await createClient();
   const family = str(f, "family_id");
   const rupees = Number(str(f, "amount").replace(/,/g, ""));
-  if (!rupees || rupees <= 0) redirect(`/accounts?family=${family}&error=${encodeURIComponent("Enter the amount received.")}`);
+  if (!rupees || rupees <= 0) redirect(`/accounts?view=desk&family=${family}&error=${encodeURIComponent("Enter the amount received.")}`);
   const mode = str(f, "mode");
-  if (!PAYMENT_MODES.includes(mode)) redirect(`/accounts?family=${family}&error=${encodeURIComponent("Choose Cash, JazzCash or Easypaisa.")}`);
+  if (!PAYMENT_MODES.includes(mode)) redirect(`/accounts?view=desk&family=${family}&error=${encodeURIComponent("Choose Cash, JazzCash or Easypaisa.")}`);
   const key = str(f, "idempotency_key"); // same form submitted twice = one payment
+  // no challan yet this month (fees are set per child): make it now from the children's fees,
+  // so the payment is counted against each child's fee
+  let invoiceId = str(f, "invoice_id") || null;
+  if (f.get("this_month") === "1") {
+    const { data: again } = await supabase.from("payments").select("id").eq("idempotency_key", key).maybeSingle();
+    if (!again) {
+      const made = await ensureMonthChallan(supabase, me, family);
+      if (made.error) redirect(`/accounts?view=desk&family=${family}&error=${encodeURIComponent(made.error)}`);
+      invoiceId = made.invoiceId ?? invoiceId;
+    }
+  }
   const { error } = await supabase.from("payments").insert({
     campus_id: me.campus_id,
     family_id: family,
-    invoice_id: str(f, "invoice_id") || null,
+    invoice_id: invoiceId,
     amount_paisa: Math.round(rupees * 100),
     mode,
     reference: str(f, "reference") || null,
@@ -43,7 +55,7 @@ export async function recordPayment(f: FormData) {
     idempotency_key: key,
   });
   if (error && !error.message.includes("payments_idempotency_key_key")) {
-    redirect(`/accounts?family=${family}&error=${encodeURIComponent(error.message)}`);
+    redirect(`/accounts?view=desk&family=${family}&error=${encodeURIComponent(error.message)}`);
   }
   const { data: paid } = await supabase.from("payments").select("id, amount_paisa, mode, received_at, receipt_no").eq("idempotency_key", key).maybeSingle();
   // Receipt to the parent on WhatsApp straight away, when the campus's WhatsApp Business number is connected.
@@ -51,7 +63,7 @@ export async function recordPayment(f: FormData) {
   let wa = false;
   if (paid && !error) wa = await sendReceipt(supabase, me, family, paid);
   revalidatePath("/accounts");
-  redirect(`/accounts?family=${family}&saved=1${paid ? `&receipt=${paid.id}` : ""}${wa ? "&wa=1" : ""}`);
+  redirect(`/accounts?view=desk&family=${family}&saved=1${paid ? `&receipt=${paid.id}` : ""}${wa ? "&wa=1" : ""}`);
 }
 
 async function sendReceipt(supabase: Awaited<ReturnType<typeof createClient>>, me: { campus_id: string; campus_name: string },
@@ -104,11 +116,11 @@ export async function setReminderContact(f: FormData) {
   const supabase = await createClient();
   const family = str(f, "family_id");
   const raw = str(f, "reminder_phone");
-  if (raw && !mobilePK(raw)) redirect(`/accounts?family=${family}&error=${encodeURIComponent("That is not a mobile number. Write it like 03001234567.")}`);
+  if (raw && !mobilePK(raw)) redirect(`/accounts?view=desk&family=${family}&error=${encodeURIComponent("That is not a mobile number. Write it like 03001234567.")}`);
   const { error } = await supabase.from("families").update({
     reminder_phone: raw || null, reminder_channel: ["auto", ...CHANNELS].includes(str(f, "reminder_channel")) ? str(f, "reminder_channel") : "auto",
   }).eq("id", family);
-  if (error) redirect(`/accounts?family=${family}&error=${encodeURIComponent(error.message)}`);
+  if (error) redirect(`/accounts?view=desk&family=${family}&error=${encodeURIComponent(error.message)}`);
   revalidatePath("/accounts");
   redirect(`/accounts?family=${family}&saved=contact`);
 }
