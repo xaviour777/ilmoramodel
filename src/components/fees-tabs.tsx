@@ -6,8 +6,8 @@ import { Tabs } from "./tabs";
 export function FeesTabs({ current, salaries }: { current: "overview" | "dues" | "desk" | "setup" | "old" | "online" | "messages" | "calls" | "forecast" | "close" | "expenses" | "salaries"; salaries?: boolean }) {
   return (
     <Tabs current={current} tabs={[
+      { id: "desk", label: "Collect fee", href: "/accounts" },
       ...(salaries ? [] : [{ id: "overview", label: "Overview", href: "/accounts?view=overview" }]),
-      { id: "desk", label: salaries ? "Fee desk" : "Collect at desk", href: salaries ? "/accounts" : "/accounts?view=desk" },
       { id: "dues", label: "Outstanding", href: "/accounts/dues" },
       { id: "setup", label: "Fees and challans", href: "/accounts/setup" },
       { id: "old", label: "Old dues", href: "/accounts/old-dues" },

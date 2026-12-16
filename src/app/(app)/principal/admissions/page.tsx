@@ -89,11 +89,13 @@ export default async function AdmissionsPage({ searchParams }: { searchParams: P
                       <summary className="eyebrow cursor-pointer">{c.id === "offered" ? "Admit" : "Admit now"}</summary>
                       <form action={admitStudent} className="mt-2 flex flex-col gap-2">
                       <input type="hidden" name="admission_id" value={a.id} />
-                      <div className="flex gap-2">
+                      <div className="flex flex-wrap gap-2">
                         <select className="input min-h-10 flex-1 py-1 text-sm" name="section_id" required aria-label="Section">
                           {secs.filter((s) => !a.applying_class_id || s.class_id === a.applying_class_id).map((s) => <option key={s.id} value={s.id}>{s.classes.name}-{s.name}</option>)}
                         </select>
                         <input className="input min-h-10 w-20 py-1 text-sm" name="roll_no" placeholder="Roll" aria-label="Roll number" />
+                        <input className="input min-h-10 w-24 py-1 text-sm" name="monthly_fee" inputMode="numeric" placeholder="Fee Rs" aria-label="Monthly fee in rupees" />
+                        <input className="input min-h-10 w-32 py-1 text-sm" name="guardian_occupation" placeholder="Father's job" aria-label="Father's occupation" />
                       </div>
                       <p className="muted text-xs">Student ID will be <b>{nextId ?? "given automatically"}</b>.</p>
                       <label className="flex items-center gap-2 text-xs font-extrabold"><input type="checkbox" name="first_challan" defaultChecked className="h-4 w-4" /> Make the first challan (admission + this month)</label>

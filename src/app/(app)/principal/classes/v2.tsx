@@ -6,7 +6,7 @@ import { pct, rupees, shortDate, todayPK, time } from "@/lib/format";
 import { Insight, Empty, Bar, Row, Chips } from "@/components/ilm";
 import { LEVELS, classTitle, levelLabel, loadSchool, type School } from "./data";
 import { computeGaps } from "./views";
-import { addRoom, assignRoom, removeRoom, saveBellSchedule, saveOverhead, saveSubjectTeacher, saveSyllabusPlan } from "./actions";
+import { addNewSubjectToSection, addRoom, assignRoom, removeRoom, saveBellSchedule, saveOverhead, saveSubjectTeacher, saveSyllabusPlan } from "./actions";
 import { autoFillSection, confirmTimetable, sendTimetableForReview } from "../actions";
 
 const sm = { minHeight: 36, padding: "0 12px", fontSize: 12 } as const;
@@ -294,6 +294,14 @@ async function Teach({ s, x, more, back }: { s: School; x: Sec; more: Awaited<Re
           </form>
         );
       })}
+      <form action={addNewSubjectToSection} className="mt-1">
+        <Row>
+          <input type="hidden" name="section_id" value={x.id} /><input type="hidden" name="back" value={back} />
+          <span className="w-36 text-[13px] font-black">Not in the list?</span>
+          <input className="input min-w-[150px] flex-1" style={{ minHeight: 36 }} name="name" required placeholder="New subject name, e.g. Arabic" aria-label="New subject name" />
+          <button className="btn-ghost" style={sm} type="submit">Add new subject</button>
+        </Row>
+      </form>
       <p className="muted mt-1 text-[12px]">Load = the teacher&apos;s periods a week across the school (limit {s.rules.max_periods_week}).</p>
     </div>
   );
@@ -406,6 +414,9 @@ async function Syllabus({ s, x, back }: { s: School; x: Sec; back: string }) {
         );
       })}
       <p className="muted text-[12px]">Black mark = where the plan says the class should be today.</p>
+      <div className="flex flex-wrap gap-2">
+        {rows.map((r) => <Link key={r.id} href={`/teacher/plans/syllabus?cls=${x.class_id}&subj=${r.id}`} className="btn-ghost" style={sm}>{r.n}: write syllabus or add PDF</Link>)}
+      </div>
     </div>
   );
 }

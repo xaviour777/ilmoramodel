@@ -21,6 +21,9 @@ export async function addStudent(f: FormData) {
   if (!mobilePK(phone)) redirect(`/principal/students?error=${encodeURIComponent("Write the parent's mobile like 03001234567.")}`);
   const studentPhone = str(f, "student_phone");
   if (studentPhone && !mobilePK(studentPhone)) redirect(`/principal/students?error=${encodeURIComponent("Write the student's mobile like 03001234567.")}`);
+  const feeText = str(f, "monthly_fee").replace(/[,\s]/g, "");
+  const fee = feeText === "" ? null : Math.round(Number(feeText) * 100);
+  if (fee != null && (!Number.isFinite(fee) || fee < 0)) redirect(`/principal/students?error=${encodeURIComponent("Write the monthly fee in rupees, like 3000.")}`);
   const digits = str(f, "roll_digits").replace(/\D/g, "");
   const rollNo = str(f, "roll_prefix") ? (digits ? str(f, "roll_prefix") + digits : "") : str(f, "roll_no");
   let { data: fam } = await supabase.from("families").select("id").eq("phone", phone).maybeSingle();
@@ -35,6 +38,9 @@ export async function addStudent(f: FormData) {
     campus_id: me.campus_id, family_id: fam!.id, section_id: str(f, "section_id") || null, full_name: str(f, "full_name"),
     roll_no: rollNo || null, gender: str(f, "gender") || null,
     date_of_birth: str(f, "date_of_birth") || null, ...(studentPhone ? { phone: studentPhone } : {}),
+    father_name: str(f, "guardian_name") || null, guardian_occupation: str(f, "guardian_occupation") || null,
+    b_form: str(f, "b_form") || null, address: str(f, "address") || null,
+    ...(fee != null ? { monthly_fee_paisa: fee } : {}),
   }).select("id").single();
   if (error) redirect(`/principal/students?error=${encodeURIComponent(error.message)}`);
   revalidatePath("/principal/students");

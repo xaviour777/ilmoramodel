@@ -15,7 +15,7 @@ export default async function PrintReceipt({ params }: { params: Promise<{ id: s
   const { id } = await params;
   const supabase = await createClient();
   const { data: p } = await supabase.from("payments")
-    .select("id, family_id, amount_paisa, mode, reference, receipt_no, received_at, invoices(challan_no, billing_month), families(name, phone), profiles!payments_received_by_fkey(full_name)")
+    .select("id, family_id, invoice_id, amount_paisa, mode, reference, receipt_no, received_at, invoices(challan_no, billing_month), families(name, phone), profiles!payments_received_by_fkey(full_name)")
     .eq("id", id).maybeSingle();
   if (!p) notFound();
   const [{ data: campus }, { data: bal }, { data: kids }] = await Promise.all([
@@ -23,6 +23,21 @@ export default async function PrintReceipt({ params }: { params: Promise<{ id: s
     supabase.from("family_balances").select("balance_paisa").eq("family_id", p.family_id).maybeSingle(),
     supabase.from("students").select("full_name, sections(name, classes(name))").eq("family_id", p.family_id).eq("status", "enrolled"),
   ]);
+  // which child's fee this payment cleared: the challan's lines are paid in order by all its payments so far
+  const [{ data: invLines }, { data: invPays }] = p.invoice_id
+    ? await Promise.all([
+        supabase.from("invoice_lines").select("id, description, amount_paisa").eq("invoice_id", p.invoice_id).order("id"),
+        supabase.from("payments").select("id, amount_paisa, received_at").eq("invoice_id", p.invoice_id).order("received_at"),
+      ])
+    : [{ data: [] }, { data: [] }];
+  const upTo = (invPays ?? []).filter((x) => x.received_at <= p.received_at).reduce((t, x) => t + Number(x.amount_paisa), 0);
+  let pool = upTo;
+  const breakdown = (invLines ?? []).filter((l) => Number(l.amount_paisa) > 0).map((l) => {
+    const amt = Number(l.amount_paisa);
+    const paid = Math.max(0, Math.min(amt, pool));
+    pool -= paid;
+    return { label: l.description, amt, paid };
+  });
   const school = (campus?.schools as unknown as { name: string } | null)?.name ?? "";
   const brand = await printSchool(campus?.name ?? me.campus_name, null, school);
   const fam = p.families as unknown as { name: string; phone: string | null } | null;
@@ -60,6 +75,16 @@ export default async function PrintReceipt({ params }: { params: Promise<{ id: s
                 {row(balance > 0 ? "Still due" : "Balance", balance > 0 ? rupees(balance) : "Nothing due")}
               </tbody>
             </table>
+            {breakdown.length > 0 && (
+              <table style={{ width: "100%", borderCollapse: "collapse", marginTop: "1mm" }}>
+                <thead><tr><th style={{ textAlign: "left", borderBottom: "1px solid #000" }}>This month</th><th style={{ textAlign: "right", borderBottom: "1px solid #000" }}>Fee</th><th style={{ textAlign: "right", borderBottom: "1px solid #000" }}>Status</th></tr></thead>
+                <tbody>
+                  {breakdown.map((b, i) => (
+                    <tr key={i}><td style={{ padding: "0.6mm 0" }}>{b.label}</td><td style={{ textAlign: "right" }}>{rupees(b.amt)}</td><td style={{ textAlign: "right", fontWeight: 700 }}>{b.paid >= b.amt ? "Paid" : b.paid > 0 ? `${rupees(b.paid)} paid` : "Due"}</td></tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
             <div style={{ marginTop: "8mm", display: "flex", justifyContent: "space-between", alignItems: "flex-end" }}>
               <span>Received by: {by}</span>
               <span style={{ borderTop: "1px solid #000", minWidth: "30mm", textAlign: "center" }}>Signature / stamp</span>

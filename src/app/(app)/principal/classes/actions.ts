@@ -140,6 +140,23 @@ export async function saveSubjectTeacher(f: FormData) {
   back(ws(f), error?.message, "subject");
 }
 
+// A subject the school doesn't have yet: made for the campus and added to this section in one go.
+export async function addNewSubjectToSection(f: FormData) {
+  const me = await admin();
+  const supabase = await createClient();
+  const name = str(f, "name").replace(/\s+/g, " ");
+  if (!name) back(ws(f), "Write the subject's name.");
+  const { data: have } = await supabase.from("subjects").select("id").ilike("name", name).maybeSingle();
+  let id = have?.id as string | undefined;
+  if (!id) {
+    const { data, error } = await supabase.from("subjects").insert({ campus_id: me.campus_id, name }).select("id").single();
+    if (error) back(ws(f), error.message);
+    id = data!.id;
+  }
+  const { error } = await supabase.from("section_subjects").upsert({ campus_id: me.campus_id, section_id: str(f, "section_id"), subject_id: id }, { onConflict: "section_id,subject_id" });
+  back(ws(f), error?.message, "subject");
+}
+
 export async function saveSyllabusPlan(f: FormData) {
   const me = await admin();
   const supabase = await createClient();
