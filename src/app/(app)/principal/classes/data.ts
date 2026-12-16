@@ -14,8 +14,17 @@ export const LEVELS = [
 ] as const;
 export type Level = (typeof LEVELS)[number]["id"];
 export const levelLabel = (l: string) => LEVELS.find((x) => x.id === l)?.label ?? l;
-export const levelOf = (c: { level: string | null; sort: number; name: string }): Level =>
-  (c.level as Level) ?? (/play|nursery|prep|kg/i.test(c.name) || c.sort <= 0 ? "pre" : c.sort <= 5 ? "primary" : c.sort <= 8 ? "middle" : c.sort <= 10 ? "matric" : c.sort <= 12 ? "intermediate" : "graduate");
+// The class number in the name ("Class 3", "9th", "Pre 9th") wins over sort, because a
+// campus that starts at Play numbers its sort from 1 and Class 3 would land in Middle.
+export const levelOf = (c: { level: string | null; sort: number; name: string }): Level => {
+  if (c.level) return c.level as Level;
+  if (/play|nursery|prep|kg/i.test(c.name)) return "pre";
+  if (/pre[\s-]*9/i.test(c.name)) return "middle";
+  if (/part\s*[12]|\b(fa|fsc|ics|i\.?com)\b/i.test(c.name)) return "intermediate";
+  if (/^\s*(bs|adp)\b/i.test(c.name)) return "graduate";
+  const n = Number(c.name.match(/\d+/)?.[0] ?? c.sort);
+  return n <= 0 ? "pre" : n <= 5 ? "primary" : n <= 8 ? "middle" : n <= 10 ? "matric" : n <= 12 ? "intermediate" : "graduate";
+};
 
 // Programs a Pakistani school commonly adds after matric.
 export const PROGRAMS: { level: Level; sort: number; name: string; program: string; board: string }[] = [

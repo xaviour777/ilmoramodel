@@ -65,8 +65,8 @@ export default async function StaffRecord({ params, searchParams }: { params: Pr
         <div className="tile"><span className="muted">Record</span><b>{missing.length ? `${missing.length} missing` : "Complete"}</b><span className="muted text-xs">{missing.join(", ") || "all filled"}</span></div>
       </div>
 
-      {admin && p.role !== "owner" && (
-        <details className="card" open={coordIds.size > 0}>
+      {admin && p.role !== "owner" && (coordIds.size > 0 || /coordinat/i.test(d?.designation ?? "")) && (
+        <details className="card" open>
           <summary className="h2 cursor-pointer">Coordinator of classes{coordIds.size ? ` · ${coordIds.size}` : ""}</summary>
           <form action={saveCoordinator} className="mt-2 flex flex-col gap-3">
             <input type="hidden" name="profile_id" value={id} />
