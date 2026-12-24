@@ -24,11 +24,13 @@ const MODE_LABEL: Record<string, string> = { cash: "Cash", jazzcash: "JazzCash",
 
 // Find a family by parent name or phone, or by a child's name, roll no or B-form.
 async function searchFamilies(supabase: Awaited<ReturnType<typeof createClient>>, q: string) {
-  const t = q.replace(/[%,()]/g, "").trim();
+  const t = q.replace(/[%,()*]/g, "").trim();
+  // one letter: names that start with it; more: anywhere in the name
+  const like = t.length === 1 ? `${t}%` : `%${t}%`;
   const [{ data: fams, error: e1 }, { data: kids, error: e2 }] = await Promise.all([
-    supabase.from("families").select("id, name, phone").or(["name", "phone", "reminder_phone"].map((c) => `${c}.ilike.%${t}%`).join(",")).limit(8),
+    supabase.from("families").select("id, name, phone").or(["name", "phone", "reminder_phone"].map((c) => `${c}.ilike.${like}`).join(",")).order("name").limit(8),
     supabase.from("students").select("family_id, full_name, roll_no, sections(name, classes(name)), families(id, name, phone)")
-      .or(["full_name", "father_name", "roll_no", "b_form"].map((c) => `${c}.ilike.%${t}%`).join(",")).eq("status", "enrolled").limit(12),
+      .or(["full_name", "father_name", "roll_no", "b_form"].map((c) => `${c}.ilike.${like}`).join(",")).eq("status", "enrolled").order("full_name").limit(15),
   ]);
   type Kid = { family_id: string; full_name: string; roll_no: string | null; sections: { name: string; classes: { name: string } } | null; families: { id: string; name: string; phone: string } | null };
   const out = new Map<string, { id: string; name: string; phone: string; kids?: string }>();
@@ -139,7 +141,7 @@ export default async function FeeDesk({ searchParams }: { searchParams: Promise<
       <div className="flex flex-col gap-5 xl:flex-row xl:items-start">
         <section className="card flex-[2]">
           <div data-guide="a-find">
-            <LiveSearch label="Find a child or family" placeholder="Type 2-3 letters: child, father, roll no, B-form or phone" keep={{ view: "desk" }} />
+            <LiveSearch label="Find a child or family" placeholder="Type a name: child, father, roll no, B-form or phone" keep={{ view: "desk" }} />
           </div>
           {!famId && (results.data ?? []).map((r) => (
             <Link key={r.id} href={`/accounts?view=desk&family=${r.id}`} className="row-box hover:border-[var(--blue-ring)]"><span className="flex-1"><b>{r.name}</b>{r.kids && <span className="muted block text-sm">{r.kids}</span>}</span><span className="muted">{r.phone}</span></Link>

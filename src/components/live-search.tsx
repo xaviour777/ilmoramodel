@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 
-// A search box that shows results while you type (after 2 letters), without pressing Search.
+// A search box that shows results while you type (from the first letter), without pressing Search.
 // It puts the text in the page's ?q= so the server lists what matches; Enter still works.
 export function LiveSearch({ label, placeholder, keep = {} }: { label: string; placeholder: string; keep?: Record<string, string> }) {
   const router = useRouter();
@@ -24,7 +24,7 @@ export function LiveSearch({ label, placeholder, keep = {} }: { label: string; p
           onChange={(e) => {
             const v = e.target.value; setQ(v);
             if (timer.current) clearTimeout(timer.current);
-            if (v.trim().length >= 2 || v.trim() === "") timer.current = setTimeout(() => go(v), 350);
+            if (v.trim().length >= 1 || v.trim() === "") timer.current = setTimeout(() => go(v), 300);
           }} />
       </label>
       <button className="btn" type="submit">Search</button>
