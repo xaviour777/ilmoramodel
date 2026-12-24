@@ -14,6 +14,7 @@ import { withRecommendations, type FamilyContact } from "@/lib/outbox";
 import { recordPayment, setReminderContact } from "./actions";
 import { monthFeeLines } from "@/lib/challan";
 import { AutoSend } from "@/components/auto-send";
+import { DeskAmount } from "@/components/desk-amount";
 import { loadMessagingConfig, readyChannels } from "@/lib/deliver";
 
 // The school takes fees only in cash or through JazzCash and Easypaisa.
@@ -26,7 +27,7 @@ async function searchFamilies(supabase: Awaited<ReturnType<typeof createClient>>
   const [{ data: fams }, { data: kids }] = await Promise.all([
     supabase.from("families").select("id, name, phone").or(["name", "phone", "reminder_phone"].map((c) => `${c}.ilike.%${t}%`).join(",")).limit(8),
     supabase.from("students").select("family_id, full_name, roll_no, sections(name, classes(name)), families(id, name, phone)")
-      .or(["full_name", "roll_no", "b_form"].map((c) => `${c}.ilike.%${t}%`).join(",")).eq("status", "enrolled").limit(12),
+      .or(["full_name", "father_name", "roll_no", "b_form"].map((c) => `${c}.ilike.%${t}%`).join(",")).eq("status", "enrolled").limit(12),
   ]);
   type Kid = { family_id: string; full_name: string; roll_no: string | null; sections: { name: string; classes: { name: string } } | null; families: { id: string; name: string; phone: string } | null };
   const out = new Map<string, { id: string; name: string; phone: string; kids?: string }>();
@@ -75,12 +76,14 @@ export default async function FeeDesk({ searchParams }: { searchParams: Promise<
   let lines: { id: string; description: string; amount_paisa: number }[] = [];
   let invoice: { id: string; challan_no: string; due_on: string; billing_month: string } | null = null;
   let history: { id: string; amount_paisa: number; mode: string; received_at: string; receipt_no: string | null }[] = [];
-  if (sp.family) {
+  // one family found: open it straight away
+  const famId = sp.family ?? ((results.data ?? []).length === 1 ? results.data[0].id : undefined);
+  if (famId) {
     const [f, b, inv, pays] = await Promise.all([
-      supabase.from("families").select("id, name, phone, reminder_phone, reminder_channel").eq("id", sp.family).single(),
-      supabase.from("family_balances").select("balance_paisa").eq("family_id", sp.family).single(),
-      supabase.from("invoices").select("id, challan_no, due_on, billing_month, invoice_lines(id, description, amount_paisa)").eq("family_id", sp.family).order("billing_month", { ascending: false }).limit(1).maybeSingle(),
-      supabase.from("payments").select("id, amount_paisa, mode, received_at, receipt_no").eq("family_id", sp.family).order("received_at", { ascending: false }).limit(5),
+      supabase.from("families").select("id, name, phone, reminder_phone, reminder_channel").eq("id", famId).single(),
+      supabase.from("family_balances").select("balance_paisa").eq("family_id", famId).single(),
+      supabase.from("invoices").select("id, challan_no, due_on, billing_month, invoice_lines(id, description, amount_paisa)").eq("family_id", famId).order("billing_month", { ascending: false }).limit(1).maybeSingle(),
+      supabase.from("payments").select("id, amount_paisa, mode, received_at, receipt_no").eq("family_id", famId).order("received_at", { ascending: false }).limit(5),
     ]);
     family = f.data; balance = Number(b.data?.balance_paisa ?? 0);
     if (inv.data) { invoice = inv.data; lines = inv.data.invoice_lines; }
@@ -93,7 +96,7 @@ export default async function FeeDesk({ searchParams }: { searchParams: Promise<
   const previewTotal = preview.reduce((t, l) => t + l.amount_paisa, 0);
   const [{ data: kids }, { data: linked }] = family
     ? await Promise.all([
-        supabase.from("students").select("full_name, sections(name, classes(name))").eq("family_id", family.id),
+        supabase.from("students").select("full_name, roll_no, sections(name, classes(name))").eq("family_id", family.id).eq("status", "enrolled").order("full_name"),
         supabase.rpc("household_dues", { p_families: [family.id] }),
       ])
     : [{ data: [] }, { data: [] }];
@@ -136,14 +139,15 @@ export default async function FeeDesk({ searchParams }: { searchParams: Promise<
         <section className="card flex-[2]">
           <form className="flex items-end gap-2" data-guide="a-find">
             <input type="hidden" name="view" value="desk" />
-            <label className="field flex-1">Find a family<input className="input" name="q" defaultValue={sp.q} placeholder="Child's name, roll no, parent name or phone" /></label>
+            <label className="field flex-1">Find a family<input className="input" name="q" defaultValue={sp.q} placeholder="Child's name, father's name, roll no, B-form or phone" /></label>
             <button className="btn-ghost" type="submit">Search</button>
           </form>
-          {(results.data ?? []).map((r) => (
+          {!famId && (results.data ?? []).map((r) => (
             <Link key={r.id} href={`/accounts?view=desk&family=${r.id}`} className="row-box hover:border-[var(--blue-ring)]"><span className="flex-1"><b>{r.name}</b>{r.kids && <span className="muted block text-sm">{r.kids}</span>}</span><span className="muted">{r.phone}</span></Link>
           ))}
           {sp.saved === "contact" && <div className="notice-ok">Reminder number saved.</div>}
-          {sp.saved && sp.saved !== "contact" && (
+          {sp.saved === "discount" && <div className="notice-ok">Discount saved on the challan.</div>}
+          {sp.saved && sp.saved !== "contact" && sp.saved !== "discount" && (
             <div className="notice-ok flex flex-wrap items-center gap-2">
               <span className="flex-1">Payment saved.</span>
               {sp.receipt && <Link href={`/print/receipt/${sp.receipt}`} target="_blank" className="btn min-h-10 px-3 text-sm">Print receipt</Link>}
@@ -155,10 +159,12 @@ export default async function FeeDesk({ searchParams }: { searchParams: Promise<
           {family && (
             <>
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 p-3.5" style={{ borderColor: "var(--blue-ring)", background: "var(--blue-soft)" }}>
-                <div>
-                  <div className="text-lg font-black">{family.name}</div>
-                  <div className="text-sm font-bold" style={{ color: "#075A85" }}>
-                    {((kids ?? []) as unknown as { full_name: string; sections: { name: string; classes: { name: string } } | null }[]).map((k) => `${k.full_name} · ${k.sections ? `${k.sections.classes.name}-${k.sections.name}` : ""}`).join("  ·  ")}
+                <div className="flex-1">
+                  <div className="text-lg font-black">{family.name} <span className="text-sm font-bold">· {(kids ?? []).length} child{(kids ?? []).length === 1 ? "" : "ren"}</span></div>
+                  <div className="mt-1 flex flex-wrap gap-1.5 text-sm font-bold" style={{ color: "#075A85" }}>
+                    {((kids ?? []) as unknown as { full_name: string; roll_no: string | null; sections: { name: string; classes: { name: string } } | null }[]).map((k, i) => (
+                      <span key={i} className="rounded-full bg-white px-2.5 py-0.5">{k.full_name}{k.sections ? ` · ${k.sections.classes.name}-${k.sections.name}` : ""}</span>
+                    ))}
                   </div>
                 </div>
                 <span className={`pill ${balance > 0 ? "pill-orange" : "pill-green"}`}>{balance > 0 ? `${rupees(balance)} due` : "All paid"}</span>
@@ -171,7 +177,10 @@ export default async function FeeDesk({ searchParams }: { searchParams: Promise<
               ))}
               {invoice && (
                 <div className="flex flex-col gap-2">
-                  <div className="eyebrow">Challan {invoice.challan_no} · due {shortDate(invoice.due_on)}</div>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="eyebrow">Challan {invoice.challan_no} · due {shortDate(invoice.due_on)}</span>
+                    <Link href={`/print/challans?month=${invoice.billing_month.slice(0, 7)}&family=${family.id}`} target="_blank" className="btn-ghost min-h-9 px-3 text-sm">Print challan</Link>
+                  </div>
                   {lines.map((l) => (
                     <div key={l.id} className="flex justify-between gap-3 font-extrabold tabular-nums" style={l.amount_paisa < 0 ? { color: "var(--green-ink)" } : undefined}>
                       <span>{l.description}</span><span>{rupees(l.amount_paisa)}</span>
@@ -202,9 +211,9 @@ export default async function FeeDesk({ searchParams }: { searchParams: Promise<
                     ))}
                   </div>
                 </fieldset>
-                <div className="grid gap-3 md:grid-cols-3">
-                  <label className="field">Amount (Rs)<input className="input" name="amount" inputMode="numeric" required defaultValue={balance + previewTotal > 0 ? Math.round((balance + previewTotal) / 100) : ""} /></label>
-                  <label className="field">Receipt no.<input className="input" name="receipt_no" /></label>
+                <DeskAmount due={Math.max(0, Math.round((balance + previewTotal) / 100))} canDiscount={!!invoice || preview.length > 0} />
+                <div className="grid gap-3 md:grid-cols-2">
+                  <label className="field">Receipt no.<input className="input" name="receipt_no" placeholder="Made by itself if empty" /></label>
                   <label className="field">Reference<input className="input" name="reference" placeholder="JazzCash or Easypaisa transaction ID" /></label>
                 </div>
                 <button className="btn self-start" type="submit">Save payment</button>
@@ -246,6 +255,7 @@ export default async function FeeDesk({ searchParams }: { searchParams: Promise<
               ))}
             </>
           )}
+          {sp.q && !(results.data ?? []).length && <p className="muted">Nobody found for &ldquo;{sp.q}&rdquo;. Try part of the name, the roll no or the phone number.</p>}
           {!family && !sp.q && <p className="muted">Search by the child&apos;s name, roll no, parent name or phone to take a payment.</p>}
         </section>
         <section className="card flex-1">

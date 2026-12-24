@@ -10,12 +10,13 @@ import { PrintHeader } from "@/components/letterhead";
 export const maxDuration = 60;
 
 const PRINT_CSS = `@page { size: A4; margin: 0; } @media print { .no-print { display: none !important; } .print-root { padding: 0 !important; background: #fff !important; } .sheet { box-shadow: none !important; margin: 0 !important; break-after: page; } }`;
-const COPIES = ["Bank / wallet copy", "School copy", "Parent copy"];
+const COPIES = ["School copy (office record)", "Parent copy"];
 
 type Inv = { id: string; family_id: string; challan_no: string; due_on: string; billing_month: string };
 type Line = { invoice_id: string; description: string; amount_paisa: number };
 
-// Three copies of each family's challan on one A4 page: one for the payment, one for the school, one for the parent.
+// Two copies of each family's challan on one A4 page: one the office keeps, one for the parent.
+// (Fees are paid at the office or by wallet, so there is no bank copy.)
 export default async function PrintChallans({ searchParams }: { searchParams: Promise<{ month?: string; family?: string }> }) {
   const me = await requireRole("accountant", "principal", "owner");
   const { month, family } = await searchParams;
