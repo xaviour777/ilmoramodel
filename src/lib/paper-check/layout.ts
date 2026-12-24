@@ -95,13 +95,15 @@ export function buildSheetLayout(mcqCount: number, optionsPerMcq: number, writte
 }
 
 /** QR payload printed on every sheet. Short so the code stays easy to read from a phone photo. */
-export function sheetQrPayload(testId: string, studentId: string): string {
-  return `ILM1|${testId}|${studentId}`;
+export function sheetQrPayload(testId: string, studentId: string, version?: "A" | "B"): string {
+  // version B sheets (AI test maker) say so in the QR; older sheets keep the 3-part code
+  return version === "B" ? `ILM1|${testId}|${studentId}|B` : `ILM1|${testId}|${studentId}`;
 }
 
-export function parseSheetQr(text: string | null | undefined): { testId: string; studentId: string } | null {
+export function parseSheetQr(text: string | null | undefined): { testId: string; studentId: string; version: "A" | "B" } | null {
   if (!text) return null;
   const parts = text.trim().split("|");
-  if (parts.length !== 3 || parts[0] !== "ILM1" || !parts[1] || !parts[2]) return null;
-  return { testId: parts[1], studentId: parts[2] };
+  if ((parts.length !== 3 && parts.length !== 4) || parts[0] !== "ILM1" || !parts[1] || !parts[2]) return null;
+  if (parts.length === 4 && parts[3] !== "B") return null;
+  return { testId: parts[1], studentId: parts[2], version: parts[3] === "B" ? "B" : "A" };
 }
