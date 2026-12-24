@@ -15,6 +15,7 @@ import { recordPayment, setReminderContact } from "./actions";
 import { monthFeeLines } from "@/lib/challan";
 import { AutoSend } from "@/components/auto-send";
 import { DeskAmount } from "@/components/desk-amount";
+import { LiveSearch } from "@/components/live-search";
 import { loadMessagingConfig, readyChannels } from "@/lib/deliver";
 
 // The school takes fees only in cash or through JazzCash and Easypaisa.
@@ -24,7 +25,7 @@ const MODE_LABEL: Record<string, string> = { cash: "Cash", jazzcash: "JazzCash",
 // Find a family by parent name or phone, or by a child's name, roll no or B-form.
 async function searchFamilies(supabase: Awaited<ReturnType<typeof createClient>>, q: string) {
   const t = q.replace(/[%,()]/g, "").trim();
-  const [{ data: fams }, { data: kids }] = await Promise.all([
+  const [{ data: fams, error: e1 }, { data: kids, error: e2 }] = await Promise.all([
     supabase.from("families").select("id, name, phone").or(["name", "phone", "reminder_phone"].map((c) => `${c}.ilike.%${t}%`).join(",")).limit(8),
     supabase.from("students").select("family_id, full_name, roll_no, sections(name, classes(name)), families(id, name, phone)")
       .or(["full_name", "father_name", "roll_no", "b_form"].map((c) => `${c}.ilike.%${t}%`).join(",")).eq("status", "enrolled").limit(12),
@@ -38,7 +39,7 @@ async function searchFamilies(supabase: Awaited<ReturnType<typeof createClient>>
     const cur = out.get(k.families.id) ?? { ...k.families };
     out.set(k.families.id, { ...cur, kids: cur.kids ? `${cur.kids}, ${label}` : label });
   }
-  return { data: [...out.values()].slice(0, 12) };
+  return { data: [...out.values()].slice(0, 12), error: e1?.message ?? e2?.message };
 }
 
 export default async function FeeDesk({ searchParams }: { searchParams: Promise<{ view?: string; q?: string; family?: string; saved?: string; error?: string; receipt?: string; wa?: string }> }) {
@@ -66,7 +67,7 @@ export default async function FeeDesk({ searchParams }: { searchParams: Promise<
     supabase.from("family_balances").select("family_id, name, balance_paisa").gt("balance_paisa", 0).order("balance_paisa", { ascending: false }).limit(8),
     sp.q
       ? searchFamilies(supabase, sp.q)
-      : Promise.resolve({ data: [] as { id: string; name: string; phone: string; kids?: string }[] }),
+      : Promise.resolve({ data: [] as { id: string; name: string; phone: string; kids?: string }[], error: undefined as string | undefined }),
   ]);
   const total = (todayPayments ?? []).reduce((t, p) => t + Number(p.amount_paisa), 0);
   const cash = (todayPayments ?? []).filter((p) => p.mode === "cash").reduce((t, p) => t + Number(p.amount_paisa), 0);
@@ -137,11 +138,9 @@ export default async function FeeDesk({ searchParams }: { searchParams: Promise<
       </div>
       <div className="flex flex-col gap-5 xl:flex-row xl:items-start">
         <section className="card flex-[2]">
-          <form className="flex items-end gap-2" data-guide="a-find">
-            <input type="hidden" name="view" value="desk" />
-            <label className="field flex-1">Find a family<input className="input" name="q" defaultValue={sp.q} placeholder="Child's name, father's name, roll no, B-form or phone" /></label>
-            <button className="btn-ghost" type="submit">Search</button>
-          </form>
+          <div data-guide="a-find">
+            <LiveSearch label="Find a child or family" placeholder="Type 2-3 letters: child, father, roll no, B-form or phone" keep={{ view: "desk" }} />
+          </div>
           {!famId && (results.data ?? []).map((r) => (
             <Link key={r.id} href={`/accounts?view=desk&family=${r.id}`} className="row-box hover:border-[var(--blue-ring)]"><span className="flex-1"><b>{r.name}</b>{r.kids && <span className="muted block text-sm">{r.kids}</span>}</span><span className="muted">{r.phone}</span></Link>
           ))}
@@ -255,17 +254,18 @@ export default async function FeeDesk({ searchParams }: { searchParams: Promise<
               ))}
             </>
           )}
-          {sp.q && !(results.data ?? []).length && <p className="muted">Nobody found for &ldquo;{sp.q}&rdquo;. Try part of the name, the roll no or the phone number.</p>}
-          {!family && !sp.q && <p className="muted">Search by the child&apos;s name, roll no, parent name or phone to take a payment.</p>}
+          {results.error && <div className="notice-bad">Search failed: {results.error}</div>}
+          {sp.q && !results.error && !(results.data ?? []).length && <p className="muted">Nobody found for &ldquo;{sp.q}&rdquo;. Try part of the name, the roll no or the phone number.</p>}
+          {!family && !sp.q && <p className="muted">Start typing. The family opens with all its children, this month&apos;s fee and the amount to take.</p>}
         </section>
-        <section className="card flex-1">
+        {(owing ?? []).length > 0 && <section className="card flex-1">
           <h2 className="h2">Largest balances</h2>
           {(owing ?? []).map((o) => (
             <Link key={o.family_id} href={`/accounts?view=desk&family=${o.family_id}`} className="flex justify-between gap-2 font-extrabold hover:underline">
               <span>{o.name}</span><span className="tabular-nums">{rupees(Number(o.balance_paisa))}</span>
             </Link>
           ))}
-        </section>
+        </section>}
       </div>
     </>
   );
