@@ -169,3 +169,37 @@ export async function saveOldDues(f: FormData) {
   revalidatePath("/accounts");
   go(back, undefined, String(rows.length));
 }
+
+// ---------- Each child's fee ----------
+// The school sets a monthly fee per child (no fixed class fee): type it for a whole class at once.
+// An empty box clears the child's own fee; "fill_all" is put into every box left empty.
+export async function saveChildFees(f: FormData) {
+  await office();
+  const supabase = await createClient();
+  const back = `/accounts/child-fees?class=${encodeURIComponent(str(f, "class_id"))}`;
+  const fill = str(f, "fill_all").replace(/[,\s]/g, "");
+  const fillRs = fill === "" ? null : Number(fill);
+  if (fillRs != null && (!Number.isFinite(fillRs) || fillRs < 0 || fillRs > 1_000_000 || Math.round(fillRs) !== fillRs)) go(back, `"${fill}" is not a whole number of rupees.`);
+  const changes: { id: string; fee: number | null }[] = [];
+  for (const [k, v] of f.entries()) {
+    if (!k.startsWith("fee_")) continue;
+    const id = k.slice(4);
+    let raw = String(v).replace(/[,\s]/g, "");
+    if (raw === "" && fillRs != null) raw = String(fillRs);
+    let fee: number | null = null;
+    if (raw !== "") {
+      const rs = Number(raw);
+      if (!Number.isFinite(rs) || rs < 0 || rs > 1_000_000 || Math.round(rs) !== rs) go(back, `"${String(v)}" is not a whole number of rupees.`);
+      fee = rs * 100;
+    }
+    const was = str(f, `was_${id}`);
+    if ((was === "" ? null : Number(was)) !== fee) changes.push({ id, fee });
+  }
+  // RLS keeps this to the office's own campus
+  for (const c of changes) {
+    const { error } = await supabase.from("students").update({ monthly_fee_paisa: c.fee }).eq("id", c.id);
+    if (error) go(back, error.message);
+  }
+  revalidatePath("/accounts");
+  go(back, undefined, String(changes.length));
+}
