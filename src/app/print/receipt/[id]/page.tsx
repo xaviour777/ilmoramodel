@@ -31,7 +31,10 @@ export default async function PrintReceipt({ params }: { params: Promise<{ id: s
       ])
     : [{ data: [] }, { data: [] }];
   const upTo = (invPays ?? []).filter((x) => x.received_at <= p.received_at).reduce((t, x) => t + Number(x.amount_paisa), 0);
-  let pool = upTo;
+  // discounts and concessions on the challan (negative lines) count as paid towards the children's fees
+  const off = (invLines ?? []).filter((l) => Number(l.amount_paisa) < 0);
+  const offTotal = off.reduce((t, l) => t - Number(l.amount_paisa), 0);
+  let pool = upTo + offTotal;
   const breakdown = (invLines ?? []).filter((l) => Number(l.amount_paisa) > 0).map((l) => {
     const amt = Number(l.amount_paisa);
     const paid = Math.max(0, Math.min(amt, pool));
@@ -81,6 +84,9 @@ export default async function PrintReceipt({ params }: { params: Promise<{ id: s
                 <tbody>
                   {breakdown.map((b, i) => (
                     <tr key={i}><td style={{ padding: "0.6mm 0" }}>{b.label}</td><td style={{ textAlign: "right" }}>{rupees(b.amt)}</td><td style={{ textAlign: "right", fontWeight: 700 }}>{b.paid >= b.amt ? "Paid" : b.paid > 0 ? `${rupees(b.paid)} paid` : "Due"}</td></tr>
+                  ))}
+                  {off.map((l) => (
+                    <tr key={l.id}><td style={{ padding: "0.6mm 0" }}>{l.description}</td><td style={{ textAlign: "right" }}>{rupees(Number(l.amount_paisa))}</td><td /></tr>
                   ))}
                 </tbody>
               </table>

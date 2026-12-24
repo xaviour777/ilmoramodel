@@ -28,20 +28,37 @@ export async function recordPayment(f: FormData) {
   const supabase = await createClient();
   const family = str(f, "family_id");
   const rupees = Number(str(f, "amount").replace(/,/g, ""));
-  if (!rupees || rupees <= 0) redirect(`/accounts?view=desk&family=${family}&error=${encodeURIComponent("Enter the amount received.")}`);
+  if (!(rupees > 0) && !(Number(str(f, "discount").replace(/[,\s]/g, "")) > 0)) redirect(`/accounts?view=desk&family=${family}&error=${encodeURIComponent("Enter the amount received.")}`);
   const mode = str(f, "mode");
   if (!PAYMENT_MODES.includes(mode)) redirect(`/accounts?view=desk&family=${family}&error=${encodeURIComponent("Choose Cash, JazzCash or Easypaisa.")}`);
   const key = str(f, "idempotency_key"); // same form submitted twice = one payment
+  const back = (m: string): never => redirect(`/accounts?view=desk&family=${family}&error=${encodeURIComponent(m)}`);
+  // a discount the office gives at the counter (one family, this challan): typed in rupees
+  const offRaw = str(f, "discount").replace(/[,\s]/g, "");
+  const off = offRaw === "" ? 0 : Number(offRaw);
+  if (!Number.isFinite(off) || off < 0 || off > 1_000_000 || Math.round(off) !== off) back(`"${offRaw}" is not a whole number of rupees.`);
+  const { data: again } = await supabase.from("payments").select("id").eq("idempotency_key", key).maybeSingle();
   // no challan yet this month (fees are set per child): make it now from the children's fees,
   // so the payment is counted against each child's fee
   let invoiceId = str(f, "invoice_id") || null;
-  if (f.get("this_month") === "1") {
-    const { data: again } = await supabase.from("payments").select("id").eq("idempotency_key", key).maybeSingle();
-    if (!again) {
-      const made = await ensureMonthChallan(supabase, me, family);
-      if (made.error) redirect(`/accounts?view=desk&family=${family}&error=${encodeURIComponent(made.error)}`);
-      invoiceId = made.invoiceId ?? invoiceId;
-    }
+  if (!again && f.get("this_month") === "1") {
+    const made = await ensureMonthChallan(supabase, me, family);
+    if (made.error) back(made.error);
+    invoiceId = made.invoiceId ?? invoiceId;
+  }
+  if (!again && off > 0) {
+    if (!invoiceId) back("A discount goes on a challan, and this family has none yet. Set the children's fees first.");
+    const why = str(f, "discount_reason") || "Discount";
+    const { error: e1 } = await supabase.from("invoice_lines").insert({
+      campus_id: me.campus_id, invoice_id: invoiceId, student_id: null, fee_head_id: null,
+      description: `${why} (given by ${me.full_name ?? "office"})`.slice(0, 200), amount_paisa: -off * 100,
+    });
+    if (e1) back(e1.message);
+  }
+  // only a discount, no money taken
+  if (!(rupees > 0)) {
+    revalidatePath("/accounts");
+    redirect(`/accounts?view=desk&family=${family}&saved=discount`);
   }
   const { error } = await supabase.from("payments").insert({
     campus_id: me.campus_id,
@@ -265,6 +282,8 @@ export async function generateChallans(f: FormData) {
           const head = classRows.filter((x) => x.monthly).map((x) => x.fee_head_id)
             .sort((a, b) => (prio.get(a) ?? 100) - (prio.get(b) ?? 100))[0] ?? null;
           if (Number(k.monthly_fee_paisa) > 0) lines.push({ campus_id: me.campus_id, invoice_id: invoiceOf.get(family)!, student_id: k.id, fee_head_id: head, description: `${head ? headName.get(head) : "Monthly fee"}, ${k.full_name}`, amount_paisa: Number(k.monthly_fee_paisa) });
+          // second child onwards: the sibling concession on the child's own fee too
+          if (sibling && idx > 0 && Number(k.monthly_fee_paisa) > 0) lines.push({ campus_id: me.campus_id, invoice_id: invoiceOf.get(family)!, student_id: k.id, fee_head_id: head, description: `Sibling concession ${sibling}%, ${k.full_name}`, amount_paisa: -Math.round(Number(k.monthly_fee_paisa) * sibling / 100) });
         }
         for (const fs of classRows.filter((x) => (x.monthly && k.monthly_fee_paisa == null) || (!x.monthly && oneTime))) {
           lines.push({ campus_id: me.campus_id, invoice_id: invoiceOf.get(family)!, student_id: k.id, fee_head_id: fs.fee_head_id, description: `${headName.get(fs.fee_head_id)}, ${k.full_name}`, amount_paisa: Number(fs.amount_paisa) });
