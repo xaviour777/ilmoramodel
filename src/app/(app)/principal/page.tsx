@@ -31,7 +31,7 @@ export default async function PrincipalToday() {
     supabase.from("invoices").select("id, invoice_lines(amount_paisa), payments(amount_paisa)").eq("billing_month", monthStart),
     supabase.from("leave_requests").select("id", { count: "exact", head: true }).eq("status", "pending"),
     supabase.from("payment_claims").select("amount_paisa").eq("status", "pending"),
-    supabase.from("admissions").select("id", { count: "exact", head: true }).in("status", ["inquiry", "test", "offered"]),
+    supabase.from("admissions").select("status"),
     supabase.from("attendance").select("student_id, students(full_name, roll_no, families(phone, reminder_phone), sections(name, classes(name)))").eq("status", "absent").gte("date", since),
     supabase.from("staff_attendance").select("status").eq("date", today),
     supabase.from("profiles").select("id", { count: "exact", head: true }).in("role", STAFF_ROLES).eq("is_active", true),
@@ -92,6 +92,10 @@ export default async function PrincipalToday() {
   }
   const atRisk = [...absentCount.values()].filter((x) => x.n >= 3).sort((a, b) => b.n - a.n);
 
+  const admRows = (admissions.data ?? []) as { status: string }[];
+  const admBy = (s: string) => admRows.filter((a) => a.status === s).length;
+  const admInProgress = admBy("inquiry") + admBy("test") + admBy("offered");
+
   // ---------- what needs the principal first, most urgent on top ----------
   type Todo = { title: string; detail: string; href: string; action: string; tag: string; tone: "red" | "gray" | "purple" };
   const todo: Todo[] = [];
@@ -104,7 +108,7 @@ export default async function PrincipalToday() {
   else if (owing.count) todo.push({ title: `${owing.count} famil${owing.count === 1 ? "y owes" : "ies owe"} fees`, detail: "Send a WhatsApp / SMS reminder", href: "/accounts/messages", action: "Send reminders", tag: "Finance", tone: "gray" });
   if (nextHoliday.data) todo.push({ title: `${nextHoliday.data.title} on ${shortDate(nextHoliday.data.starts_on)}`, detail: "Tell parents with a notice", href: "/principal/notices", action: "Write notice", tag: "Notice", tone: "purple" });
   if (absentWaiting.count && !canSend) todo.push({ title: `${absentWaiting.count} absent message${absentWaiting.count === 1 ? "" : "s"} to parents waiting`, detail: "Send with one tap", href: "/accounts/messages", action: "Send", tag: "Messages", tone: "gray" });
-  if (admissions.count) todo.push({ title: `${admissions.count} admission${admissions.count === 1 ? "" : "s"} in progress`, detail: "Inquiries, tests and offers", href: "/principal/admissions", action: "Open", tag: "Admissions", tone: "gray" });
+  if (admInProgress) todo.push({ title: `${admInProgress} admission${admInProgress === 1 ? "" : "s"} in progress`, detail: "Inquiries, tests and offers", href: "/principal/admissions", action: "Open", tag: "Admissions", tone: "gray" });
 
   const sub = markedToday
     ? `${presentToday.toLocaleString("en-IN")} of ${markedToday.toLocaleString("en-IN")} marked students are present · ${secRows.length - unmarked.length} of ${secRows.length} sections have marked.`
@@ -126,6 +130,30 @@ export default async function PrincipalToday() {
     return { name: c, rate: m ? pr / m : null, absent: m - pr };
   }).filter((c) => c.rate != null).sort((a, b) => a.rate! - b.rate!);
 
+  // ---------- Prinqo AI home V2: staff + analytics widgets ----------
+  const staffLate = (staffToday.data ?? []).filter((s) => s.status === "late").length;
+  const staffAway = Math.max(0, staffTotal - staffPresent);
+  const last7 = series.slice(-7);
+  const prev7 = series.slice(-14, -7);
+  const avg = (xs: { rate: number }[]) => (xs.length ? xs.reduce((a, x) => a + x.rate, 0) / xs.length : 0);
+  const weekAvg = avg(last7), prevAvg = avg(prev7);
+  const classBars = [...classRate].sort((a, b) => b.rate! - a.rate!).slice(0, 6);
+  const feeSlices = [
+    { label: "Cash", value: todayBy.cash, color: "#178a4c" },
+    { label: "JazzCash", value: todayBy.jazzcash, color: "#2AADE3" },
+    { label: "Easypaisa", value: todayBy.easypaisa, color: "#e8a13a" },
+  ];
+  let acc = 0;
+  const donut = todayTotal
+    ? feeSlices.map((s) => { const from = (acc / todayTotal) * 360; acc += s.value; return `${s.color} ${from}deg ${(acc / todayTotal) * 360}deg`; }).join(", ")
+    : "#eef1f7 0deg 360deg";
+  const insight = [
+    due ? `Is mahinay ki fee ${pct(feeRate)} jama ho chuki hai${outstanding ? `, ${rupees(outstanding)} baqi hai` : ""}.` : "Is mahinay ke challan abhi nahi bane.",
+    classRate.length && classRate[0].rate! < GOAL ? `${classRate[0].name} ki attendance aaj sab se kam hai (${pct(classRate[0].rate!)}).` : "Sab classes ki attendance aaj theek hai.",
+    atRisk.length ? `${atRisk.length} bachchon ke walidain ko call karni hai.` : "Koi bachcha lagataar ghair-haazir nahi hai.",
+  ].join(" ");
+
+
   return (
     <>
       {/* top bar */}
@@ -139,12 +167,99 @@ export default async function PrincipalToday() {
       </div>
 
       <section>
-        <div className="muted text-[13px]">{longDate}</div>
+        <div className="flex flex-wrap items-center gap-2"><span className="rounded-full bg-[#191260] px-2.5 py-0.5 text-[11px] font-black tracking-wide text-white">PRINQO AI</span><span className="muted text-[13px]">{longDate}</span></div>
         <h1 className="h1 mt-1" style={{ fontSize: 30 }}>Assalamu Alaikum, {me.full_name}</h1>
         <p className="muted mt-0.5 text-[15px]">{todo.length ? `${todo.length} thing${todo.length === 1 ? "" : "s"} need${todo.length === 1 ? "s" : ""} you today.` : "Nothing urgent right now."} {sub}</p>
       </section>
 
       <SchoolSetup />
+
+      {/* Prinqo AI V2: pehle aaj ke kaam, phir staff, phir report */}
+      <section className="card">
+        <div className="mb-2.5 flex items-center justify-between"><h2 className="h2">Aaj ke 3 kaam</h2>{todo.length > 3 && <span className="tagx y">{todo.length - 3} aur neeche</span>}</div>
+        {todo.length === 0 && <p className="muted">All clear. Aaj koi kaam baqi nahi hai.</p>}
+        <div className="flex flex-col gap-2">
+          {todo.slice(0, 3).map((t, i) => (
+            <Link key={t.title} href={t.href} className="flex min-h-[56px] items-center gap-3 rounded-[16px] border-2 border-[#e5e7eb] bg-white px-3 py-2 text-[14px] font-extrabold hover:bg-[#f8fafc]" style={{ borderLeft: `5px solid ${t.tone === "red" ? "#8F0709" : t.tone === "purple" ? "#e8a13a" : "#2AADE3"}` }}>
+              <span className="flex h-8 w-8 flex-none items-center justify-center rounded-full bg-[#191260] text-[14px] font-black text-white">{i + 1}</span>
+              <span className="min-w-0 flex-1"><span className="block">{t.title}</span><span className="muted block text-[12px]">{t.detail}</span></span>
+              <span className="flex-none rounded-full bg-[#191260] px-3 py-1.5 text-[12px] font-black text-white">{t.action}</span>
+            </Link>
+          ))}
+        </div>
+      </section>
+
+      <section className="card">
+        <div className="mb-2.5 flex items-center justify-between"><h2 className="h2">Staff aaj</h2><Link href="/principal/staff" className="text-[13px] font-extrabold text-[#0369a1]">Sab staff →</Link></div>
+        <div className="flex flex-wrap items-center gap-4">
+          <div className="flex h-[76px] w-[76px] flex-none items-center justify-center rounded-full" style={{ background: `conic-gradient(#178a4c ${staffTotal ? (staffPresent / staffTotal) * 360 : 0}deg, #eef1f7 0deg)` }}>
+            <div className="flex h-[58px] w-[58px] items-center justify-center rounded-full bg-white text-[15px] font-black">{staffMarked ? `${staffPresent}/${staffTotal}` : "—"}</div>
+          </div>
+          <div className="min-w-[200px] flex-1 text-[14px] font-extrabold">
+            {staffMarked ? `${staffPresent} teachers present hain, ${staffAway} away${staffLate ? `, ${staffLate} late aaya` : ""}.` : "Staff attendance abhi mark nahi hui."}
+            <div className="muted mt-1 text-[12.5px] font-bold">{leave.count ? `${leave.count} chhutti ki darkhwast ka faisla baqi hai — approve karte hi substitute suggest hoga.` : "Koi chhutti ki darkhwast baqi nahi hai."}</div>
+          </div>
+          {!!leave.count && <Link href="/principal/staff" className="rounded-full bg-[#8F0709] px-4 py-2 text-[13px] font-black text-white">Faisla karein</Link>}
+        </div>
+      </section>
+
+      <section>
+        <div className="mb-2.5 flex items-center justify-between"><h2 className="h2">School ki report</h2><Link href="/principal/reports" className="text-[13px] font-extrabold text-[#0369a1]">Poori report →</Link></div>
+        <div className="grid gap-3.5" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))" }}>
+          <div className="card">
+            <div className="text-[14px] font-black">📈 Attendance — pichle 7 din</div>
+            {last7.length ? <>
+              <div className="mt-4 flex h-[96px] items-end gap-2">
+                {last7.map((d, i) => (
+                  <div key={d.date} className="flex flex-1 flex-col items-center gap-1">
+                    <span className="text-[10px] font-black text-[#5a637e]">{Math.round(d.rate * 100)}</span>
+                    <div className="w-full rounded-t-[8px]" style={{ height: `${Math.max(8, d.rate * 72)}px`, background: i === last7.length - 1 ? "linear-gradient(180deg,#ff7a59,#8F0709)" : "linear-gradient(180deg,#2AADE3,#191260)" }} />
+                    <span className="text-[10px] font-bold text-[#7a83a0]">{shortDate(d.date)}</span>
+                  </div>
+                ))}
+              </div>
+              <p className="muted mt-2 text-[12.5px]">Haftay ka average <b className="text-[#141a33]">{pct(weekAvg)}</b>{prev7.length ? <> · pichle haftay se <b className={weekAvg >= prevAvg ? "text-[#178a4c]" : "text-[#b4232a]"}>{weekAvg >= prevAvg ? "▲" : "▼"} {Math.abs((weekAvg - prevAvg) * 100).toFixed(1)}%</b></> : null}</p>
+            </> : <p className="muted mt-2 text-[13px]">Attendance ka data abhi nahi hai.</p>}
+          </div>
+
+          <div className="card">
+            <div className="text-[14px] font-black">🏆 Class-wise attendance aaj</div>
+            {classBars.length ? classBars.map((c) => (
+              <div key={c.name} className="mt-2.5">
+                <div className="flex justify-between text-[12.5px] font-extrabold"><span>{c.name}</span><span className={c.rate! < GOAL ? "text-[#b91c1c]" : ""}>{pct(c.rate!)} · {c.absent} absent</span></div>
+                <div className="mt-1 h-2.5 overflow-hidden rounded-full bg-[#eef1f7]"><div className="h-full rounded-full" style={{ width: `${c.rate! * 100}%`, background: c.rate! >= 0.95 ? "#178a4c" : c.rate! >= GOAL ? "#2AADE3" : c.rate! >= 0.85 ? "#e8a13a" : "#b4232a" }} /></div>
+              </div>
+            )) : <p className="muted mt-2 text-[13px]">Aaj kisi class ne attendance mark nahi ki.</p>}
+          </div>
+
+          <div className="card">
+            <div className="text-[14px] font-black">🎒 Admissions</div>
+            <div className="mt-3 flex flex-col gap-1.5">
+              {[{ label: "Poochne aaye", n: admBy("inquiry"), w: 100, bg: "#191260" }, { label: "Test / process mein", n: admBy("test"), w: 76, bg: "#2AADE3" }, { label: "Offer mili", n: admBy("offered"), w: 55, bg: "#e8a13a" }].map((s) => (
+                <div key={s.label} className="flex items-center justify-between rounded-[12px] px-3 py-2 text-[13px] font-black text-white" style={{ width: `${s.w}%`, minWidth: 170, background: s.bg }}><span>{s.label}</span><span>{s.n}</span></div>
+              ))}
+            </div>
+            <p className="muted mt-2 text-[12.5px]">{admInProgress ? `${admInProgress} admissions abhi process mein hain.` : "Abhi koi admission process mein nahi hai."}</p>
+          </div>
+
+          <div className="card">
+            <div className="text-[14px] font-black">💰 Aaj fee kis tarah aayi</div>
+            <div className="mt-3 flex items-center gap-4">
+              <div className="flex h-[92px] w-[92px] flex-none items-center justify-center rounded-full" style={{ background: `conic-gradient(${donut})` }}>
+                <div className="flex h-[64px] w-[64px] items-center justify-center rounded-full bg-white px-1 text-center text-[12px] font-black">{rupees(todayTotal)}</div>
+              </div>
+              <div className="text-[13px] font-extrabold leading-7">
+                {feeSlices.map((s) => <div key={s.label}><span className="mr-2 inline-block h-2.5 w-2.5 rounded-[3px]" style={{ background: s.color }} />{s.label} · {rupees(s.value)}</div>)}
+              </div>
+            </div>
+            {due > 0 && <p className="muted mt-2 text-[12.5px]">Is mahinay ki fee <b className="text-[#141a33]">{pct(feeRate)}</b> jama · {rupees(outstanding)} baqi</p>}
+          </div>
+        </div>
+        <div className="mt-3.5 rounded-[18px] p-4 text-white" style={{ background: "linear-gradient(135deg,#191260,#8F0709)" }}>
+          <div className="text-[15px] font-black">✨ Prinqo AI ki raaye</div>
+          <p className="mt-1 text-[13.5px] leading-6 opacity-95">{insight}</p>
+        </div>
+      </section>
 
       {/* the few numbers that matter today */}
       <section className="grid gap-3.5" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))" }}>
@@ -163,10 +278,10 @@ export default async function PrincipalToday() {
 
       <section className="flex flex-wrap items-stretch gap-4">
         <div id="actions" className="card min-w-0 flex-[1_1_340px] scroll-mt-20">
-          <div className="mb-2.5 flex items-center justify-between"><h2 className="h2">Do these first</h2>{todo.length > 0 && <span className="tagx y">{todo.length} left</span>}</div>
-          {todo.length === 0 && <p className="muted">All clear. Nothing waits for you right now.</p>}
+          <div className="mb-2.5 flex items-center justify-between"><h2 className="h2">Baqi kaam</h2>{todo.length > 3 && <span className="tagx y">{todo.length - 3} left</span>}</div>
+          {todo.length <= 3 && <p className="muted">Upar walay 3 kaam ke ilawa kuch baqi nahi hai.</p>}
           <div className="flex flex-col gap-2">
-            {todo.map((t) => (
+            {todo.slice(3).map((t) => (
               <Link key={t.title} href={t.href} className="flex min-h-[50px] items-center gap-2.5 rounded-[14px] border-2 border-[#e5e7eb] bg-white px-2.5 py-1.5 text-[14px] font-extrabold hover:bg-[#f8fafc]">
                 <span className={`h-6 w-6 flex-none rounded-lg border-[2.5px] ${t.tone === "red" ? "border-[#fca5a5]" : t.tone === "purple" ? "border-[#c4b5fd]" : "border-[#d1d5db]"}`} />
                 <span className="min-w-0 flex-1"><span className="block">{t.title}</span><span className="muted block text-[12px]">{t.detail}</span></span>
