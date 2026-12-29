@@ -18,10 +18,10 @@ export function OwnerFilter({ base, sp, all, camp, period }: { base: string; sp:
 export function Kpis({ items }: { items: { l: string; v: React.ReactNode; n?: React.ReactNode; c?: string }[] }) {
   return (
     <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-      {items.map((k) => (
-        <div key={k.l} className="rounded-2xl border-2 bg-white px-3.5 py-3" style={{ borderColor: "#e5e7eb" }}>
+      {items.map((k, i) => (
+        <div key={k.l} className="rounded-2xl border-2 bg-white px-3.5 py-3 transition-transform hover:-translate-y-0.5" style={{ borderColor: "#e5e7eb", borderTop: `6px solid ${["#2563EB", "#16A34A", "#F97316", "#7C3AED"][i % 4]}` }}>
           <div className="text-[12px] font-extrabold uppercase tracking-wide text-[#6b7280]">{k.l}</div>
-          <div className="text-[24px] font-black tabular-nums" style={{ color: k.c ?? "#1f2937" }}>{k.v}</div>
+          <div className="text-[28px] font-black tabular-nums" style={{ color: k.c ?? "#1f2937" }}>{k.v}</div>
           {k.n && <div className="text-[12px] font-bold text-[#6b7280]">{k.n}</div>}
         </div>
       ))}

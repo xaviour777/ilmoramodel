@@ -47,9 +47,11 @@ export function Icon({ name, size = 20 }: { name: string; size?: number }) {
 
 const fmt = (n: number) => (n > 999 ? "999+" : String(n));
 
-export function PrincipalSidebar({ badges, school, logo, campus, year, name, role, initials, groups = PRINCIPAL_GROUPS }: {
-  badges: Record<string, number>; school: string; logo?: string | null; campus: string; year?: string | null; name: string; role: string; initials: string; groups?: PGroup[];
+export function PrincipalSidebar(props: {
+  badges: Record<string, number>; school: string; logo?: string | null; campus: string; year?: string | null; name: string; role: string; initials: string; groups?: PGroup[]; variant?: "principal" | "director";
 }) {
+  if (props.variant === "director") { const { variant: _v, ...rest } = props; return <DirectorSidebar {...rest} groups={props.groups ?? PRINCIPAL_GROUPS} />; }
+  const { badges, school, logo, campus, year, name, role, initials, groups = PRINCIPAL_GROUPS } = props;
   const cur = currentId(usePathname(), groups.flatMap((g) => g.items));
   return (
     <nav aria-label="Main" className="ilm-side">
@@ -78,6 +80,72 @@ export function PrincipalSidebar({ badges, school, logo, campus, year, name, rol
       <Link href="/profile" className="mt-auto flex items-center gap-2.5 pt-4">
         <span className="flex h-10 w-10 flex-none items-center justify-center rounded-full bg-[#dcfce7] font-black text-[#15803d]">{initials}</span>
         <span className="min-w-0"><span className="block truncate text-[14px] font-black text-[#1f2937]">{name}</span><span className="block text-[12px] font-bold text-[#6b7280]">{role}</span></span>
+      </Link>
+    </nav>
+  );
+}
+
+// Director sidebar (V7): solid navy, department accordion, big icons/fonts,
+// solid colour per department, menu search. No gradients.
+function DirectorSidebar({ badges, school, logo, campus, year, name, role, initials, groups }: {
+  badges: Record<string, number>; school: string; logo?: string | null; campus: string; year?: string | null; name: string; role: string; initials: string; groups: PGroup[];
+}) {
+  const path = usePathname();
+  const cur = currentId(path, groups.flatMap((g) => g.items));
+  const curGroup = groups.find((g) => g.items.some((i) => i.id === cur))?.label;
+  const [open, setOpen] = useState<string | null>(null);
+  const [q, setQ] = useState("");
+  useEffect(() => { setOpen(curGroup ?? groups[0]?.label ?? null); }, [curGroup]); // eslint-disable-line react-hooks/exhaustive-deps
+  const query = q.trim().toLowerCase();
+  const shown = query
+    ? groups.map((g) => ({ ...g, items: g.items.filter((i) => i.label.toLowerCase().includes(query) || g.label.toLowerCase().includes(query)) })).filter((g) => g.items.length)
+    : groups;
+  return (
+    <nav aria-label="Main" className="dir-side">
+      <div className="flex items-center gap-3 px-1.5 pt-1 pb-3">
+        {logo
+          // eslint-disable-next-line @next/next/no-img-element
+          ? <img src={logo} alt="" className="h-[46px] w-[46px] flex-none rounded-[14px] object-contain" />
+          : <div className="flex h-[46px] w-[46px] flex-none items-center justify-center rounded-[14px] bg-[#2563EB] text-[24px] font-black text-white">{(school || "P")[0].toUpperCase()}</div>}
+        <div className="min-w-0">
+          <div className="truncate text-[19px] font-black text-white">{school}</div>
+          <div className="truncate text-[13px] font-bold text-[#cbd5e1]">{[campus, year].filter(Boolean).join(" · ")}</div>
+        </div>
+      </div>
+      <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search menu..." aria-label="Search menu"
+        className="mb-3 min-h-[46px] w-full rounded-xl border-2 border-[#334155] bg-[#1e293b] px-3.5 text-[15px] font-bold text-white outline-none placeholder:text-[#94a3b8] focus:border-[#2563EB]" />
+      {shown.length === 0 && <p className="px-2 py-3 text-[14px] font-bold text-[#cbd5e1]">No menu item matches &quot;{q}&quot;.</p>}
+      {shown.map((g) => {
+        const isOpen = !!query || open === g.label;
+        const color = g.color ?? "#2563EB";
+        return (
+          <div key={g.label} className="flex flex-col gap-1">
+            <button type="button" aria-expanded={isOpen} onClick={() => setOpen(isOpen && !query ? null : g.label)}
+              className="flex min-h-[50px] w-full cursor-pointer items-center gap-3 rounded-xl px-2 text-left hover:bg-[#1e293b]">
+              <span className="flex h-[38px] w-[38px] flex-none items-center justify-center rounded-[11px] text-white" style={{ background: color }}>
+                <Icon name={g.items[0]?.icon ?? "more"} size={22} />
+              </span>
+              <span className="flex-1 text-[13px] font-black tracking-[0.08em] whitespace-nowrap text-white uppercase">{g.label}</span>
+              <span aria-hidden="true" className="text-[16px] font-black text-[#cbd5e1] transition-transform duration-200" style={{ transform: isOpen ? "rotate(180deg)" : "none" }}>▾</span>
+            </button>
+            <div className="grid transition-all duration-200" style={{ gridTemplateRows: isOpen ? "1fr" : "0fr", opacity: isOpen ? 1 : 0 }}>
+              <div className="flex min-h-0 flex-col gap-1 overflow-hidden">
+                {g.items.map((i) => (
+                  <Link key={i.id} href={i.href} aria-current={i.id === cur ? "page" : undefined}
+                    className={`flex min-h-[50px] items-center gap-3 rounded-xl px-2 text-[16px] font-extrabold transition-colors ${i.id === cur ? "bg-white text-[#14213D]" : "text-[#e2e8f0] hover:bg-[#1e293b] hover:text-white"}`}>
+                    <span className="flex h-[38px] w-[38px] flex-none items-center justify-center rounded-[11px] text-white" style={{ background: color }}><Icon name={i.icon} size={22} /></span>
+                    <span className="min-w-0 flex-1 truncate">{i.label}</span>
+                    {badges[i.id] > 0 && <span className="flex-none rounded-full bg-[#16A34A] px-2.5 py-0.5 text-[13px] font-black text-white" aria-label={`${badges[i.id]} waiting`}>{fmt(badges[i.id])}</span>}
+                  </Link>
+                ))}
+              </div>
+            </div>
+          </div>
+        );
+      })}
+      <Link href="/profile" className="mt-auto flex items-center gap-3 px-1.5 pt-4">
+        <span className="flex h-11 w-11 flex-none items-center justify-center rounded-full bg-[#16A34A] text-[16px] font-black text-white">{initials}</span>
+        <span className="min-w-0"><span className="block truncate text-[15px] font-black text-white">{name}</span><span className="block text-[13px] font-bold text-[#cbd5e1]">{role}</span></span>
       </Link>
     </nav>
   );
