@@ -60,6 +60,53 @@ export default async function OwnerHome({ searchParams }: { searchParams: Promis
       {sp.error && <div className="notice-bad">{sp.error}</div>}
       {sp.saved && <div className="notice-ok">Saved.</div>}
       <OwnerFilter base="/owner" sp={sp} all={all} camp={g.camp} period={g.period} />
+      {/* Prinqo AI Director V2: teenon school ek nazar mein */}
+      <section className="card">
+        <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+          <h2 className="h2">Director · Aaj ke 3 kaam</h2>
+          <span className="rounded-full bg-[#191260] px-2.5 py-0.5 text-[11px] font-black tracking-wide text-white">PRINQO AI</span>
+        </div>
+        <div className="flex flex-col gap-2">
+          <Link href="/owner/approvals" className="flex min-h-[56px] items-center gap-3 rounded-[16px] border-2 border-[#e5e7eb] bg-white px-3 py-2 text-[14px] font-extrabold hover:bg-[#f8fafc]" style={{ borderLeft: "5px solid #8F0709" }}>
+            <span className="flex h-8 w-8 flex-none items-center justify-center rounded-full bg-[#191260] text-[14px] font-black text-white">1</span>
+            <span className="min-w-0 flex-1"><span className="block">{pending ? `${pending} faislay aapki approval ke intezaar mein hain` : "Koi faisla approval ke intezaar mein nahi hai"}</span><span className="muted block text-[12px]">Principals apni limit se oopar ki darkhwastein yahan bhejte hain</span></span>
+            <span className="flex-none rounded-full bg-[#191260] px-3 py-1.5 text-[12px] font-black text-white">{pending ? "Faisla karein" : "Theek hai"}</span>
+          </Link>
+          <div className="flex min-h-[56px] items-center gap-3 rounded-[16px] border-2 border-[#e5e7eb] bg-white px-3 py-2 text-[14px] font-extrabold" style={{ borderLeft: "5px solid #e8a13a" }}>
+            <span className="flex h-8 w-8 flex-none items-center justify-center rounded-full bg-[#191260] text-[14px] font-black text-white">2</span>
+            <span className="min-w-0 flex-1"><span className="block">Teenon school ka kul baqaya {rs(sum((c) => c.outstanding))}</span><span className="muted block text-[12px]">{sum((c) => c.owing_families)} families · fee collection {billed ? pc(Math.min(1, collected / billed)) : "—"}</span></span>
+            <span className="flex-none rounded-full bg-[#191260] px-3 py-1.5 text-[12px] font-black text-white">Neeche dekhein</span>
+          </div>
+          <div className="flex min-h-[56px] items-center gap-3 rounded-[16px] border-2 border-[#e5e7eb] bg-white px-3 py-2 text-[14px] font-extrabold" style={{ borderLeft: "5px solid #2AADE3" }}>
+            <span className="flex h-8 w-8 flex-none items-center justify-center rounded-full bg-[#191260] text-[14px] font-black text-white">3</span>
+            <span className="min-w-0 flex-1"><span className="block">{due ? `Tankhwah deni baqi hai: ${rs(due)}` : "Tankhwah ka koi baqaya nahi hai"}</span><span className="muted block text-[12px]">Kul students {students.toLocaleString()} · hazri {marked ? pc(sum((c) => c.att_present) / marked, 1) : "abhi mark nahi hui"}</span></span>
+            <span className="flex-none rounded-full bg-[#191260] px-3 py-1.5 text-[12px] font-black text-white">{due ? "Dekhein" : "Theek hai"}</span>
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <div className="mb-2.5 flex items-center justify-between"><h2 className="h2">Teenon school ek nazar mein</h2><span className="muted text-[12.5px] font-bold">Card par tap karein, usi school ka data khul jayega</span></div>
+        <div className="grid gap-3.5" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))" }}>
+          {all.map((c) => (
+            <Link key={c.id} href={"/owner" + qs(sp, { c: g.camp === c.id ? "all" : c.id })} className="rounded-[18px] border-2 bg-white p-4" style={{ borderColor: g.camp === c.id ? "#8F0709" : "#e5e7eb" }}>
+              <div className="flex items-center justify-between gap-2"><b className="text-[16px]">{c.name}</b><span className={`pill ${c.status === "opening" ? STATUS_TAG.opening : c.profit < 0 && c.collected ? "pill-red" : "pill-green"}`}>{c.status === "opening" ? "Khul raha hai" : c.profit < 0 && c.collected ? "Nuqsan" : "Chal raha hai"}</span></div>
+              <div className="muted mt-0.5 text-[12.5px] font-bold">Principal: {c.principal ?? "abhi nahi laga"}{c.city ? ` · ${c.city}` : ""}</div>
+              <div className="mt-3 grid grid-cols-3 gap-2 text-center">
+                <div><div className="text-[17px] font-black">{c.students}</div><div className="muted text-[10.5px] font-bold">Students</div></div>
+                <div><div className="text-[17px] font-black">{pc(c.att, 0)}</div><div className="muted text-[10.5px] font-bold">Hazri</div></div>
+                <div><div className="text-[17px] font-black">{pc(c.colRate)}</div><div className="muted text-[10.5px] font-bold">Fee jama</div></div>
+              </div>
+              <div className="mt-3 flex items-center justify-between border-t-2 border-[#f1f5f9] pt-2.5 text-[13px] font-extrabold">
+                <span className="muted">Baqaya {rs(c.outstanding)}</span>
+                <span style={{ color: c.profit < 0 ? "#b91c1c" : "#15803d" }}>{c.collected || c.costs ? `${rs(c.profit)} profit` : "paisa record nahi"}</span>
+              </div>
+            </Link>
+          ))}
+        </div>
+      </section>
+
+
 
       <Kpis items={[
         { l: "Students", v: students.toLocaleString(), n: seats ? `${pc(students / seats)} of ${seats.toLocaleString()} seats` : "seats not set" },

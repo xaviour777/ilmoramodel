@@ -172,9 +172,7 @@ export default async function PrincipalToday() {
         <p className="muted mt-0.5 text-[15px]">{todo.length ? `${todo.length} thing${todo.length === 1 ? "" : "s"} need${todo.length === 1 ? "s" : ""} you today.` : "Nothing urgent right now."} {sub}</p>
       </section>
 
-      <SchoolSetup />
-
-      {/* Prinqo AI V2: pehle aaj ke kaam, phir staff, phir report */}
+{/* Prinqo AI V2: pehle aaj ke kaam, phir staff, phir report */}
       <section className="card">
         <div className="mb-2.5 flex items-center justify-between"><h2 className="h2">Aaj ke 3 kaam</h2>{todo.length > 3 && <span className="tagx y">{todo.length - 3} aur neeche</span>}</div>
         {todo.length === 0 && <p className="muted">All clear. Aaj koi kaam baqi nahi hai.</p>}
@@ -260,6 +258,8 @@ export default async function PrincipalToday() {
           <p className="mt-1 text-[13.5px] leading-6 opacity-95">{insight}</p>
         </div>
       </section>
+
+            <SchoolSetup />
 
       {/* the few numbers that matter today */}
       <section className="grid gap-3.5" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))" }}>
