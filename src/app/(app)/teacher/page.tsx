@@ -74,6 +74,60 @@ export default async function TeacherAttendance({ searchParams }: { searchParams
       {me.role === "teacher" && <GetStarted role="teacher" />}
       <AttendanceTabs current="mark" />
 
+      {/* Prinqo AI V2: pehle aaj ke kaam, phir attendance — neeche wala purana UI bilkul waisa hi hai */}
+      <section className="rounded-[18px] border border-[#e3e7f2] bg-white p-4">
+        <div className="mb-2.5 flex items-center justify-between">
+          <h2 className="text-[17px] font-black">Aaj ke 3 kaam</h2>
+          <span className="rounded-full bg-[#191260] px-2.5 py-0.5 text-[11px] font-black tracking-wide text-white">PRINQO AI</span>
+        </div>
+        <div className="flex flex-col gap-2">
+          <div className="flex min-h-[56px] items-center gap-3 rounded-[16px] border-2 border-[#e5e7eb] bg-white px-3 py-2 text-[14px] font-extrabold" style={{ borderLeft: `5px solid ${already ? "#178a4c" : "#8F0709"}` }}>
+            <span className="flex h-8 w-8 flex-none items-center justify-center rounded-full text-[14px] font-black text-white" style={{ background: already ? "#178a4c" : "#191260" }}>{already ? "✓" : "1"}</span>
+            <span className="min-w-0 flex-1">
+              <span className="block">{section ? `${section.label} ki attendance ${already ? "jama ho gayi hai" : "mark karein"}` : "Attendance mark karein"}</span>
+              <span className="muted block text-[12px]">{section ? `${(students ?? []).length} bachche · ${counts.present} present, ${counts.absent} absent${already && savedTime && isToday ? ` · ${savedTime} par jama hui` : ""}` : "Abhi koi class assign nahi hai"}</span>
+            </span>
+            <span className="flex-none rounded-full bg-[#191260] px-3 py-1.5 text-[12px] font-black text-white">{already ? "Ho gaya" : "Mark karein"}</span>
+          </div>
+          <div className="flex min-h-[56px] items-center gap-3 rounded-[16px] border-2 border-[#e5e7eb] bg-white px-3 py-2 text-[14px] font-extrabold" style={{ borderLeft: "5px solid #e8a13a" }}>
+            <span className="flex h-8 w-8 flex-none items-center justify-center rounded-full bg-[#191260] text-[14px] font-black text-white">2</span>
+            <span className="min-w-0 flex-1">
+              <span className="block">{subs.length > 0 ? `${subs.length} extra period${subs.length === 1 ? "" : "s"} aaj · substitute` : "Aaj koi extra period nahi hai"}</span>
+              <span className="muted block text-[12px]">{subs.length > 0 ? subs.map((x) => `${x.timetable_slots!.periods.name} ${time(x.timetable_slots!.periods.starts_at)}${x.timetable_slots!.sections ? ` · ${x.timetable_slots!.sections.classes.name} ${x.timetable_slots!.sections.name}` : ""}`).join(" · ") : "Kisi ghair-haazir teacher ki class aapko nahi mili"}</span>
+            </span>
+            <span className="flex-none rounded-full bg-[#191260] px-3 py-1.5 text-[12px] font-black text-white">{subs.length > 0 ? "Dekhein" : "Theek hai"}</span>
+          </div>
+          <div className="flex min-h-[56px] items-center gap-3 rounded-[16px] border-2 border-[#e5e7eb] bg-white px-3 py-2 text-[14px] font-extrabold" style={{ borderLeft: "5px solid #2AADE3" }}>
+            <span className="flex h-8 w-8 flex-none items-center justify-center rounded-full bg-[#191260] text-[14px] font-black text-white">3</span>
+            <span className="min-w-0 flex-1">
+              <span className="block">{today.length > 0 ? `Aaj ${today.length} period${today.length === 1 ? "" : "s"} parhane hain` : "Aaj timetable par koi period nahi hai"}</span>
+              <span className="muted block text-[12px]">{today.length > 0 ? `Pehla period ${time(today[0].periods.starts_at)}${today[0].sections ? ` · ${today[0].sections.classes.name}-${today[0].sections.name}` : ""}${today[0].subjects?.name ? ` · ${today[0].subjects.name}` : ""}` : "Homework aur marks ka kaam nipta lein"}{ask?.status === "pending" ? " · Timetable ki darkhwast ka jawab baqi hai" : ""}</span>
+            </span>
+            <span className="flex-none rounded-full bg-[#191260] px-3 py-1.5 text-[12px] font-black text-white">{today.length > 0 ? "Periods dekhein" : "Theek hai"}</span>
+          </div>
+        </div>
+      </section>
+
+      {(today.length > 0 || subs.length > 0) && (
+        <section className="rounded-[18px] border border-[#e3e7f2] bg-white p-4">
+          <div className="mb-1 flex items-center justify-between">
+            <h2 className="text-[17px] font-black">Aaj ke periods</h2>
+            <Link href="/teacher/timetable" className="text-[13px] font-extrabold text-[#0369a1]">Poora hafta →</Link>
+          </div>
+          {today.map((t) => (
+            <div key={t.id} className="flex items-center justify-between gap-2 border-b border-[#eef1f7] py-2.5 text-[13.5px]">
+              <span><b>{t.periods.name}</b> · {time(t.periods.starts_at)}–{time(t.periods.ends_at)}<span className="muted block text-[12px]">{t.sections ? `${t.sections.classes.name}-${t.sections.name}` : ""}{t.subjects?.name ? ` · ${t.subjects.name}` : ""}</span></span>
+            </div>
+          ))}
+          {subs.map((x) => { const t = x.timetable_slots!; return (
+            <div key={x.id} className="flex items-center justify-between gap-2 border-b border-[#eef1f7] py-2.5 text-[13.5px] last:border-0">
+              <span><b>{t.periods.name}</b> · {time(t.periods.starts_at)}<span className="muted block text-[12px]">{t.sections ? `${t.sections.classes.name} ${t.sections.name}` : ""}{t.subjects?.name ? ` · ${t.subjects.name}` : ""}</span></span>
+              <span className="flex-none rounded-full bg-[#fdecec] px-2.5 py-1 text-[11.5px] font-black text-[#b4232a]">Extra period</span>
+            </div>
+          ); })}
+        </section>
+      )}
+
       {ask?.status === "pending" && <TimetableAsk ack={ask} compact />}
       {subs.length > 0 && (
         <section className="card" style={{ borderColor: "var(--orange)", background: "var(--orange-soft)" }}>
