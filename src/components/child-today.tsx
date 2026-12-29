@@ -36,6 +36,28 @@ export async function ChildToday({ kid, ur, due, challan }: { kid: Kid; ur: bool
         <div className="text-sm font-bold">{kid.sections ? `${kid.sections.classes.name}-${kid.sections.name}` : ""}{d.attendanceRate != null ? ` · ${t("came", "حاضری")} ${P(d.attendanceRate)} ${t("of school days in the last 30 days", "پچھلے 30 دنوں میں")}` : ""}</div>
       </div>
 
+      {/* Prinqo AI V2: Aapke liye 3 cheezein — walid ko pehle ye pata chale ke karna kya hai */}
+      <section className="flex flex-col gap-2">
+        <h2 className="h2">{t("3 things for you", "آپ کے لیے 3 چیزیں")}</h2>
+        {[
+          ...(due > 0 ? [{ href: "/parent/fees#pay", accent: "#8F0709", title: t("Fee is due", "فیس باقی ہے"), detail: `${rupees(due)}${challan ? ` · ${t(`last date ${shortDate(challan.due_on)}`, `آخری تاریخ ${shortDate(challan.due_on)}`)}` : ""}`, action: t("Pay", "ادا کریں") }] : []),
+          ...(left > 0 ? [{ href: "#hw", accent: "#e8a13a", title: t("Homework to get done", "ہوم ورک کروانا ہے"), detail: t(`${left} homework still to hand in`, `${left} ہوم ورک ابھی جمع نہیں ہوا`), action: t("See", "دیکھیں") }] : []),
+          ...(next ? [{ href: "#tests", accent: "#2AADE3", title: t("Next test", "اگلا ٹیسٹ"), detail: `${next.subject} · ${next.title} · ${shortDate(next.on_date)}`, action: t("See", "دیکھیں") }] : []),
+          ...(d.meetings.length ? [{ href: "#meet", accent: "#2AADE3", title: t("Meeting with teacher", "استاد سے ملاقات"), detail: when(d.meetings[0].starts_at), action: t("See", "دیکھیں") }] : []),
+        ].slice(0, 3).map((x, i) => (
+          <Link key={x.title} href={x.href} className="flex items-center gap-3 rounded-[18px] border border-[#e3e7f2] bg-white p-3.5" style={{ borderInlineStart: `5px solid ${x.accent}` }}>
+            <span className="flex h-8 w-8 flex-none items-center justify-center rounded-full bg-[#191260] text-[14px] font-black text-white">{i + 1}</span>
+            <span className="min-w-0 flex-1"><span className="block text-[14.5px] font-black">{x.title}</span><span className="muted block text-[12.5px] font-bold">{x.detail}</span></span>
+            <span className="flex-none rounded-full bg-[#191260] px-3 py-1.5 text-[12px] font-black text-white">{x.action}</span>
+          </Link>
+        ))}
+        {due === 0 && left === 0 && !next && d.meetings.length === 0 && (
+          <div className="rounded-[18px] border border-[#e3e7f2] bg-white p-3.5 text-[14px] font-black" style={{ borderInlineStart: "5px solid #178a4c" }}>
+            {t("All clear — nothing for you to do right now.", "سب ٹھیک ہے — ابھی آپ کے کرنے کا کوئی کام نہیں۔")}
+          </div>
+        )}
+      </section>
+
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         <a href="#hw" className={tile} style={{ borderColor: "var(--line)", background: "#fff" }}><span className="muted text-xs">{t("Homework", "ہوم ورک")}</span><span className="text-lg font-black">{left === 0 ? t("All done", "سب مکمل") : `${left} ${t("to do", "باقی")}`}</span></a>
         <a href="#tests" className={tile} style={{ borderColor: "var(--line)", background: "#fff" }}><span className="muted text-xs">{t("Next test", "اگلا ٹیسٹ")}</span><span className="text-lg font-black">{next ? shortDate(next.on_date) : t("None soon", "جلد نہیں")}</span>{next && <span className="text-xs">{next.subject}</span>}</a>

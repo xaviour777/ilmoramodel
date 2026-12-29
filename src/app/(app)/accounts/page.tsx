@@ -132,6 +132,47 @@ export default async function FeeDesk({ searchParams }: { searchParams: Promise<
         </div>
       </div>
       {me.role === "accountant" && <GetStarted role="accountant" />}
+      {/* Prinqo AI V2: pehle aaj ke kaam, phir paisay ki report. Sirf upar walay asal numbers se. */}
+      <section className="card">
+        <h2 className="h2 mb-2.5">Aaj ke 3 kaam</h2>
+        <div className="flex flex-col gap-2">
+          {[
+            cash > 0 && { title: "Cash bank mein jama karna hai", detail: `Counter par ${rupees(cash)} cash hai, deadline se pehle deposit karein.`, href: "/accounts/day-close", action: "Day close", accent: "#8F0709" },
+            owedFamilies > 0 && { title: `${owedFamilies} families ka baqaya hai`, detail: `Kul ${rupees(owedTotal)} baqi hai. Reminder bhejein ya call list dekhein.`, href: "/accounts/dues", action: "Baqaya dekhein", accent: "#e8a13a" },
+            (waiting ?? 0) > 0 && { title: `${waiting} messages bhejne baqi hain`, detail: "Receipts aur fee reminders queue mein hain.", href: "/accounts/messages", action: "Messages", accent: "#2AADE3" },
+            total === 0 && { title: "Aaj abhi tak koi fee nahi aayi", detail: "Family search kar ke pehli payment lein, receipt khud ban jayegi.", href: "/accounts?view=desk", action: "Fee lein", accent: "#2AADE3" },
+          ].filter(Boolean).slice(0, 3).map((t, i) => t && (
+            <Link key={t.title} href={t.href} className="flex min-h-[56px] items-center gap-3 rounded-[16px] border-2 border-[#e5e7eb] bg-white px-3 py-2 text-[14px] font-extrabold hover:bg-[#f8fafc]" style={{ borderLeft: `5px solid ${t.accent}` }}>
+              <span className="flex h-8 w-8 flex-none items-center justify-center rounded-full bg-[#191260] text-[14px] font-black text-white">{i + 1}</span>
+              <span className="min-w-0 flex-1"><span className="block">{t.title}</span><span className="muted block text-[12px]">{t.detail}</span></span>
+              <span className="flex-none rounded-full bg-[#191260] px-3 py-1.5 text-[12px] font-black text-white">{t.action}</span>
+            </Link>
+          ))}
+          {cash === 0 && owedFamilies === 0 && !(waiting ?? 0) && total > 0 && <p className="muted">All clear. Cash deposit, baqaya aur messages — kuch baqi nahi hai.</p>}
+        </div>
+      </section>
+      <section>
+        <h2 className="h2 mb-2.5">Paisay ki report</h2>
+        <div className="grid gap-3.5" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))" }}>
+          <div className="card">
+            <div className="text-[14px] font-black">💰 Aaj fee kis tarah aayi</div>
+            <div className="mt-3 flex h-4 overflow-hidden rounded-full bg-[#eef1f7]">
+              {total > 0 && <div style={{ width: `${(cash / total) * 100}%`, background: "#178a4c" }} />}
+              {total > 0 && <div style={{ width: `${((total - cash) / total) * 100}%`, background: "#2AADE3" }} />}
+            </div>
+            <div className="mt-2.5 flex flex-col gap-1 text-[13px] font-extrabold">
+              <div className="flex justify-between"><span>💵 Cash</span><span className="tabular-nums">{rupees(cash)}</span></div>
+              <div className="flex justify-between"><span>📱 JazzCash / Easypaisa</span><span className="tabular-nums">{rupees(total - cash)}</span></div>
+              <div className="flex justify-between border-t pt-1"><span>Aaj kul · {todayPayments?.length ?? 0} receipts</span><span className="tabular-nums" style={{ color: "#178a4c" }}>{rupees(total)}</span></div>
+            </div>
+          </div>
+          <Link href="/accounts/dues" className="card block">
+            <div className="text-[14px] font-black">⚠️ Kul baqaya</div>
+            <div className="mt-2 text-[26px] leading-8 font-black tabular-nums" style={{ color: owedTotal ? "#b4232a" : "#178a4c" }}>{rupees(owedTotal)}</div>
+            <p className="muted mt-1 text-[12.5px]">{owedFamilies ? `${owedFamilies} families ka baqaya hai. Sab se zyada walay neeche "Largest balances" mein hain — tap kar ke call list kholein.` : "Kisi family ka baqaya nahi hai. Shabash!"}</p>
+          </Link>
+        </div>
+      </section>
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         <div className="tile"><span className="muted">Collected today</span><b>{rupees(total)}</b><span className="text-xs font-extrabold" style={{ color: "var(--green-ink)" }}>{todayPayments?.length ?? 0} receipts</span></div>
         <div className="tile"><span className="muted">Cash at counter</span><b>{rupees(cash)}</b><span className="muted text-xs">deposit before the deadline</span></div>
@@ -218,6 +259,7 @@ export default async function FeeDesk({ searchParams }: { searchParams: Promise<
                   <label className="field">Reference<input className="input" name="reference" placeholder="JazzCash or Easypaisa transaction ID" /></label>
                 </div>
                 <button className="btn self-start" type="submit">Save payment</button>
+                <p className="rounded-[14px] border border-[#c9e6f8] bg-[#eef6fd] p-3 text-[12.5px] font-semibold text-[#174a66]">Rule: payment save hone ke baad edit nahi hoti. Galti ho to reversal entry banti hai, purana record mitta nahi. Save do dafa dab jaye to bhi ek hi payment lagegi.</p>
               </form>
               {rec && (
                 <div className="flex flex-col gap-2.5 rounded-2xl border-2 p-3.5" style={{ borderColor: "var(--line)" }}>

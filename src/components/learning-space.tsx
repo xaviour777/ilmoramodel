@@ -22,9 +22,100 @@ export async function LearningSpace({ kid, ur }: { kid: Kid; ur: boolean }) {
   const goals = d.goals.filter((g) => g.status === "active").slice(0, 3);
   const done = d.hw.filter((h) => h.handedIn).length;
 
+  // Prinqo AI V2 top layer: Aaj ke 3 kaam + Meri parhai, derived only from data above.
+  const hwLeft = d.hw.length - done;
+  const nextTest = d.upcoming[0];
+  const subjectBars = d.subjects.slice().sort((a, b) => b.latest - a.latest);
+  const weakest = subjectBars.at(-1);
+  const kaam: { title: string; detail: string; accent: string; href?: string; action?: string }[] = [
+    {
+      title: d.hw.length === 0
+        ? t("Aaj homework nahi hai", "آج ہوم ورک نہیں ہے")
+        : hwLeft > 0
+          ? t(`${hwLeft} homework baqi hai`, `${hwLeft} ہوم ورک باقی ہے`)
+          : t("Sab homework jama kar diya, shabash!", "سب ہوم ورک جمع کر دیا، شاباش!"),
+      detail: d.hw.length
+        ? t(`${done}/${d.hw.length} jama ho gaya`, `${done}/${d.hw.length} جمع ہو گیا`)
+        : t("Aaj aaram se parho", "آج آرام سے پڑھو"),
+      accent: hwLeft > 0 ? "#e8a13a" : "#178a4c",
+    },
+    {
+      title: d.todayMark === "present"
+        ? t("Aaj tum present ho", "آج تم حاضر ہو")
+        : d.todayMark === "late"
+          ? t("Aaj tum late aaye", "آج تم دیر سے آئے")
+          : d.todayMark === "absent"
+            ? t("Aaj tum absent ho", "آج تم غیر حاضر ہو")
+            : d.todayMark
+              ? t("Aaj tum chhutti par ho", "آج تم چھٹی پر ہو")
+              : t("Aaj ki hazri abhi nahi lagi", "آج کی حاضری ابھی نہیں لگی"),
+      detail: d.periods.length
+        ? t(`Aaj ${d.periods.length} periods hain, pehla ${d.periods[0].subject}`, `آج ${d.periods.length} پیریڈ ہیں، پہلا ${d.periods[0].subject}`)
+        : t("Aaj koi class nahi hai", "آج کوئی کلاس نہیں ہے"),
+      accent: "#8F0709",
+    },
+    nextTest
+      ? {
+          title: t(`${nextTest.subject} ka test aa raha hai`, `${nextTest.subject} کا ٹیسٹ آ رہا ہے`),
+          detail: nextTest.on_date === d.today
+            ? t("Test aaj hai, best of luck!", "ٹیسٹ آج ہے، بیسٹ آف لک!")
+            : t(`Test ${shortDate(nextTest.on_date)} ko hai`, `ٹیسٹ ${shortDate(nextTest.on_date)} کو ہے`),
+          accent: "#2AADE3",
+        }
+      : {
+          title: t("5 minute ki practice kar lo", "5 منٹ کی مشق کر لو"),
+          detail: weakest
+            ? t(`${weakest.name} mein sab se zyada behtari ki gunjaish hai`, `${weakest.name} میں سب سے زیادہ بہتری کی گنجائش ہے`)
+            : t("Roz thori practice, roz behtar", "روز تھوڑی مشق، روز بہتر"),
+          accent: "#2AADE3",
+          href: "/student/progress#practice",
+          action: t("Shuru karein", "شروع کریں"),
+        },
+  ];
+
   return (
     <div className="flex flex-col gap-5" dir={ur ? "rtl" : "ltr"} lang={ur ? "ur" : "en"}>
       <Celebrate items={milestones(d, ur)} ur={ur} />
+
+      {/* Prinqo AI V2: Aaj ke 3 kaam */}
+      <section className="card">
+        <h2 className="h2">{t("Aaj ke 3 kaam", "آج کے 3 کام")}</h2>
+        <div className="flex flex-col gap-2">
+          {kaam.map((k, i) => (
+            <div key={k.title} className="flex min-h-[56px] items-center gap-3 rounded-[18px] border-2 border-[#e5e7eb] bg-white px-3 py-2" style={{ borderInlineStart: `5px solid ${k.accent}` }}>
+              <span className="flex h-8 w-8 flex-none items-center justify-center rounded-full bg-[#191260] text-[14px] font-black text-white">{i + 1}</span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-[14.5px] font-black">{k.title}</span>
+                <span className="muted block text-[12.5px] font-bold">{k.detail}</span>
+              </span>
+              {k.href && k.action && <Link href={k.href} className="flex-none rounded-full bg-[#191260] px-3 py-1.5 text-[12px] font-black text-white">{k.action}</Link>}
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* Prinqo AI V2: Meri parhai (real published-result subjects only) */}
+      {subjectBars.length > 0 && (
+        <section className="card">
+          <h2 className="h2">{t("Meri parhai", "میری پڑھائی")}</h2>
+          {subjectBars.map((s) => {
+            const b = band(s.latest, ur);
+            return (
+              <div key={s.id} className="mt-2.5">
+                <div className="flex items-center justify-between text-[13px] font-black">
+                  <span>{s.name}</span>
+                  <span style={{ color: TONE[b.tone] }}>{Math.round(s.latest * 100)}% · {b.word}</span>
+                </div>
+                <div className="mt-1 h-3 overflow-hidden rounded-full bg-[#eef1f7]">
+                  <div className="h-full rounded-full" style={{ width: `${Math.max(4, s.latest * 100)}%`, background: TONE[b.tone] }} />
+                </div>
+              </div>
+            );
+          })}
+          <p className="muted mt-2 text-xs">{t("Sirf tumhare apne results. Har bachcha apni raftaar se aagay barhta hai.", "صرف تمہارے اپنے نتائج۔ ہر بچہ اپنی رفتار سے آگے بڑھتا ہے۔")}</p>
+        </section>
+      )}
+
       <div className="grid gap-5 xl:grid-cols-2 xl:items-start">
         <section className="card">
           <div className="flex items-center justify-between gap-2"><h2 className="h2">{t("Today's timetable", "آج کا ٹائم ٹیبل")}</h2>
