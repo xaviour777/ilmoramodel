@@ -8,7 +8,7 @@ import { addFeeHead, generateChallans, saveFeeStructure } from "../actions";
 // making a month's challans for a big school can take longer than the default limit
 export const maxDuration = 60;
 
-type Search = { saved?: string; error?: string; made?: string; month?: string };
+type Search = { saved?: string; error?: string; made?: string; month?: string; repaired?: string; nofee?: string };
 
 export default async function FeeSetupPage({ searchParams }: { searchParams: Promise<Search> }) {
   const me = await requireRole("accountant", "principal", "owner");
@@ -42,7 +42,9 @@ export default async function FeeSetupPage({ searchParams }: { searchParams: Pro
       {sp.saved && <div className="notice-ok">Saved.</div>}
       {sp.made && (
         <div className="notice-ok">
-          {sp.made} challans made. <Link href={`/print/challans?month=${sp.month}`} target="_blank" className="underline">Print them</Link> or send reminders from Fee reminders.
+          {sp.made} challans completed{sp.repaired ? ` (${sp.repaired} unfinished challans from an earlier run were finished)` : ""}.
+          {sp.nofee ? ` ${sp.nofee} ${Number(sp.nofee) === 1 ? "family has" : "families have"} no fee set yet, so no challan was made for them.` : ""}{" "}
+          <Link href={`/print/challans?month=${sp.month}`} target="_blank" className="underline">Print them</Link> or send reminders from Fee reminders.
         </div>
       )}
 
@@ -93,7 +95,7 @@ export default async function FeeSetupPage({ searchParams }: { searchParams: Pro
             </div>
             <label className="flex items-center gap-2.5 text-sm font-extrabold"><input type="checkbox" name="one_time" className="h-5 w-5" /> Also add once-a-year heads this month</label>
             <button className="btn" type="submit">Make challans</button>
-            <p className="muted">Unpaid dues from earlier months show on the new challan by themselves. Families who already have this month&apos;s challan are skipped.</p>
+            <p className="muted">Unpaid dues from earlier months show on the new challan by themselves. Families who already have this month&apos;s challan are skipped; an unfinished challan (made but with no charges) is completed. The sibling concession goes to the second child onwards, in admission-date order. Pressing this twice never charges a family twice.</p>
           </form>
 
           <section className="card">
