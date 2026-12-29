@@ -61,7 +61,7 @@ export default async function OfficeMarks({ searchParams }: { searchParams: Prom
             <h2 className="h2">{section.classes.name}-{section.name} · {subject[1].name}</h2>
             <span className="muted text-[13px]">{subject[1].teacher ? `Teacher: ${subject[1].teacher} · ` : ""}{filled} of {(students ?? []).length} filled</span>
           </div>
-          {locked && <p className="notice-bad">Results are published, so these marks are locked.</p>}
+          {locked && <p className="notice-bad">Results are published, so these marks are locked and cannot be saved here. To correct a mark, a principal must explicitly unlock the exam on the Exams page, Result step — that unpublishes the results first.</p>}
           <div className="grid gap-x-6" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))" }}>
             {(students ?? []).map((s, i) => {
               const r = m.get(s.id);

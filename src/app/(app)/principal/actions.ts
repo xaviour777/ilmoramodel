@@ -11,6 +11,7 @@ import { publishNotice } from "@/lib/publish-notice";
 import { ensureMonthChallan, firstChallan } from "@/lib/challan";
 import { writeNotice, type NoticeDraft } from "@/lib/notice-writer";
 import { allWeeks } from "@/lib/timetable";
+import { examCompleteness } from "@/lib/marks-guard";
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 const back = (path: string, error?: string, ok?: string): never => {
@@ -188,10 +189,65 @@ export async function setExamStatus(f: FormData) {
   const supabase = await createClient();
   const id = str(f, "exam_id");
   const status = str(f, "status");
+  const to = `/principal/exams?term=${str(f, "term_id")}&exam=${id}`;
+  if (!["draft", "date_sheet", "marks_entry", "results"].includes(status)) back(to, "Unknown exam status. Nothing was changed.");
+  const { data: exam, error: readError } = await supabase.from("exams").select("status").eq("id", id).maybeSingle();
+  if (readError) back(to, `Could not read this exam, so nothing was changed: ${readError.message}`);
+  if (!exam) back(to, "This exam was not found. Nothing was changed.");
+  const previous = exam!.status as string;
+  if (previous === "results" && status !== "results") {
+    back(to, "Results are published and marks are locked. Use the explicit unlock on the Result step to unpublish and unlock together. Nothing was changed.");
+  }
+  if (status === "results" && previous !== "results") {
+    // No silent "publish anyway": incomplete results need the principal's
+    // explicit confirmation, with the missing count in front of them.
+    const { need, have, missing } = await examCompleteness(supabase, id);
+    if (need === 0) back(to, "Results were not published: no expected marks were found for this exam. Check the classes and subjects first.");
+    if (missing > 0 && str(f, "confirm_incomplete") !== "1") {
+      back(to, `Results were not published: ${missing} of ${need} marks are still missing (${have} entered). Enter them, or tick the confirmation to publish incomplete results. Missing subjects count as 0 in percentages and positions.`);
+    }
+  }
   const { error } = await supabase.from("exams").update({ status }).eq("id", id);
-  // publishing results locks every mark so nothing changes after parents see it
-  if (!error && status === "results") await supabase.from("marks").update({ locked: true }).eq("exam_id", id);
-  back(`/principal/exams?term=${str(f, "term_id")}&exam=${id}`, error?.message, "status");
+  if (error) back(to, error.message);
+  if (status === "results") {
+    // Publishing locks every mark so nothing changes after parents see it.
+    // A lock failure is an error, never ignored: put the exam back to its
+    // previous status so nobody believes results are published and locked.
+    const { error: lockError } = await supabase.from("marks").update({ locked: true }).eq("exam_id", id);
+    if (lockError) {
+      const { error: revertError } = await supabase.from("exams").update({ status: previous }).eq("id", id);
+      back(to, revertError
+        ? `Results were published but the marks could NOT be locked (${lockError.message}), and putting the exam back also failed (${revertError.message}). Marks can still change — unlock is not needed, fix this before telling parents.`
+        : `Results were NOT published: the marks could not be locked (${lockError.message}). The exam is back to its previous status and no mark was changed.`);
+    }
+  }
+  back(to, undefined, "status");
+}
+
+// The only way back from published results: an explicit unlock by a principal.
+// It unpublishes the exam (back to marks entry) at the same time, so parents
+// never see marks changing under a published result. Every mark edited after
+// unlocking is recorded by the marks_log trigger (who, when, old to new).
+export async function unlockExamMarks(f: FormData) {
+  await admin();
+  const supabase = await createClient();
+  const id = str(f, "exam_id");
+  const to = `/principal/exams?term=${str(f, "term_id")}&exam=${id}&step=result`;
+  if (str(f, "confirm_unlock") !== "1") back(to, "Tick the confirmation to unlock. Nothing was changed.");
+  const { data: exam, error: readError } = await supabase.from("exams").select("status").eq("id", id).maybeSingle();
+  if (readError) back(to, `Could not read this exam, so nothing was changed: ${readError.message}`);
+  if (!exam) back(to, "This exam was not found. Nothing was changed.");
+  if (exam!.status !== "results") back(to, "This exam is not published, so its marks are not locked by publishing. Nothing was changed.");
+  const { error: unlockError } = await supabase.from("marks").update({ locked: false }).eq("exam_id", id);
+  if (unlockError) back(to, `Marks were NOT unlocked: ${unlockError.message}. Results stay published and locked.`);
+  const { error: statusError } = await supabase.from("exams").update({ status: "marks_entry" }).eq("id", id);
+  if (statusError) {
+    const { error: relockError } = await supabase.from("marks").update({ locked: true }).eq("exam_id", id);
+    back(to, relockError
+      ? `Marks were unlocked but the exam could not be moved back to marks entry (${statusError.message}), and re-locking also failed (${relockError.message}). Results still show as published while marks are unlocked — publish again to re-lock before telling parents.`
+      : `Marks were NOT unlocked: the exam could not be moved back to marks entry (${statusError.message}), so the marks were locked again. Results stay published.`);
+  }
+  back(to, undefined, "unlocked");
 }
 
 export async function addPaper(f: FormData) {

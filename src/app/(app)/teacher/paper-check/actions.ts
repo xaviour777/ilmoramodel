@@ -9,6 +9,7 @@ import { scoreMcq, type McqAnswer } from "@/lib/paper-check/omr";
 import { decideAnswer, parseRubricLine, validateQuestions, type WrittenAnswer, type WrittenQuestion } from "@/lib/paper-check/rubric";
 import { loadSheets, loadTest, maxMarksOf, settleSheet } from "@/lib/paper-check/data";
 import { draftQuiz, parseMcqText, type QuizAsk, type QuizDraft } from "@/lib/paper-check/quiz";
+import { lockedMarksError } from "@/lib/marks-guard";
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 const checked = (f: FormData, k: string) => f.get(k) === "on";
@@ -199,12 +200,17 @@ export async function approveTest(formData: FormData) {
   const supabase = await createClient();
   const id = str(formData, "test_id");
   const page = `/teacher/paper-check/${id}`;
+  const test = await loadTest(id);
+  const sheets = test?.exam_id ? await loadSheets(id) : [];
+  if (test?.exam_id) {
+    const lockedError = await lockedMarksError(supabase, test.exam_id, test.subject_id,
+      sheets.filter((s) => s.status === "reviewed" || s.status === "absent").map((s) => s.student_id));
+    if (lockedError) back(page, `Not approved: ${lockedError}`);
+  }
   const { error } = await supabase.from("paper_tests").update({ status: "approved" }).eq("id", id).eq("status", "submitted");
   if (error) back(page, error.message);
 
-  const test = await loadTest(id);
   if (test?.exam_id) {
-    const sheets = await loadSheets(id);
     const rows = sheets
       .filter((s) => s.status === "reviewed" || s.status === "absent")
       .map((s) => ({
