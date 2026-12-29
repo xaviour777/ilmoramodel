@@ -21,7 +21,7 @@ export async function TransportTab({ sp }: { sp: Search }) {
   return (
     <>
       <div className="flex flex-wrap items-center gap-2">
-        {SUB.map(([id, l]) => <Link key={id} href={`/principal/care?tab=transport&t=${id}`} className={`pill ${id === t ? "pill-blue" : "pill-gray"}`} style={{ minHeight: 36, paddingInline: 14 }}>{l}</Link>)}
+        {SUB.map(([id, l]) => <Link key={id} href={`/principal/transport?tab=transport&t=${id}`} className={`pill ${id === t ? "pill-blue" : "pill-gray"}`} style={{ minHeight: 36, paddingInline: 14 }}>{l}</Link>)}
         <Link href="/principal/reports?cat=transport" className="pill pill-gray ml-auto" style={{ minHeight: 36, paddingInline: 14 }}>Transport reports</Link>
       </div>
       {t === "live" && <Live />}
@@ -115,8 +115,8 @@ async function Routes({ routeId }: { routeId?: string }) {
   return (
     <>
       <div className="flex flex-wrap gap-2">
-        {(routes ?? []).map((r) => <Link key={r.id} href={`/principal/care?tab=transport&t=routes&route=${r.id}`} className={`pill ${r.id === route?.id ? "pill-blue" : "pill-gray"}`}>{r.name}{r.active ? "" : " (off)"}</Link>)}
-        <Link href="/principal/care?tab=transport&t=routes&route=new" className="pill pill-gray">+ New route</Link>
+        {(routes ?? []).map((r) => <Link key={r.id} href={`/principal/transport?tab=transport&t=routes&route=${r.id}`} className={`pill ${r.id === route?.id ? "pill-blue" : "pill-gray"}`}>{r.name}{r.active ? "" : " (off)"}</Link>)}
+        <Link href="/principal/transport?tab=transport&t=routes&route=new" className="pill pill-gray">+ New route</Link>
       </div>
       <div className="grid gap-5 xl:grid-cols-2 xl:items-start">
         <form action={saveRoute} className="card">
@@ -175,8 +175,8 @@ async function Vehicles({ vanId, login }: { vanId?: string; login?: string }) {
     <>
       {login && <div className="notice-ok">Driver can now sign in on their phone: open the school app, type the mobile number <b>{login}</b> in the email box, and the password you set. Then “Install app on phone”.</div>}
       <div className="flex flex-wrap gap-2">
-        {(vans ?? []).map((v) => <Link key={v.id} href={`/principal/care?tab=transport&t=vehicles&van=${v.id}`} className={`pill ${v.id === van?.id ? "pill-blue" : "pill-gray"}`}>{v.name}{soon(v.fitness_expires_on) || soon(v.insurance_expires_on) || soon(v.route_permit_expires_on) ? " ⚠" : ""}</Link>)}
-        <Link href="/principal/care?tab=transport&t=vehicles&van=new" className="pill pill-gray">+ New vehicle</Link>
+        {(vans ?? []).map((v) => <Link key={v.id} href={`/principal/transport?tab=transport&t=vehicles&van=${v.id}`} className={`pill ${v.id === van?.id ? "pill-blue" : "pill-gray"}`}>{v.name}{soon(v.fitness_expires_on) || soon(v.insurance_expires_on) || soon(v.route_permit_expires_on) ? " ⚠" : ""}</Link>)}
+        <Link href="/principal/transport?tab=transport&t=vehicles&van=new" className="pill pill-gray">+ New vehicle</Link>
       </div>
       <div className="grid gap-5 xl:grid-cols-2 xl:items-start">
         <form action={saveVehicle} className="card">
@@ -250,7 +250,7 @@ async function Riders({ vanId }: { vanId?: string }) {
   const fee = van.transport_routes?.monthly_fee_paisa || van.monthly_fee_paisa;
   return (
     <>
-      <div className="flex flex-wrap gap-2">{V.map((v) => <Link key={v.id} href={`/principal/care?tab=transport&t=riders&van=${v.id}`} className={`pill ${v.id === van.id ? "pill-blue" : "pill-gray"}`}>{v.name} ({(vs ?? []).filter((x) => x.van_id === v.id && byId.has(x.student_id)).length})</Link>)}</div>
+      <div className="flex flex-wrap gap-2">{V.map((v) => <Link key={v.id} href={`/principal/transport?tab=transport&t=riders&van=${v.id}`} className={`pill ${v.id === van.id ? "pill-blue" : "pill-gray"}`}>{v.name} ({(vs ?? []).filter((x) => x.van_id === v.id && byId.has(x.student_id)).length})</Link>)}</div>
       <div className="grid gap-5 xl:grid-cols-[2fr_3fr] xl:items-start">
         <form action={assignRider} className="card">
           <h2 className="h2">Add a student to {van.name}</h2>
