@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { ensureMonthChallan } from "@/lib/challan";
+import { ensureMonthChallan, insertInvoice, isUniqueConflict } from "@/lib/challan";
 import { requireRole } from "@/lib/me";
 import { todayPK } from "@/lib/format";
 import { feeReminderText, mobilePK } from "@/lib/messages";
@@ -15,44 +15,233 @@ const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 // The school takes fees only in cash or through the two wallets.
 const PAYMENT_MODES = ["cash", "jazzcash", "easypaisa"];
 
-// R-YYMM-00001, continuing from the highest number this month
+// R-YYMM-00001, continuing from the highest number this month.
+// This read can race another screen, so inserts retry on the unique
+// (campus_id, receipt_no) index (migration 20261230000001) and recompute.
 async function nextReceiptNo(supabase: Awaited<ReturnType<typeof createClient>>) {
   const tag = `R-${todayPK().slice(2, 4)}${todayPK().slice(5, 7)}-`;
-  const { data } = await supabase.from("payments").select("receipt_no").like("receipt_no", `${tag}%`).order("receipt_no", { ascending: false }).limit(1);
-  const n = Number(data?.[0]?.receipt_no?.slice(tag.length)) || 0;
-  return `${tag}${String(n + 1).padStart(5, "0")}`;
+  let max = 0;
+  for (let from = 0; ; from += 1000) {
+    const { data } = await supabase.from("payments").select("receipt_no").like("receipt_no", `${tag}%`).order("id").range(from, from + 999);
+    for (const r of data ?? []) max = Math.max(max, Number(String(r.receipt_no).slice(tag.length)) || 0);
+    if ((data ?? []).length < 1000) break;
+  }
+  return `${tag}${String(max + 1).padStart(5, "0")}`;
+}
+
+type Supabase = Awaited<ReturnType<typeof createClient>>;
+
+// A short-lived claim so the same money job cannot run twice at once (double
+// tap on Make challans, two fee-desk screens for one family). The table comes
+// from migration 20261230000001; before it has run, this quietly does nothing
+// and the idempotency keys / unique numbers still guard the money. A claim
+// older than 3 minutes is treated as abandoned (the job died) and taken over.
+async function claimMoneyLock(supabase: Supabase, me: { id: string; campus_id: string }, key: string) {
+  const release = async () => { await supabase.from("money_locks").delete().eq("key", key).eq("locked_by", me.id); };
+  const { error } = await supabase.from("money_locks").insert({ key, campus_id: me.campus_id, locked_by: me.id });
+  if (!error) return { busy: false, release };
+  if (!isUniqueConflict(error)) return { busy: false, release: async () => {} }; // table not there yet
+  const { data: held } = await supabase.from("money_locks").select("locked_at").eq("key", key).maybeSingle();
+  const staleBefore = new Date(Date.now() - 3 * 60000).toISOString();
+  if (held && String(held.locked_at) < staleBefore) {
+    const { data: took } = await supabase.from("money_locks")
+      .update({ locked_by: me.id, locked_at: new Date().toISOString() })
+      .eq("key", key).eq("locked_at", held.locked_at).select("key");
+    if ((took ?? []).length) return { busy: false, release };
+  }
+  return { busy: true, release: async () => {} };
+}
+
+// Insert a payment, allocating the receipt number safely: if another screen
+// took the number first, take the next one and try again. A receipt number
+// typed by hand is never changed — if it is already used, that is an error.
+async function insertPayment(supabase: Supabase, row: Record<string, unknown>, manualReceipt: string) {
+  for (let attempt = 0; attempt < 10; attempt++) {
+    const receipt_no = manualReceipt || (await nextReceiptNo(supabase));
+    const { error } = await supabase.from("payments").insert({ ...row, receipt_no });
+    if (!error) return { receipt_no, error: null as string | null, already: false };
+    if (isUniqueConflict(error) && /idempotency_key/.test(error.message)) return { receipt_no, error: null, already: true };
+    if (isUniqueConflict(error) && /receipt_no/.test(error.message)) {
+      if (manualReceipt) return { receipt_no, error: `Receipt no. ${manualReceipt} is already used. Check the receipt book and write the next number.`, already: false };
+      continue;
+    }
+    return { receipt_no, error: error.message, already: false };
+  }
+  return { receipt_no: manualReceipt, error: "Receipt numbers kept colliding with another screen. Press Save again.", already: false };
+}
+
+// Counter discounts above this need the owner's yes first (the existing
+// approvals flow, kind "concession"). The owner can change these per role in
+// Owner → Settings → Approval limits; a limit row there wins over these
+// defaults, and a row with no amount means every discount needs the owner.
+// The owner themselves is never limited.
+const DEFAULT_DISCOUNT_LIMIT_PAISA: Record<string, number> = { accountant: 5_000_00, principal: 20_000_00 };
+
+async function discountLimit(supabase: Supabase, me: { role: string; is_owner: boolean }) {
+  if (me.is_owner || me.role === "owner") return null; // no limit
+  const role = me.role === "accountant" ? "accountant" : "principal";
+  const { data } = await supabase.from("approval_limits").select("limit_paisa")
+    .eq("kind", "concession").eq("role", role).maybeSingle();
+  if (data) return data.limit_paisa == null ? 0 : Number(data.limit_paisa); // 0 = always ask the owner
+  return DEFAULT_DISCOUNT_LIMIT_PAISA[role];
+}
+
+// Has the owner already approved this exact discount (same family and amount,
+// in the last 30 days) and has it not been given yet? Approvals created by
+// this screen carry family:/invoice: markers in their detail.
+async function ownerApprovedDiscount(supabase: Supabase, family: string, offPaisa: number) {
+  const since = new Date(Date.now() - 30 * 86400000).toISOString();
+  const { data } = await supabase.from("approvals").select("id, detail, decided_at")
+    .eq("kind", "concession").eq("status", "approved").eq("amount_paisa", offPaisa)
+    .gte("decided_at", since).order("decided_at", { ascending: false }).limit(20);
+  for (const a of data ?? []) {
+    if (!String(a.detail ?? "").includes(`family:${family}`)) continue;
+    // already given after that approval? then the approval is spent
+    const { data: given } = await supabase.from("ledger_entries").select("id")
+      .eq("family_id", family).eq("kind", "concession").eq("amount_paisa", -offPaisa)
+      .gt("created_at", a.decided_at).limit(1);
+    if (!(given ?? []).length) return true;
+  }
+  return false;
+}
+
+// Ask the owner (once — pressing Save again does not ask twice).
+async function requestDiscountApproval(supabase: Supabase, me: { id: string; campus_id: string; full_name: string },
+  family: string, familyName: string, invoiceId: string | null, offPaisa: number, why: string) {
+  const detail = [
+    `Counter discount asked at the fee desk by ${me.full_name}.`,
+    `Reason: ${why}`,
+    `family:${family}`,
+    `invoice:${invoiceId ?? "none-yet"}`,
+  ].join("\n");
+  const { data: pending } = await supabase.from("approvals").select("id")
+    .eq("kind", "concession").eq("status", "pending").eq("amount_paisa", offPaisa)
+    .eq("requested_by", me.id).ilike("detail", `%family:${family}%`).limit(1);
+  if ((pending ?? []).length) return null;
+  const { error } = await supabase.from("approvals").insert({
+    campus_id: me.campus_id, kind: "concession",
+    title: `Counter discount Rs ${(offPaisa / 100).toLocaleString("en-PK")} — ${familyName}`.slice(0, 200),
+    detail, amount_paisa: offPaisa, monthly: false,
+  });
+  return error?.message ?? null;
+}
+
+// Was this form's discount already saved (double tap, retry after the payment
+// half failed)? The line carries the form's idempotency key once migration
+// 20261230000001 has run; before that, fall back to an identical concession
+// in the ledger in the last 10 minutes.
+async function discountState(supabase: Supabase, key: string, family: string, offPaisa: number, description: string) {
+  const { data, error } = await supabase.from("invoice_lines").select("id, invoice_id")
+    .eq("idempotency_key", `discount:${key}`).maybeSingle();
+  if (!error) return { applied: !!data, keyColumn: true, invoiceId: (data?.invoice_id as string) ?? null };
+  const since = new Date(Date.now() - 10 * 60000).toISOString();
+  const { data: recent } = await supabase.from("ledger_entries").select("id")
+    .eq("family_id", family).eq("kind", "concession").eq("amount_paisa", -offPaisa)
+    .eq("note", description).gte("created_at", since).limit(1);
+  return { applied: (recent ?? []).length > 0, keyColumn: false, invoiceId: null as string | null };
 }
 
 export async function recordPayment(f: FormData) {
   const me = await requireRole("accountant", "principal", "owner");
   const supabase = await createClient();
   const family = str(f, "family_id");
-  const rupees = Number(str(f, "amount").replace(/,/g, ""));
-  if (!(rupees > 0) && !(Number(str(f, "discount").replace(/[,\s]/g, "")) > 0)) redirect(`/accounts?view=desk&family=${family}&error=${encodeURIComponent("Enter the amount received.")}`);
-  const mode = str(f, "mode");
-  if (!PAYMENT_MODES.includes(mode)) redirect(`/accounts?view=desk&family=${family}&error=${encodeURIComponent("Choose Cash, JazzCash or Easypaisa.")}`);
-  const key = str(f, "idempotency_key"); // same form submitted twice = one payment
+  // one fee-desk save per family at a time, so two screens cannot both pass
+  // the discount cap or discount the same challan twice
+  const lock = family ? await claimMoneyLock(supabase, me, `fee-desk:${family}`) : { busy: false, release: async () => {} };
+  if (lock.busy) redirect(`/accounts?view=desk&family=${family}&error=${encodeURIComponent("Another screen is saving money for this family right now. Wait a few seconds, check the balance, then enter it again if it is still needed.")}`);
+  try {
+    await recordPaymentInner(f, me, supabase);
+  } finally {
+    await lock.release();
+  }
+}
+
+async function recordPaymentInner(f: FormData, me: Awaited<ReturnType<typeof requireRole>>, supabase: Supabase) {
+  const family = str(f, "family_id");
   const back = (m: string): never => redirect(`/accounts?view=desk&family=${family}&error=${encodeURIComponent(m)}`);
+  const rupees = Number(str(f, "amount").replace(/[,\s]/g, "") || 0);
   // a discount the office gives at the counter (one family, this challan): typed in rupees
   const offRaw = str(f, "discount").replace(/[,\s]/g, "");
   const off = offRaw === "" ? 0 : Number(offRaw);
   if (!Number.isFinite(off) || off < 0 || off > 1_000_000 || Math.round(off) !== off) back(`"${offRaw}" is not a whole number of rupees.`);
-  const { data: again } = await supabase.from("payments").select("id").eq("idempotency_key", key).maybeSingle();
-  // no challan yet this month (fees are set per child): make it now from the children's fees,
-  // so the payment is counted against each child's fee
+  if (!Number.isFinite(rupees) || rupees < 0) back("Enter the amount received.");
+  if (!(rupees > 0) && !(off > 0)) back("Enter the amount received.");
+  const mode = str(f, "mode");
+  if (rupees > 0 && !PAYMENT_MODES.includes(mode)) back("Choose Cash, JazzCash or Easypaisa.");
+  const key = str(f, "idempotency_key"); // same form submitted twice = one payment and one discount
+  if (!key) back("This form is old. Reload the page and enter it again.");
+  const offPaisa = off * 100;
+  const why = str(f, "discount_reason") || "Discount";
+  const discountDescription = `${why} (given by ${me.full_name ?? "office"})`.slice(0, 200);
+
+  // the family must be this campus's family
+  const { data: fam } = await supabase.from("families").select("id, name, campus_id").eq("id", family).maybeSingle();
+  if (!fam || fam.campus_id !== me.campus_id) back("That family is not in this campus. Search again.");
+
+  // same form already saved as a payment: nothing is taken or discounted twice
+  const { data: again } = await supabase.from("payments").select("id, family_id").eq("idempotency_key", key).maybeSingle();
+  if (again) {
+    if (again.family_id !== family) back("This form was already saved for another family. Reload the page.");
+    revalidatePath("/accounts");
+    redirect(`/accounts?view=desk&family=${family}&saved=1&receipt=${again.id}`);
+  }
+
+  // a typed receipt number must not already be used (checked before the
+  // discount is saved, so a wrong number leaves nothing half-done)
+  const manualReceipt = str(f, "receipt_no");
+  if (rupees > 0 && manualReceipt) {
+    const { data: used } = await supabase.from("payments").select("id")
+      .eq("campus_id", me.campus_id).eq("receipt_no", manualReceipt).limit(1);
+    if ((used ?? []).length) back(`Receipt no. ${manualReceipt} is already used. Check the receipt book and write the next number.`);
+  }
+
   let invoiceId = str(f, "invoice_id") || null;
-  if (!again && f.get("this_month") === "1") {
+  if (invoiceId) {
+    // the challan must belong to this family in this campus
+    const { data: inv } = await supabase.from("invoices").select("id, family_id, campus_id").eq("id", invoiceId).maybeSingle();
+    if (!inv || inv.family_id !== family || inv.campus_id !== me.campus_id)
+      back("That challan does not belong to this family. Reload the page and search again.");
+  }
+
+  const discount = off > 0 ? await discountState(supabase, key, family, offPaisa, discountDescription) : { applied: false, keyColumn: true, invoiceId: null as string | null };
+
+  // a large discount needs the owner's yes first; nothing is saved until then
+  if (off > 0 && !discount.applied) {
+    const limit = await discountLimit(supabase, me);
+    if (limit != null && offPaisa > limit && !(await ownerApprovedDiscount(supabase, family, offPaisa))) {
+      const askError = await requestDiscountApproval(supabase, me, family, fam!.name, invoiceId, offPaisa, why);
+      back(askError
+        ? `A discount of Rs ${off.toLocaleString("en-PK")} needs the owner's approval, and the request could not be sent (${askError}). Nothing was saved.`
+        : `A discount of Rs ${off.toLocaleString("en-PK")} is above your limit${limit > 0 ? ` of Rs ${(limit / 100).toLocaleString("en-PK")}` : ""}, so it has been sent to the owner for approval (Owner → Approvals). Nothing was saved yet. Once the owner approves, enter it again — or take the payment now without the discount.`);
+    }
+  }
+
+  // no challan yet this month (fees are set per child): make it now from the children's fees,
+  // so the payment is counted against each child's fee. An existing challan with
+  // no lines (an earlier try stopped halfway) is finished, not skipped.
+  if (f.get("this_month") === "1") {
     const made = await ensureMonthChallan(supabase, me, family);
     if (made.error) back(made.error);
     invoiceId = made.invoiceId ?? invoiceId;
   }
-  if (!again && off > 0) {
+
+  if (off > 0 && discount.applied && discount.invoiceId && invoiceId && discount.invoiceId !== invoiceId)
+    back("This form was already saved with a discount on another challan. Reload the page and check the balance before entering anything again.");
+  if (off > 0 && !discount.applied) {
     if (!invoiceId) back("A discount goes on a challan, and this family has none yet. Set the children's fees first.");
-    const why = str(f, "discount_reason") || "Discount";
-    const { error: e1 } = await supabase.from("invoice_lines").insert({
+    // never discount more than the family actually owes
+    const { data: bal } = await supabase.from("family_balances").select("balance_paisa").eq("family_id", family).maybeSingle();
+    const outstanding = Math.max(0, Number(bal?.balance_paisa ?? 0));
+    if (offPaisa > outstanding)
+      back(`Discount Rs ${off.toLocaleString("en-PK")} is more than this family owes (Rs ${(outstanding / 100).toLocaleString("en-PK")}). Nothing was saved. Write a smaller discount.`);
+    const line = {
       campus_id: me.campus_id, invoice_id: invoiceId, student_id: null, fee_head_id: null,
-      description: `${why} (given by ${me.full_name ?? "office"})`.slice(0, 200), amount_paisa: -off * 100,
-    });
+      description: discountDescription, amount_paisa: -offPaisa,
+    };
+    let { error: e1 } = discount.keyColumn
+      ? await supabase.from("invoice_lines").insert({ ...line, idempotency_key: `discount:${key}` })
+      : await supabase.from("invoice_lines").insert(line);
+    if (e1 && isUniqueConflict(e1) && /idempotency_key/.test(e1.message)) e1 = null; // already saved by the first tap
     if (e1) back(e1.message);
   }
   // only a discount, no money taken
@@ -60,25 +249,26 @@ export async function recordPayment(f: FormData) {
     revalidatePath("/accounts");
     redirect(`/accounts?view=desk&family=${family}&saved=discount`);
   }
-  const { error } = await supabase.from("payments").insert({
+  const inserted = await insertPayment(supabase, {
     campus_id: me.campus_id,
     family_id: family,
     invoice_id: invoiceId,
     amount_paisa: Math.round(rupees * 100),
     mode,
     reference: str(f, "reference") || null,
-    receipt_no: str(f, "receipt_no") || (await nextReceiptNo(supabase)),
     received_by: me.id,
     idempotency_key: key,
-  });
-  if (error && !error.message.includes("payments_idempotency_key_key")) {
-    redirect(`/accounts?view=desk&family=${family}&error=${encodeURIComponent(error.message)}`);
+  }, manualReceipt);
+  if (inserted.error) {
+    back(off > 0
+      ? `${inserted.error} The discount is saved; the payment is not. Fix it and press Save again — the discount will not be given twice.`
+      : inserted.error);
   }
   const { data: paid } = await supabase.from("payments").select("id, amount_paisa, mode, received_at, receipt_no").eq("idempotency_key", key).maybeSingle();
   // Receipt to the parent on WhatsApp straight away, when the campus's WhatsApp Business number is connected.
-  // A double-submitted form (error above) sends nothing again.
+  // A double-submitted form (already saved above) sends nothing again.
   let wa = false;
-  if (paid && !error) wa = await sendReceipt(supabase, me, family, paid);
+  if (paid && !inserted.already) wa = await sendReceipt(supabase, me, family, paid);
   revalidatePath("/accounts");
   redirect(`/accounts?view=desk&family=${family}&saved=1${paid ? `&receipt=${paid.id}` : ""}${wa ? "&wa=1" : ""}`);
 }
@@ -230,77 +420,162 @@ export async function addFeeHead(f: FormData) {
 }
 
 // One challan per family for the month: a line per child per fee head of the child's class.
-// Families that already have that month's challan are skipped, so pressing twice is safe.
+// Families that already have that month's challan WITH its lines are skipped, so pressing
+// twice is safe. A challan that exists but has no lines (an earlier run stopped halfway)
+// is finished on the next press instead of being skipped forever with no charges on it.
+// Lines for one family go in as a single insert, so a family is either complete or has
+// no lines at all and will be repaired next time — never half-charged.
 export async function generateChallans(f: FormData) {
   const me = await requireRole("accountant", "principal", "owner");
   const supabase = await createClient();
   const month = str(f, "month");                       // YYYY-MM
   const due = str(f, "due_on");
-  const sibling = Math.min(100, Math.max(0, Number(str(f, "sibling_percent")) || 0));
+  const siblingRaw = str(f, "sibling_percent");
+  const sibling = siblingRaw === "" ? 0 : Number(siblingRaw);
   const oneTime = f.get("one_time") === "on";
-  if (!/^\d{4}-\d{2}$/.test(month) || !due) redirect(`/accounts/setup?error=${encodeURIComponent("Choose the month and the last date.")}`);
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month) || !/^\d{4}-\d{2}-\d{2}$/.test(due)) redirect(`/accounts/setup?error=${encodeURIComponent("Choose the month and the last date.")}`);
+  if (!Number.isFinite(sibling) || sibling < 0 || sibling > 100)
+    redirect(`/accounts/setup?error=${encodeURIComponent(`Sibling concession must be between 0 and 100 percent. "${siblingRaw}" was not used and no challans were made.`)}`);
   const billing = `${month}-01`;
+  // one run per campus and month at a time (a double tap must not charge twice)
+  const lock = await claimMoneyLock(supabase, me, `challans:${me.campus_id}:${month}`);
+  if (lock.busy) redirect(`/accounts/setup?error=${encodeURIComponent("Challans for this month are already being made on another screen. Wait for it to finish, then press again — completed families are skipped.")}`);
+  try {
+    await generateChallansInner(supabase, me, month, due, sibling, oneTime, billing);
+  } finally {
+    await lock.release();
+  }
+}
 
+async function generateChallansInner(supabase: Supabase, me: Awaited<ReturnType<typeof requireRole>>,
+  month: string, due: string, sibling: number, oneTime: boolean, billing: string) {
   const [students, { data: secRows }, { data: structures }, { data: heads }, existing] = await Promise.all([
-    allRows<{ id: string; full_name: string; family_id: string; section_id: string | null; monthly_fee_paisa: number | null }>((a, b) =>
-      supabase.from("students").select("id, full_name, family_id, section_id, monthly_fee_paisa").eq("status", "enrolled").order("id").range(a, b)),
+    // Child order inside a family decides who pays full fee and who gets the sibling
+    // concession: earliest admission first (admitted_on), id as the tie-break, so the
+    // same child is first on every run and every screen.
+    allRows<{ id: string; full_name: string; family_id: string; section_id: string | null; monthly_fee_paisa: number | null; admitted_on: string }>((a, b) =>
+      supabase.from("students").select("id, full_name, family_id, section_id, monthly_fee_paisa, admitted_on").eq("status", "enrolled").order("admitted_on").order("id").range(a, b)),
     supabase.from("sections").select("id, class_id"),
     supabase.from("fee_structures").select("class_id, fee_head_id, amount_paisa, monthly"),
     supabase.from("fee_heads").select("id, name, priority"),
-    allRows<{ family_id: string; challan_no: string }>((a, b) =>
-      supabase.from("invoices").select("family_id, challan_no").eq("billing_month", billing).order("id").range(a, b)),
+    allRows<{ id: string; family_id: string; challan_no: string }>((a, b) =>
+      supabase.from("invoices").select("id, family_id, challan_no").eq("billing_month", billing).order("id").range(a, b)),
   ]);
   const headName = new Map((heads ?? []).map((h) => [h.id, h.name]));
   const prio = new Map((heads ?? []).map((h) => [h.id, Number(h.priority)]));
-  const done = new Set(existing.map((e) => e.family_id));
   const classOf = new Map((secRows ?? []).map((x) => [x.id, x.class_id as string]));
+
+  // Which of this month's challans already have lines? The rest are unfinished.
+  const withLines = new Set<string>();
+  for (let i = 0; i < existing.length; i += 150) {
+    const ids = existing.slice(i, i + 150).map((e) => e.id);
+    const rows = await allRows<{ invoice_id: string }>((a, b) =>
+      supabase.from("invoice_lines").select("invoice_id").in("invoice_id", ids).order("id").range(a, b));
+    for (const r of rows) withLines.add(r.invoice_id);
+  }
+  const invoiceOfFamily = new Map(existing.map((e) => [e.family_id, e]));
+  const complete = new Set(existing.filter((e) => withLines.has(e.id)).map((e) => e.family_id));
+
   const byFamily = new Map<string, typeof students>();
   for (const s of students) {
-    if (!s.section_id || done.has(s.family_id)) continue;
+    if (!s.section_id || complete.has(s.family_id)) continue;
     byFamily.set(s.family_id, [...(byFamily.get(s.family_id) ?? []), s]);
   }
-  if (!byFamily.size) redirect(`/accounts/setup?error=${encodeURIComponent(done.size ? "Every family already has this month's challan." : "No enrolled students with a class.")}`);
+  // make the admission-date order explicit per family (see above)
+  for (const kids of byFamily.values())
+    kids.sort((x, y) => (x.admitted_on < y.admitted_on ? -1 : x.admitted_on > y.admitted_on ? 1 : x.id < y.id ? -1 : 1));
 
-  // challan numbers continue from the highest one this month: <campus initials>-<YYMM>-0001
-  let n = existing.reduce((m, e) => Math.max(m, Number(e.challan_no.split("-").pop()) || 0), 0);
+  type Line = { campus_id: string; invoice_id: string; student_id: string | null; fee_head_id: string | null; description: string; amount_paisa: number };
+  // Work out every family's lines before writing anything. A family whose fees
+  // add up to no lines gets no challan at all (an empty challan would look
+  // unfinished forever); it is counted and reported instead.
+  const work: { family: string; invoiceId: string | null; lines: Omit<Line, "invoice_id">[] }[] = [];
+  let noFee = 0;
+  for (const [family, kids] of byFamily) {
+    const lines: Omit<Line, "invoice_id">[] = [];
+    kids.forEach((k, idx) => {
+      const classRows = (structures ?? []).filter((x) => x.class_id === classOf.get(k.section_id!));
+      // the class teacher wrote this child's own monthly fee: one line for it instead of the class's monthly heads
+      if (k.monthly_fee_paisa != null) {
+        const head = classRows.filter((x) => x.monthly).map((x) => x.fee_head_id)
+          .sort((a, b) => (prio.get(a) ?? 100) - (prio.get(b) ?? 100))[0] ?? null;
+        if (Number(k.monthly_fee_paisa) > 0) lines.push({ campus_id: me.campus_id, student_id: k.id, fee_head_id: head, description: `${head ? headName.get(head) : "Monthly fee"}, ${k.full_name}`, amount_paisa: Number(k.monthly_fee_paisa) });
+        // second child onwards: the sibling concession on the child's own fee too
+        if (sibling && idx > 0 && Number(k.monthly_fee_paisa) > 0) lines.push({ campus_id: me.campus_id, student_id: k.id, fee_head_id: head, description: `Sibling concession ${sibling}%, ${k.full_name}`, amount_paisa: -Math.round(Number(k.monthly_fee_paisa) * sibling / 100) });
+      }
+      for (const fs of classRows.filter((x) => (x.monthly && k.monthly_fee_paisa == null) || (!x.monthly && oneTime))) {
+        lines.push({ campus_id: me.campus_id, student_id: k.id, fee_head_id: fs.fee_head_id, description: `${headName.get(fs.fee_head_id)}, ${k.full_name}`, amount_paisa: Number(fs.amount_paisa) });
+        // second child onwards: concession on tuition-type (monthly) heads only
+        if (sibling && idx > 0 && fs.monthly) {
+          lines.push({ campus_id: me.campus_id, student_id: k.id, fee_head_id: fs.fee_head_id, description: `Sibling concession ${sibling}%, ${k.full_name}`, amount_paisa: -Math.round(Number(fs.amount_paisa) * sibling / 100) });
+        }
+      }
+    });
+    if (!lines.length) { noFee++; continue; }
+    work.push({ family, invoiceId: invoiceOfFamily.get(family)?.id ?? null, lines });
+  }
+  if (!work.length) redirect(`/accounts/setup?error=${encodeURIComponent(
+    complete.size ? "Every family already has this month's challan." :
+    noFee ? "No fee is set for these children yet, so no challans were made. Set each child's fee or the class fees first." :
+    "No enrolled students with a class.")}`);
+
+  // Create the missing challans. Numbers continue from the highest one with
+  // this month's tag; if another screen is making challans at the same time
+  // and a number collides, fall back to one-by-one with a fresh number each.
   const tag = challanTag(me.campus_name, month);
-
-  const families = [...byFamily.entries()];
-  for (let i = 0; i < families.length; i += 300) {
-    const batch = families.slice(i, i + 300);
-    const { data: invs, error } = await supabase.from("invoices").insert(batch.map(([family]) => ({
-      campus_id: me.campus_id, family_id: family, billing_month: billing, due_on: due, challan_no: `${tag}-${String(++n).padStart(4, "0")}`,
+  const fresh = work.filter((w) => !w.invoiceId);
+  let n = existing.reduce((m, e) => Math.max(m, Number(e.challan_no.split("-").pop()) || 0), 0);
+  for (let i = 0; i < fresh.length; i += 300) {
+    const batch = fresh.slice(i, i + 300);
+    const { data: invs, error } = await supabase.from("invoices").insert(batch.map((w) => ({
+      campus_id: me.campus_id, family_id: w.family, billing_month: billing, due_on: due, challan_no: `${tag}-${String(++n).padStart(4, "0")}`,
     }))).select("id, family_id");
-    if (error) redirect(`/accounts/setup?error=${encodeURIComponent(error.message)}`);
-    const invoiceOf = new Map((invs ?? []).map((v) => [v.family_id, v.id]));
-    const lines: { campus_id: string; invoice_id: string; student_id: string | null; fee_head_id: string | null; description: string; amount_paisa: number }[] = [];
-    for (const [family, kids] of batch) {
-      kids.forEach((k, idx) => {
-        const classRows = (structures ?? []).filter((x) => x.class_id === classOf.get(k.section_id!));
-        // the class teacher wrote this child's own monthly fee: one line for it instead of the class's monthly heads
-        if (k.monthly_fee_paisa != null) {
-          const head = classRows.filter((x) => x.monthly).map((x) => x.fee_head_id)
-            .sort((a, b) => (prio.get(a) ?? 100) - (prio.get(b) ?? 100))[0] ?? null;
-          if (Number(k.monthly_fee_paisa) > 0) lines.push({ campus_id: me.campus_id, invoice_id: invoiceOf.get(family)!, student_id: k.id, fee_head_id: head, description: `${head ? headName.get(head) : "Monthly fee"}, ${k.full_name}`, amount_paisa: Number(k.monthly_fee_paisa) });
-          // second child onwards: the sibling concession on the child's own fee too
-          if (sibling && idx > 0 && Number(k.monthly_fee_paisa) > 0) lines.push({ campus_id: me.campus_id, invoice_id: invoiceOf.get(family)!, student_id: k.id, fee_head_id: head, description: `Sibling concession ${sibling}%, ${k.full_name}`, amount_paisa: -Math.round(Number(k.monthly_fee_paisa) * sibling / 100) });
-        }
-        for (const fs of classRows.filter((x) => (x.monthly && k.monthly_fee_paisa == null) || (!x.monthly && oneTime))) {
-          lines.push({ campus_id: me.campus_id, invoice_id: invoiceOf.get(family)!, student_id: k.id, fee_head_id: fs.fee_head_id, description: `${headName.get(fs.fee_head_id)}, ${k.full_name}`, amount_paisa: Number(fs.amount_paisa) });
-          // second child onwards: concession on tuition-type (monthly) heads only
-          if (sibling && idx > 0 && fs.monthly) {
-            lines.push({ campus_id: me.campus_id, invoice_id: invoiceOf.get(family)!, student_id: k.id, fee_head_id: fs.fee_head_id, description: `Sibling concession ${sibling}%, ${k.full_name}`, amount_paisa: -Math.round(Number(fs.amount_paisa) * sibling / 100) });
-          }
-        }
-      });
+    if (!error) {
+      const made = new Map<string, string>((invs ?? []).map((v) => [v.family_id as string, v.id as string]));
+      for (const w of batch) w.invoiceId = made.get(w.family) ?? null;
+      continue;
     }
-    for (let j = 0; j < lines.length; j += 1000) {
-      const { error: e2 } = await supabase.from("invoice_lines").insert(lines.slice(j, j + 1000));
-      if (e2) redirect(`/accounts/setup?error=${encodeURIComponent(e2.message)}`);
+    // one by one: retry taken numbers, reuse a challan another screen just made
+    for (const w of batch) {
+      const made = await insertInvoice(supabase,
+        { campus_id: me.campus_id, family_id: w.family, billing_month: billing, due_on: due }, tag);
+      if (made.error) redirect(`/accounts/setup?error=${encodeURIComponent(`${made.error} Press Make challans again — families already done are skipped and unfinished ones are completed.`)}`);
+      if (made.id) { w.invoiceId = made.id; continue; }
+      const { data: was } = await supabase.from("invoices").select("id")
+        .eq("family_id", w.family).eq("billing_month", billing).maybeSingle();
+      // another screen finished this family meanwhile: leave its lines alone
+      if (was && withLines.has(was.id)) { w.invoiceId = null; w.lines = []; continue; }
+      w.invoiceId = was?.id ?? null;
     }
   }
+
+  // Another screen may have finished some of these while we worked: drop any
+  // challan that has lines now, so its family is never charged twice.
+  for (let i = 0; i < work.length; i += 150) {
+    const ids = work.slice(i, i + 150).map((w) => w.invoiceId).filter(Boolean) as string[];
+    if (!ids.length) continue;
+    const rows = await allRows<{ invoice_id: string }>((a, b) =>
+      supabase.from("invoice_lines").select("invoice_id").in("invoice_id", ids).order("id").range(a, b));
+    const doneNow = new Set(rows.map((r) => r.invoice_id));
+    for (const w of work) if (w.invoiceId && doneNow.has(w.invoiceId)) w.lines = [];
+  }
+  // Lines, one family per insert (atomic per family), a few at a time.
+  const todo = work.filter((w) => w.invoiceId && w.lines.length);
+  const repaired = todo.filter((w) => invoiceOfFamily.has(w.family)).length;
+  let failed = work.filter((w) => !w.invoiceId && w.lines.length).length;
+  let firstError = failed ? "a challan could not be created" : "";
+  for (let i = 0; i < todo.length; i += 8) {
+    const results = await Promise.all(todo.slice(i, i + 8).map(async (w) => {
+      const { error } = await supabase.from("invoice_lines")
+        .insert(w.lines.map((l) => ({ ...l, invoice_id: w.invoiceId! })));
+      return error?.message ?? null;
+    }));
+    for (const e of results) if (e) { failed++; firstError ||= e; }
+  }
   revalidatePath("/accounts");
-  redirect(`/accounts/setup?made=${families.length}&month=${month}`);
+  if (failed) redirect(`/accounts/setup?error=${encodeURIComponent(
+    `${todo.length - failed} challans were completed, but ${failed} could not be finished (${firstError}). Press Make challans again — completed families are skipped and the unfinished ones will be completed. No family is charged twice.`)}`);
+  redirect(`/accounts/setup?made=${todo.length}&month=${month}${repaired ? `&repaired=${repaired}` : ""}${noFee ? `&nofee=${noFee}` : ""}`);
 }
 
 // ---------- Parents paying by wallet ----------
@@ -336,14 +611,19 @@ export async function decideClaim(f: FormData) {
   let receipt = "";
   if (ok) {
     const key = `claim-${id}`;
-    receipt = await nextReceiptNo(supabase);
-    const { error } = await supabase.from("payments").insert({
+    // receipt number allocated with retry, so two confirmations at once never share one
+    const inserted = await insertPayment(supabase, {
       campus_id: me.campus_id, family_id: c!.family_id, invoice_id: c!.invoice_id, amount_paisa: c!.amount_paisa,
-      mode: c!.mode, reference: `TID ${c!.txn_id}`, receipt_no: receipt, received_by: me.id, idempotency_key: key,
-    });
-    if (error && !error.message.includes("payments_idempotency_key_key")) {
+      mode: c!.mode, reference: `TID ${c!.txn_id}`, received_by: me.id, idempotency_key: key,
+    }, "");
+    receipt = inserted.receipt_no;
+    if (inserted.error) {
       await supabase.from("payment_claims").update({ status: "pending", decided_by: null, decided_at: null }).eq("id", id);
-      fail(error.message);
+      fail(inserted.error);
+    }
+    if (inserted.already) {
+      const { data: was } = await supabase.from("payments").select("receipt_no").eq("idempotency_key", key).maybeSingle();
+      receipt = was?.receipt_no ?? receipt;
     }
     const { data: p } = await supabase.from("payments").select("id").eq("idempotency_key", key).maybeSingle();
     if (p) await supabase.from("payment_claims").update({ payment_id: p.id }).eq("id", id);
