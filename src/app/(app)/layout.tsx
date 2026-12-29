@@ -160,7 +160,7 @@ async function PrincipalShell({ me, children }: { me: Awaited<ReturnType<typeof 
   return (
     <div className="ilm min-h-screen">
       <div className="hidden lg:block">
-        <PrincipalSidebar groups={groups} badges={badges} school={schoolName} logo={brand?.logo_url} campus={me.campus_name} year={year.data?.name} name={me.full_name} role={director ? "Director" : me.combined ? "Principal and director" : ROLE_LABEL[me.role]} initials={initials} />
+        <PrincipalSidebar groups={groups} badges={badges} school={schoolName} logo={brand?.logo_url} campus={me.campus_name} year={year.data?.name} name={me.full_name} role={director ? "Director" : me.combined ? "Principal and director" : ROLE_LABEL[me.role]} initials={initials} variant={owner ? "director" : "principal"} />
       </div>
       {/* phone header */}
       <header className="sticky top-0 z-30 flex items-center gap-2.5 border-b-2 border-[#e5e7eb] bg-white px-4 pt-4 pb-2.5 lg:hidden">
@@ -178,7 +178,7 @@ async function PrincipalShell({ me, children }: { me: Awaited<ReturnType<typeof 
         <Link href="/profile" aria-label="My profile"><Avatar name={me.full_name} url={me.avatar_url} size={36} /></Link>
         <form action={signOut}><button type="submit" className="text-[12px] font-extrabold text-[#0369a1] underline">Sign out</button></form>
       </header>
-      <div className="lg:pl-[264px]">
+      <div className={owner ? "lg:pl-[302px]" : "lg:pl-[264px]"}>
         <div className="hidden justify-end gap-3 px-7 pt-4 text-[13px] font-extrabold lg:flex">
           {me.combined && <CampusSwitch campuses={campusList} current={me.campus_id} />}
           {me.combined && (

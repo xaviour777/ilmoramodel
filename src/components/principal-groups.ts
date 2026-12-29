@@ -1,6 +1,6 @@
 // The principal's menu, kept out of the client component so server code can filter it.
 export type PItem = { id: string; href: string; label: string; tile: string; icon: string; also?: string[] };
-export type PGroup = { label: string; items: PItem[] };
+export type PGroup = { label: string; color?: string; items: PItem[] };
 
 export const PRINCIPAL_GROUPS: PGroup[] = [
   { label: "Daily", items: [

@@ -334,3 +334,6 @@ body {
 }
 
 [lang="ur"] { font-family: "Noto Nastaliq Urdu", serif; line-height: 2; }
+
+/* Director V7 sidebar: solid navy, no gradient */
+.dir-side { position: fixed; inset: 0 auto 0 0; z-index: 40; width: 302px; box-sizing: border-box; background: #14213D; padding: 18px 14px; display: flex; flex-direction: column; gap: 4px; overflow-y: auto; }
