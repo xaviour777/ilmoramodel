@@ -30,6 +30,11 @@ export function ReportCardSheet({ c, school, campus, session, section, classTeac
           <img src={c.student.photo_url} alt="" style={{ width: "24mm", height: "32mm", objectFit: "cover", border: "1px solid #000" }} />
         )}
       </div>
+      {c.incomplete && c.exams.length > 0 && (
+        <p style={{ border: "2px solid #000", padding: "2mm 3mm", fontWeight: 800, margin: "0 0 4mm" }}>
+          Incomplete result: {c.entered} of {c.expected} subject marks entered. Missing subjects (shown as –) count as 0 in the percentage, grade and position.
+        </p>
+      )}
       {c.exams.length === 0 ? <p>No published results yet this session.</p> : (
         <table style={{ width: "100%", borderCollapse: "collapse", textAlign: "center" }}>
           <thead>

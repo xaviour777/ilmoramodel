@@ -9,6 +9,7 @@ import { deliverQueued } from "@/lib/deliver";
 import { service, serviceReady } from "@/lib/wa/session";
 import { createClient } from "@/lib/supabase/server";
 import { getMe } from "@/lib/me";
+import { lockedMarksError } from "@/lib/marks-guard";
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 
@@ -79,6 +80,8 @@ export async function saveMarks(formData: FormData) {
   if (rows.some((r) => r.obtained !== null && Number.isNaN(r.obtained))) {
     redirect(`/teacher/marks${q}&error=${encodeURIComponent("Marks must be numbers, or A for absent.")}`);
   }
+  const lockedError = await lockedMarksError(supabase, examId, subjectId, rows.map((r) => r.student_id));
+  if (lockedError) redirect(`/teacher/marks${q}&error=${encodeURIComponent(lockedError)}`);
   const { error } = await supabase.from("marks").upsert(rows, { onConflict: "exam_id,subject_id,student_id" });
   if (error) redirect(`/teacher/marks${q}&error=${encodeURIComponent(error.message)}`);
   revalidatePath("/teacher/marks");

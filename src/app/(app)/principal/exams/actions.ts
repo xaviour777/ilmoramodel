@@ -10,6 +10,7 @@ import { familiesByIds, queueForFamilies } from "@/lib/outbox";
 import { deliverQueued } from "@/lib/deliver";
 import { pushTo } from "@/lib/push";
 import { dayLabel, ordinal, positions, schoolDays } from "@/lib/exam-flow";
+import { examCompleteness, lockedMarksError } from "@/lib/marks-guard";
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 const back = (path: string, error?: string, ok?: string): never => {
@@ -153,6 +154,8 @@ export async function saveOfficeMarks(f: FormData) {
     return [{ campus_id: me.campus_id, exam_id: examId, subject_id: subjectId, student_id: id, obtained: absent ? null : Number(raw), is_absent: absent, entered_by: me.id }];
   });
   if (rows.some((r) => r.obtained !== null && Number.isNaN(r.obtained))) back(to, "Marks must be numbers, or A for absent.");
+  const lockedError = await lockedMarksError(supabase, examId, subjectId, rows.map((r) => r.student_id));
+  if (lockedError) back(to, lockedError);
   const { error } = rows.length ? await supabase.from("marks").upsert(rows, { onConflict: "exam_id,subject_id,student_id" }) : { error: null };
   const next = str(f, "next");
   back(error || !next ? to : next, error?.message, "1");
@@ -173,23 +176,40 @@ export async function sendResults(f: FormData) {
   const per = new Map<string, M[]>();
   for (const m of marks) per.set(m.student_id, [...(per.get(m.student_id) ?? []), m]);
   const sum = (ms: M[]) => ms.reduce((t, m) => t + Number(m.obtained ?? 0), 0);
+  const out = exam!.total_marks;
+  // Percentage and position use ALL of the section's subjects as the
+  // denominator. A missing subject counts as 0 and is flagged incomplete;
+  // it must never raise a child's percentage or position.
+  const { subjectsBySection } = await examCompleteness(supabase, examId);
+  const expectedOf = (k: Kid) => subjectsBySection.get(k.section_id)?.size || (per.get(k.id)?.length ?? 0);
+  const percentOf = (k: Kid) => {
+    const expected = expectedOf(k);
+    return expected ? sum(per.get(k.id) ?? []) / (out * expected) : 0;
+  };
   const pos = new Map<string, number>();
-  for (const s of secs) for (const r of positions(kids.filter((k) => k.section_id === s.id && per.has(k.id)).map((k) => ({ id: k.id, total: sum(per.get(k.id)!) })))) pos.set(r.id, r.pos);
+  for (const s of secs) for (const r of positions(kids.filter((k) => k.section_id === s.id && per.has(k.id)).map((k) => ({ id: k.id, total: percentOf(k) })))) pos.set(r.id, r.pos);
   const sec = new Map(secs.map((s) => [s.id, s]));
   const kidsOf = new Map<string, Kid[]>();
-  for (const k of kids) if (per.has(k.id)) kidsOf.set(k.family_id, [...(kidsOf.get(k.family_id) ?? []), k]);
-  if (!kidsOf.size) back(flowBack(f), "No marks are entered for this exam.");
+  // Every enrolled child in the exam gets a message, including a child with
+  // no marks entered yet, whose result is flagged incomplete below.
+  for (const k of kids) kidsOf.set(k.family_id, [...(kidsOf.get(k.family_id) ?? []), k]);
+  if (!kidsOf.size) back(flowBack(f), "No students are in this exam's classes.");
+  if (!marks.length) back(flowBack(f), "No marks are entered for this exam.");
   const families = await familiesByIds(supabase, [...kidsOf.keys()]);
-  const out = exam!.total_marks;
   // the school's own address (go.modelschool.edu.pk), so the report card link opens with the school's logo
   const h = await headers();
   const site = `https://${h.get("x-school-domain") || h.get("host") || "ilmoramodel-1ils.vercel.app"}`;
   const q = await queueForFamilies(supabase, {
     campusId: me.campus_id, families, kind: "notice",
     text: (fam) => [`${me.campus_name}: ${exam!.name} result`, ...kidsOf.get(fam.id)!.map((k) => {
-      const ms = per.get(k.id)!; const s = sec.get(k.section_id)!; const total = sum(ms);
+      const ms = per.get(k.id) ?? []; const s = sec.get(k.section_id)!; const total = sum(ms);
+      const expected = expectedOf(k);
       const lines = ms.map((m) => `${m.subjects.name}: ${m.is_absent ? "Absent" : `${Number(m.obtained)}/${out}`}`);
-      return `\n${k.full_name} (${s.className}-${s.name})\n${lines.join("\n")}\nTotal ${total}/${out * ms.length} (${Math.round((total / (out * ms.length)) * 100)}%) · ${ordinal(pos.get(k.id) ?? 0)} in class`;
+      const incomplete = expected > ms.length
+        ? `\nIncomplete result: ${ms.length} of ${expected} subject marks entered. Missing subjects count as 0 in the percentage and position.`
+        : "";
+      const position = pos.has(k.id) ? ` · ${ordinal(pos.get(k.id)!)} in class` : " · no position yet (no marks entered)";
+      return `\n${k.full_name} (${s.className}-${s.name})${lines.length ? `\n${lines.join("\n")}` : "\nNo marks entered yet."}\nTotal ${total}/${out * expected} (${Math.round(percentOf(k) * 100)}%)${position}${incomplete}`;
     }), ...kidsOf.get(fam.id)!.map((k) => `\nReport card of ${k.full_name}: ${site}/print/report-card/${k.id}`), "(Open with the parent login.)"].join("\n"),
   });
   if (q.error) back(flowBack(f), q.error);

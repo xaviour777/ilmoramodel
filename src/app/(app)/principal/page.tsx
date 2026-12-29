@@ -46,8 +46,25 @@ export default async function PrincipalToday() {
   const dues = await outstandingNow(supabase, me.is_owner);
 
   // ---------- attendance ----------
-  const series = (days.data ?? []).map((d) => ({ date: d.date as string, rate: Number(d.rate) }));
-  const yesterday = series.filter((d) => d.date < today).at(-1);
+  const series = (days.data ?? []).map((d) => ({ date: d.date as string, rate: Number(d.rate), marked: Number(d.marked ?? 0), present: Number(d.present ?? 0) }));
+  // Calendar school days (Mon-Fri), most recent first. The chart must show these dates
+  // whether or not anyone marked, never just the last marked rows, and weekends are
+  // excluded so a small Saturday/Sunday count cannot inflate the week.
+  const schoolDayDates: string[] = [];
+  for (let i = 0; schoolDayDates.length < 14 && i < 40; i++) {
+    const d = ago(i);
+    const dow = new Date(d + "T00:00:00Z").getUTCDay();
+    if (dow !== 0 && dow !== 6) schoolDayDates.push(d);
+  }
+  const byDate = new Map(series.map((d) => [d.date, d]));
+  const daySlot = (date: string) => {
+    const row = byDate.get(date);
+    return { date, rate: row && row.marked > 0 ? row.present / row.marked : null, marked: row?.marked ?? 0 };
+  };
+  const last7 = schoolDayDates.slice(0, 7).reverse().map(daySlot);
+  const prev7 = schoolDayDates.slice(7, 14).reverse().map(daySlot);
+  const prevSchoolDay = schoolDayDates.find((d) => d < today);
+  const yesterday = prevSchoolDay ? daySlot(prevSchoolDay) : null;
   const total = students.count ?? 0;
   const markedToday = (sectionToday.data ?? []).reduce((t, s) => t + s.marked, 0);
   const presentToday = (sectionToday.data ?? []).reduce((t, s) => t + s.present, 0);
@@ -99,7 +116,11 @@ export default async function PrincipalToday() {
   // ---------- what needs the principal first, most urgent on top ----------
   type Todo = { title: string; detail: string; href: string; action: string; tag: string; tone: "red" | "gray" | "purple" };
   const todo: Todo[] = [];
-  if (markedToday > 0 && unmarked.length > 0) todo.push({ title: `${unmarked.length} section${unmarked.length === 1 ? " hasn't" : "s haven't"} marked attendance`, detail: unmarked.slice(0, 6).map((s) => `${s.cls}-${s.sec}`).join(", "), href: "/principal/classes", action: "Open classes", tag: "Today", tone: "red" });
+  if (unmarked.length > 0) todo.push({
+    title: markedToday === 0 ? "No section has marked attendance today" : `${unmarked.length} section${unmarked.length === 1 ? " hasn't" : "s haven't"} marked attendance`,
+    detail: unmarked.slice(0, 6).map((s) => `${s.cls}-${s.sec}`).join(", ") + (unmarked.length > 6 ? ` +${unmarked.length - 6} more` : ""),
+    href: "/principal/classes", action: "Open classes", tag: "Today", tone: "red",
+  });
   if (!staffMarked) todo.push({ title: "Staff attendance isn't marked for today", detail: `${staffCount.count ?? 0} staff on the list`, href: "/principal/staff", action: "Mark staff", tag: "Staff", tone: "red" });
   if (leave.count) todo.push({ title: `${leave.count} leave request${leave.count === 1 ? "" : "s"} waiting`, detail: "Approve or refuse so classes can be covered", href: "/principal/staff", action: "Review", tag: "Approval", tone: "purple" });
   if (claimCount) todo.push({ title: `${claimCount} JazzCash / Easypaisa payment${claimCount === 1 ? "" : "s"} to confirm`, detail: `${rupees(claimSum)} sent by parents: check the transaction ID and confirm`, href: "/accounts/online", action: "Confirm", tag: "Finance", tone: "gray" });
@@ -121,7 +142,7 @@ export default async function PrincipalToday() {
   const todayTotal = todayBy.cash + todayBy.jazzcash + todayBy.easypaisa;
   const outstanding = Math.max(0, due - paid);
   const longDate = new Date(today + "T00:00:00Z").toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
-  const attDelta = yesterday && markedToday ? rateToday - yesterday.rate : null;
+  const attDelta = yesterday && yesterday.rate != null && markedToday ? rateToday - yesterday.rate : null;
   // classes with the lowest attendance today, so the principal knows where to walk in
   const classRate = classNames.map((c) => {
     const ids = secList.filter((x) => x.classes.name === c).map((x) => x.id);
@@ -133,10 +154,10 @@ export default async function PrincipalToday() {
   // ---------- Prinqo AI home V2: staff + analytics widgets ----------
   const staffLate = (staffToday.data ?? []).filter((s) => s.status === "late").length;
   const staffAway = Math.max(0, staffTotal - staffPresent);
-  const last7 = series.slice(-7);
-  const prev7 = series.slice(-14, -7);
-  const avg = (xs: { rate: number }[]) => (xs.length ? xs.reduce((a, x) => a + x.rate, 0) / xs.length : 0);
+  const markedDays = (xs: typeof last7) => xs.filter((d) => d.rate != null);
+  const avg = (xs: typeof last7) => { const m = markedDays(xs); return m.length ? m.reduce((a, x) => a + x.rate!, 0) / m.length : null; };
   const weekAvg = avg(last7), prevAvg = avg(prev7);
+  const weekMarked = markedDays(last7).length, prevMarked = markedDays(prev7).length;
   const classBars = [...classRate].sort((a, b) => b.rate! - a.rate!).slice(0, 6);
   const feeSlices = [
     { label: "Cash", value: todayBy.cash, color: "#178a4c" },
@@ -147,10 +168,17 @@ export default async function PrincipalToday() {
   const donut = todayTotal
     ? feeSlices.map((s) => { const from = (acc / todayTotal) * 360; acc += s.value; return `${s.color} ${from}deg ${(acc / todayTotal) * 360}deg`; }).join(", ")
     : "#eef1f7 0deg 360deg";
+  const attendanceInsight = markedToday === 0
+    ? "No class has marked attendance yet today, so today's attendance is not known yet."
+    : unmarked.length > 0
+      ? `${secRows.length - unmarked.length} of ${secRows.length} sections have marked attendance; ${unmarked.length} still to mark, so today's full attendance is not known yet.${classRate.length ? ` Lowest marked class so far: ${classRate[0].name} (${pct(classRate[0].rate!)}).` : ""}`
+      : classRate.length && classRate[0].rate! < GOAL
+        ? `All sections have marked. ${classRate[0].name} has the lowest attendance today (${pct(classRate[0].rate!)}).`
+        : "All sections have marked, and every class is at or above 90% today.";
   const insight = [
-    due ? `Is mahinay ki fee ${pct(feeRate)} jama ho chuki hai${outstanding ? `, ${rupees(outstanding)} baqi hai` : ""}.` : "Is mahinay ke challan abhi nahi bane.",
-    classRate.length && classRate[0].rate! < GOAL ? `${classRate[0].name} ki attendance aaj sab se kam hai (${pct(classRate[0].rate!)}).` : "Sab classes ki attendance aaj theek hai.",
-    atRisk.length ? `${atRisk.length} bachchon ke walidain ko call karni hai.` : "Koi bachcha lagataar ghair-haazir nahi hai.",
+    due ? `This month's fees are ${pct(feeRate)} collected${outstanding ? `, with ${rupees(outstanding)} still to come` : ""}.` : "This month's fee challans have not been made yet.",
+    attendanceInsight,
+    atRisk.length ? `Call the parents of ${atRisk.length} student${atRisk.length === 1 ? "" : "s"} with repeated absences.` : "No student has 3 or more absences in the last 3 weeks.",
   ].join(" ");
 
 
@@ -174,8 +202,8 @@ export default async function PrincipalToday() {
 
 {/* Prinqo AI V2: pehle aaj ke kaam, phir staff, phir report */}
       <section className="card">
-        <div className="mb-2.5 flex items-center justify-between"><h2 className="h2">Aaj ke 3 kaam</h2>{todo.length > 3 && <span className="tagx y">{todo.length - 3} aur neeche</span>}</div>
-        {todo.length === 0 && <p className="muted">All clear. Aaj koi kaam baqi nahi hai.</p>}
+        <div className="mb-2.5 flex items-center justify-between"><h2 className="h2">Today&apos;s 3 tasks</h2>{todo.length > 3 && <span className="tagx y">{todo.length - 3} more below</span>}</div>
+        {todo.length === 0 && <p className="muted">All clear. Nothing is left to do today.</p>}
         <div className="flex flex-col gap-2">
           {todo.slice(0, 3).map((t, i) => (
             <Link key={t.title} href={t.href} className="flex min-h-[56px] items-center gap-3 rounded-[16px] border-2 border-[#e5e7eb] bg-white px-3 py-2 text-[14px] font-extrabold hover:bg-[#f8fafc]" style={{ borderLeft: `5px solid ${t.tone === "red" ? "#8F0709" : t.tone === "purple" ? "#e8a13a" : "#2AADE3"}` }}>
@@ -188,60 +216,63 @@ export default async function PrincipalToday() {
       </section>
 
       <section className="card">
-        <div className="mb-2.5 flex items-center justify-between"><h2 className="h2">Staff aaj</h2><Link href="/principal/staff" className="text-[13px] font-extrabold text-[#0369a1]">Sab staff →</Link></div>
+        <div className="mb-2.5 flex items-center justify-between"><h2 className="h2">Staff today</h2><Link href="/principal/staff" className="text-[13px] font-extrabold text-[#0369a1]">All staff →</Link></div>
         <div className="flex flex-wrap items-center gap-4">
           <div className="flex h-[76px] w-[76px] flex-none items-center justify-center rounded-full" style={{ background: `conic-gradient(#178a4c ${staffTotal ? (staffPresent / staffTotal) * 360 : 0}deg, #eef1f7 0deg)` }}>
             <div className="flex h-[58px] w-[58px] items-center justify-center rounded-full bg-white text-[15px] font-black">{staffMarked ? `${staffPresent}/${staffTotal}` : "—"}</div>
           </div>
           <div className="min-w-[200px] flex-1 text-[14px] font-extrabold">
-            {staffMarked ? `${staffPresent} teachers present hain, ${staffAway} away${staffLate ? `, ${staffLate} late aaya` : ""}.` : "Staff attendance abhi mark nahi hui."}
-            <div className="muted mt-1 text-[12.5px] font-bold">{leave.count ? `${leave.count} chhutti ki darkhwast ka faisla baqi hai — approve karte hi substitute suggest hoga.` : "Koi chhutti ki darkhwast baqi nahi hai."}</div>
+            {staffMarked ? `${staffPresent} staff present, ${staffAway} away${staffLate ? `, ${staffLate} late` : ""}.` : "Staff attendance has not been marked yet today."}
+            <div className="muted mt-1 text-[12.5px] font-bold">{leave.count ? `${leave.count} leave request${leave.count === 1 ? "" : "s"} waiting for a decision.` : "No leave requests are waiting."}</div>
           </div>
-          {!!leave.count && <Link href="/principal/staff" className="rounded-full bg-[#8F0709] px-4 py-2 text-[13px] font-black text-white">Faisla karein</Link>}
+          {!!leave.count && <Link href="/principal/staff" className="rounded-full bg-[#8F0709] px-4 py-2 text-[13px] font-black text-white">Decide</Link>}
         </div>
       </section>
 
       <section>
-        <div className="mb-2.5 flex items-center justify-between"><h2 className="h2">School ki report</h2><Link href="/principal/reports" className="text-[13px] font-extrabold text-[#0369a1]">Poori report →</Link></div>
+        <div className="mb-2.5 flex items-center justify-between"><h2 className="h2">School report</h2><Link href="/principal/reports" className="text-[13px] font-extrabold text-[#0369a1]">Full report →</Link></div>
         <div className="grid gap-3.5" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))" }}>
           <div className="card">
-            <div className="text-[14px] font-black">📈 Attendance — pichle 7 din</div>
-            {last7.length ? <>
-              <div className="mt-4 flex h-[96px] items-end gap-2">
-                {last7.map((d, i) => (
-                  <div key={d.date} className="flex flex-1 flex-col items-center gap-1">
-                    <span className="text-[10px] font-black text-[#5a637e]">{Math.round(d.rate * 100)}</span>
-                    <div className="w-full rounded-t-[8px]" style={{ height: `${Math.max(8, d.rate * 72)}px`, background: i === last7.length - 1 ? "linear-gradient(180deg,#ff7a59,#8F0709)" : "linear-gradient(180deg,#2AADE3,#191260)" }} />
-                    <span className="text-[10px] font-bold text-[#7a83a0]">{shortDate(d.date)}</span>
-                  </div>
-                ))}
-              </div>
-              <p className="muted mt-2 text-[12.5px]">Haftay ka average <b className="text-[#141a33]">{pct(weekAvg)}</b>{prev7.length ? <> · pichle haftay se <b className={weekAvg >= prevAvg ? "text-[#178a4c]" : "text-[#b4232a]"}>{weekAvg >= prevAvg ? "▲" : "▼"} {Math.abs((weekAvg - prevAvg) * 100).toFixed(1)}%</b></> : null}</p>
-            </> : <p className="muted mt-2 text-[13px]">Attendance ka data abhi nahi hai.</p>}
+            <div className="text-[14px] font-black">📈 Attendance — last 7 school days</div>
+            <p className="muted mt-0.5 text-[11.5px]">Monday to Friday only. Weekends are excluded, and a day nobody marked is shown as not marked — never as 0% or skipped.</p>
+            <div className="mt-4 flex h-[96px] items-end gap-2">
+              {last7.map((d) => (
+                <div key={d.date} className="flex flex-1 flex-col items-center gap-1">
+                  <span className="text-[10px] font-black text-[#5a637e]">{d.rate == null ? "—" : Math.round(d.rate * 100)}</span>
+                  {d.rate == null
+                    ? <div className="flex w-full items-center justify-center rounded-t-[8px] border-2 border-dashed border-[#cbd5e1] text-[9px] font-black text-[#94a3b8]" style={{ height: 72 }}>No mark</div>
+                    : <div className="w-full rounded-t-[8px]" style={{ height: `${Math.max(8, d.rate * 72)}px`, background: d.date === today ? "#8F0709" : "#191260" }} />}
+                  <span className="text-[10px] font-bold text-[#7a83a0]">{shortDate(d.date)}</span>
+                </div>
+              ))}
+            </div>
+            {weekAvg == null
+              ? <p className="muted mt-2 text-[12.5px]">No attendance was marked on any of the last 7 school days, so there is no average to show.</p>
+              : <p className="muted mt-2 text-[12.5px]">Average of the {weekMarked} marked day{weekMarked === 1 ? "" : "s"}: <b className="text-[#141a33]">{pct(weekAvg)}</b>{prevAvg != null ? <> · vs the previous 7 school days ({prevMarked} marked): <b className={weekAvg >= prevAvg ? "text-[#178a4c]" : "text-[#b4232a]"}>{weekAvg >= prevAvg ? "▲" : "▼"} {Math.abs((weekAvg - prevAvg) * 100).toFixed(1)}%</b></> : <> · no marked days in the previous 7 school days to compare with</>}</p>}
           </div>
 
           <div className="card">
-            <div className="text-[14px] font-black">🏆 Class-wise attendance aaj</div>
+            <div className="text-[14px] font-black">🏆 Class attendance today</div>
             {classBars.length ? classBars.map((c) => (
               <div key={c.name} className="mt-2.5">
                 <div className="flex justify-between text-[12.5px] font-extrabold"><span>{c.name}</span><span className={c.rate! < GOAL ? "text-[#b91c1c]" : ""}>{pct(c.rate!)} · {c.absent} absent</span></div>
                 <div className="mt-1 h-2.5 overflow-hidden rounded-full bg-[#eef1f7]"><div className="h-full rounded-full" style={{ width: `${c.rate! * 100}%`, background: c.rate! >= 0.95 ? "#178a4c" : c.rate! >= GOAL ? "#2AADE3" : c.rate! >= 0.85 ? "#e8a13a" : "#b4232a" }} /></div>
               </div>
-            )) : <p className="muted mt-2 text-[13px]">Aaj kisi class ne attendance mark nahi ki.</p>}
+            )) : <p className="muted mt-2 text-[13px]">No class has marked attendance today yet.</p>}
           </div>
 
           <div className="card">
             <div className="text-[14px] font-black">🎒 Admissions</div>
             <div className="mt-3 flex flex-col gap-1.5">
-              {[{ label: "Poochne aaye", n: admBy("inquiry"), w: 100, bg: "#191260" }, { label: "Test / process mein", n: admBy("test"), w: 76, bg: "#2AADE3" }, { label: "Offer mili", n: admBy("offered"), w: 55, bg: "#e8a13a" }].map((s) => (
+              {[{ label: "Inquiries", n: admBy("inquiry"), w: 100, bg: "#191260" }, { label: "In test / process", n: admBy("test"), w: 76, bg: "#2AADE3" }, { label: "Offer made", n: admBy("offered"), w: 55, bg: "#e8a13a" }].map((s) => (
                 <div key={s.label} className="flex items-center justify-between rounded-[12px] px-3 py-2 text-[13px] font-black text-white" style={{ width: `${s.w}%`, minWidth: 170, background: s.bg }}><span>{s.label}</span><span>{s.n}</span></div>
               ))}
             </div>
-            <p className="muted mt-2 text-[12.5px]">{admInProgress ? `${admInProgress} admissions abhi process mein hain.` : "Abhi koi admission process mein nahi hai."}</p>
+            <p className="muted mt-2 text-[12.5px]">{admInProgress ? `${admInProgress} admission${admInProgress === 1 ? " is" : "s are"} in progress.` : "No admissions are in progress right now."}</p>
           </div>
 
           <div className="card">
-            <div className="text-[14px] font-black">💰 Aaj fee kis tarah aayi</div>
+            <div className="text-[14px] font-black">💰 How fees came in today</div>
             <div className="mt-3 flex items-center gap-4">
               <div className="flex h-[92px] w-[92px] flex-none items-center justify-center rounded-full" style={{ background: `conic-gradient(${donut})` }}>
                 <div className="flex h-[64px] w-[64px] items-center justify-center rounded-full bg-white px-1 text-center text-[12px] font-black">{rupees(todayTotal)}</div>
@@ -250,11 +281,11 @@ export default async function PrincipalToday() {
                 {feeSlices.map((s) => <div key={s.label}><span className="mr-2 inline-block h-2.5 w-2.5 rounded-[3px]" style={{ background: s.color }} />{s.label} · {rupees(s.value)}</div>)}
               </div>
             </div>
-            {due > 0 && <p className="muted mt-2 text-[12.5px]">Is mahinay ki fee <b className="text-[#141a33]">{pct(feeRate)}</b> jama · {rupees(outstanding)} baqi</p>}
+            {due > 0 && <p className="muted mt-2 text-[12.5px]">This month&apos;s fees <b className="text-[#141a33]">{pct(feeRate)}</b> collected · {rupees(outstanding)} still to come</p>}
           </div>
         </div>
-        <div className="mt-3.5 rounded-[18px] p-4 text-white" style={{ background: "linear-gradient(135deg,#191260,#8F0709)" }}>
-          <div className="text-[15px] font-black">✨ Prinqo AI ki raaye</div>
+        <div className="mt-3.5 rounded-[18px] p-4 text-white" style={{ background: "#191260" }}>
+          <div className="text-[15px] font-black">✨ Prinqo AI summary</div>
           <p className="mt-1 text-[13.5px] leading-6 opacity-95">{insight}</p>
         </div>
       </section>
@@ -278,8 +309,8 @@ export default async function PrincipalToday() {
 
       <section className="flex flex-wrap items-stretch gap-4">
         <div id="actions" className="card min-w-0 flex-[1_1_340px] scroll-mt-20">
-          <div className="mb-2.5 flex items-center justify-between"><h2 className="h2">Baqi kaam</h2>{todo.length > 3 && <span className="tagx y">{todo.length - 3} left</span>}</div>
-          {todo.length <= 3 && <p className="muted">Upar walay 3 kaam ke ilawa kuch baqi nahi hai.</p>}
+          <div className="mb-2.5 flex items-center justify-between"><h2 className="h2">Remaining tasks</h2>{todo.length > 3 && <span className="tagx y">{todo.length - 3} left</span>}</div>
+          {todo.length <= 3 && <p className="muted">Nothing is left beyond the 3 tasks above.</p>}
           <div className="flex flex-col gap-2">
             {todo.slice(3).map((t) => (
               <Link key={t.title} href={t.href} className="flex min-h-[50px] items-center gap-2.5 rounded-[14px] border-2 border-[#e5e7eb] bg-white px-2.5 py-1.5 text-[14px] font-extrabold hover:bg-[#f8fafc]">
@@ -298,7 +329,7 @@ export default async function PrincipalToday() {
             <Line label="Absent" value={(markedToday - presentToday).toLocaleString("en-IN")} tone="text-[#b91c1c]" />
             <Line label="Sections marked" value={`${secRows.length - unmarked.length} of ${secRows.length}`} />
           </div>
-          {markedToday > 0 && unmarked.length > 0 && <p className="mt-2.5 text-[13px] font-extrabold text-[#b91c1c]">Not marked: {unmarked.slice(0, 8).map((s) => `${s.cls}-${s.sec}`).join(", ")}{unmarked.length > 8 ? ` +${unmarked.length - 8}` : ""}</p>}
+          {unmarked.length > 0 && <p className="mt-2.5 text-[13px] font-extrabold text-[#b91c1c]">Not marked: {unmarked.slice(0, 8).map((s) => `${s.cls}-${s.sec}`).join(", ")}{unmarked.length > 8 ? ` +${unmarked.length - 8}` : ""}</p>}
           {classRate.length > 0 && <div className="mt-2.5 text-[13px] font-extrabold"><div className="muted mb-1">Lowest today</div>
             {classRate.slice(0, 3).map((c) => <div key={c.name} className="flex justify-between border-t-2 border-[#f1f5f9] py-1.5"><span>{c.name}</span><span className={c.rate! < GOAL ? "text-[#b91c1c]" : ""}>{pct(c.rate!)} · {c.absent} absent</span></div>)}</div>}
         </div>

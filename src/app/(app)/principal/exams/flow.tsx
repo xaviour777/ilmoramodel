@@ -4,7 +4,7 @@ import { fetchAll } from "@/lib/fetch-all";
 import { pct, shortDate, time, todayPK } from "@/lib/format";
 import { Empty } from "@/components/ilm";
 import { dayLabel, hours, positions, timeSaved } from "@/lib/exam-flow";
-import { addPaper, addStandardClasses, createExam, setExamStatus } from "../actions";
+import { addPaper, addStandardClasses, createExam, setExamStatus, unlockExamMarks } from "../actions";
 import { autoDateSheet, remindLateTeachers, sendDateSheet, sendResults } from "./actions";
 
 export type FlowSearch = { term?: string; exam?: string; step?: string; tpl?: string; new?: string; saved?: string };
@@ -215,6 +215,22 @@ async function Steps({ exam, termId, step, base, today }: { exam: Exam; termId: 
     </form>
   );
   const hidden = <><input type="hidden" name="exam_id" value={exam.id} /><input type="hidden" name="term_id" value={termId} /></>;
+  const missing = Math.max(0, need - have);
+  const publishForm = () => (
+    <form action={setExamStatus} className="flex flex-col gap-2">
+      {hidden}<input type="hidden" name="status" value="results" />
+      {missing > 0 && (
+        <label className="flex max-w-[560px] items-start gap-2 rounded-[12px] border-2 border-[#fde68a] bg-[#fffbeb] p-3 text-[13px] font-bold">
+          <input type="checkbox" name="confirm_incomplete" value="1" required className="mt-0.5" />
+          <span>{missing} of {need} marks are still missing. Publish incomplete results anyway — missing subjects count as 0 in percentages and positions, and report cards are flagged incomplete.</span>
+        </label>
+      )}
+      <div className="flex flex-wrap items-center gap-2">
+        <button className="btn" type="submit">{missing > 0 ? `Publish incomplete results (${pct(marksDone)} in)` : "Publish results"}</button>
+        <span className="muted text-[12px]">Publishing locks the marks and parents can see them. If locking fails, results are not published and you will see the error.</span>
+      </div>
+    </form>
+  );
 
   return (
     <section className="card flex flex-col gap-4">
@@ -332,25 +348,20 @@ async function Steps({ exam, termId, step, base, today }: { exam: Exam; termId: 
               </form>
             );
           })()}
-          {exam.status === "marks_entry" && (
-            <div className="flex flex-wrap items-center gap-2">
-              {statusForm("results", marksDone >= 1 ? "Publish results" : `Publish anyway (${pct(marksDone)} in)`, marksDone >= 1)}
-              <span className="muted text-[12px]">Publishing locks the marks and parents can see them.</span>
-            </div>
-          )}
+          {exam.status === "marks_entry" && publishForm()}
         </div>
       )}
 
       {current === "result" && (exam.status !== "results" ? (
         <div className="flex flex-col gap-2">
-          <p className="font-bold">{pct(marksDone)} of marks are in. Publish when ready; marks lock and parents see them.</p>
+          <p className="font-bold">{pct(marksDone)} of marks are in{missing > 0 ? ` — ${missing} still missing` : ""}. Publish when ready; marks lock and parents see them.</p>
+          {publishForm()}
           <div className="flex flex-wrap gap-2">
-            {statusForm("results", "Publish results")}
             <Link href={href("marks")} className="btn-ghost">See missing marks</Link>
           </div>
         </div>
       ) : (
-        <ResultPanel exam={exam} secs={secs} kids={kids} marks={marks} hidden={hidden} />
+        <ResultPanel exam={exam} secs={secs} kids={kids} marks={marks} hidden={hidden} expectedBySection={Object.fromEntries(secs.map((sec) => [sec.id, subjOf(sec).length]))} />
       ))}
       <TimeSaved papers={papers.length} students={kids.length} sheets={need || kids.length * new Set(papers.map((p) => p.subject_id)).size} families={new Set(kids.map((k) => k.family_id)).size} />
     </section>
@@ -417,9 +428,10 @@ function MarksGrid({ cells, examId }: { cells: { sec: { id: string; name: string
   );
 }
 
-async function ResultPanel({ exam, secs, kids, marks, hidden }: {
+async function ResultPanel({ exam, secs, kids, marks, hidden, expectedBySection }: {
   exam: Exam; secs: { id: string; name: string; class_id: string; classes: { name: string; sort: number } }[];
   kids: { id: string; full_name: string; section_id: string }[]; marks: { subject_id: string; student_id: string; obtained: number | null; is_absent: boolean }[]; hidden: React.ReactNode;
+  expectedBySection: Record<string, number>;
 }) {
   const per = new Map<string, { total: number; papers: number; fails: number }>();
   for (const m of marks) {
@@ -428,22 +440,30 @@ async function ResultPanel({ exam, secs, kids, marks, hidden }: {
     per.set(m.student_id, r);
   }
   const sec = new Map(secs.map((s) => [s.id, s]));
-  const withMarks = kids.filter((k) => per.has(k.id)).map((k) => ({ ...k, ...per.get(k.id)!, r: per.get(k.id)!.total / (exam.total_marks * per.get(k.id)!.papers) }));
+  // Denominator is every subject of the section, not only the papers entered:
+  // a missing subject counts as 0, so it can never lift a percentage or position.
+  const withMarks = kids.filter((k) => per.has(k.id)).map((k) => {
+    const mine = per.get(k.id)!;
+    const expected = expectedBySection[k.section_id] || mine.papers;
+    return { ...k, ...mine, expected, incomplete: mine.papers < expected, r: mine.total / (exam.total_marks * expected) };
+  });
   const classes = [...new Map(secs.map((s) => [s.class_id, s.classes.name])).entries()];
-  const passed = withMarks.filter((k) => k.fails === 0).length;
+  const passed = withMarks.filter((k) => k.fails === 0 && !k.incomplete).length;
+  const incompleteKids = withMarks.filter((k) => k.incomplete).length + kids.filter((k) => !per.has(k.id)).length;
   const medal = ["🥇", "🥈", "🥉"];
   return (
     <div className="flex flex-col gap-3">
       <div className="grid gap-2" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))" }}>
         <div className="rounded-[14px] bg-[#f0fdf4] p-3"><div className="kick">Passed all papers</div><div className="text-[24px] font-black text-[#15803d]">{withMarks.length ? pct(passed / withMarks.length) : "—"}</div><div className="muted text-[12px]">{passed} of {withMarks.length}</div></div>
         <div className="rounded-[14px] bg-[#fef2f2] p-3"><div className="kick">Failed 1+ paper</div><div className="text-[24px] font-black text-[#b91c1c]">{withMarks.length - passed}</div><div className="muted text-[12px]">below 33% or absent</div></div>
-        <div className="rounded-[14px] bg-[#eff6ff] p-3"><div className="kick">School average</div><div className="text-[24px] font-black text-[#1d4ed8]">{withMarks.length ? pct(withMarks.reduce((t, k) => t + k.r, 0) / withMarks.length) : "—"}</div></div>
+        <div className="rounded-[14px] bg-[#eff6ff] p-3"><div className="kick">School average</div><div className="text-[24px] font-black text-[#1d4ed8]">{withMarks.length ? pct(withMarks.reduce((t, k) => t + k.r, 0) / withMarks.length) : "—"}</div><div className="muted text-[12px]">missing subjects count as 0</div></div>
       </div>
+      {incompleteKids > 0 && <p className="rounded-[12px] border-2 border-[#fde68a] bg-[#fffbeb] p-3 text-[13px] font-bold">Incomplete results: {incompleteKids} student{incompleteKids === 1 ? " has" : "s have"} missing subject marks. Percentages and positions count missing subjects as 0, and their report cards are flagged incomplete.</p>}
       <div>
         <div className="kick mb-1">Position holders</div>
         <div className="grid gap-2" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))" }}>
           {classes.map(([cid, cname]) => {
-            const top = positions(withMarks.filter((k) => sec.get(k.section_id)?.class_id === cid)).filter((k) => k.pos <= 3);
+            const top = positions(withMarks.filter((k) => sec.get(k.section_id)?.class_id === cid).map((k) => ({ ...k, total: k.r }))).filter((k) => k.pos <= 3);
             return (
               <div key={cid} className="rounded-[14px] border-2 border-[#fde68a] bg-[#fffdf5] p-3">
                 <div className="font-black">{cname}</div>
@@ -453,7 +473,7 @@ async function ResultPanel({ exam, secs, kids, marks, hidden }: {
                     <span>{medal[k.pos - 1]}</span>
                     <Link href={`/principal/students/${k.id}`} className="min-w-0 flex-1 truncate font-bold">{k.full_name}</Link>
                     <span className="muted text-[11px]">{sec.get(k.section_id)?.name}</span>
-                    <b className="tabular-nums">{pct(k.r)}</b>
+                    <b className="tabular-nums">{pct(k.r)}{k.incomplete ? " (incomplete)" : ""}</b>
                   </div>
                 ))}
               </div>
@@ -467,6 +487,16 @@ async function ResultPanel({ exam, secs, kids, marks, hidden }: {
         <Link href={`/principal/exams?tab=results&exam=${exam.id}`} className="btn-ghost">Full analysis</Link>
         <Link href="#report-cards" className="btn-ghost">Report cards</Link>
       </div>
+      <form action={unlockExamMarks} className="flex flex-col gap-2 rounded-[14px] border-2 border-[#fecaca] bg-[#fef2f2] p-3">
+        {hidden}
+        <div className="font-black">Unlock marks for a correction</div>
+        <p className="muted text-[12.5px]">This is the only way to change locked marks. It unpublishes the results and moves the exam back to marks entry at the same time, so parents never see marks changing under a published result. Every mark you then edit is recorded in the marks log (who, when, old to new). Publish again to re-lock.</p>
+        <label className="flex items-start gap-2 text-[13px] font-bold">
+          <input type="checkbox" name="confirm_unlock" value="1" required className="mt-0.5" />
+          <span>I understand this unpublishes the results and unlocks every mark in this exam.</span>
+        </label>
+        <button className="btn-ghost self-start" type="submit">Unlock and unpublish</button>
+      </form>
     </div>
   );
 }
