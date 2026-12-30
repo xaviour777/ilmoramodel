@@ -315,8 +315,8 @@ body {
 .ilm-tile { width: 34px; height: 34px; border-radius: 10px; display: flex; align-items: center; justify-content: center; flex: none; }
 .ilm-badge { margin-left: auto; min-width: 22px; height: 22px; padding: 0 7px; border-radius: 99px; background: #ef4444; color: #fff; font-weight: 900; font-size: 12px; display: flex; align-items: center; justify-content: center; }
 .ilm-grp { font-weight: 900; font-size: 12px; letter-spacing: .1em; text-transform: uppercase; color: #6b7280; padding: 14px 12px 6px; }
-.t-g { background: #dcfce7; color: #16a34a; } .t-o { background: #ffedd5; color: #ea580c; } .t-p { background: #fce7f3; color: #db2777; }
-.t-b { background: #e0f2fe; color: #0284c7; } .t-v { background: #ede9fe; color: #7c3aed; } .t-y { background: #fef9c3; color: #ca8a04; } .t-n { background: #f3f4f6; color: #4b5563; }
+.t-g { background: #16A34A; color: #fff; } .t-o { background: #F97316; color: #fff; } .t-p { background: #DB2777; color: #fff; }
+.t-b { background: #0284C7; color: #fff; } .t-v { background: #7C3AED; color: #fff; } .t-y { background: #D97706; color: #fff; } .t-n { background: #475569; color: #fff; }
 
 /* phone bottom bar */
 .ilm-tabs { position: fixed; inset: auto 0 0 0; z-index: 40; display: flex; gap: 2px; padding: 6px 8px calc(10px + env(safe-area-inset-bottom)); background: #fff; border-top: 2px solid #e5e7eb; }

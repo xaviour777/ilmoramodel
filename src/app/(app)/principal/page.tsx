@@ -164,10 +164,6 @@ export default async function PrincipalToday() {
     { label: "JazzCash", value: todayBy.jazzcash, color: "#2AADE3" },
     { label: "Easypaisa", value: todayBy.easypaisa, color: "#e8a13a" },
   ];
-  let acc = 0;
-  const donut = todayTotal
-    ? feeSlices.map((s) => { const from = (acc / todayTotal) * 360; acc += s.value; return `${s.color} ${from}deg ${(acc / todayTotal) * 360}deg`; }).join(", ")
-    : "#eef1f7 0deg 360deg";
   const attendanceInsight = markedToday === 0
     ? "No class has marked attendance yet today, so today's attendance is not known yet."
     : unmarked.length > 0
@@ -200,15 +196,15 @@ export default async function PrincipalToday() {
         <p className="muted mt-0.5 text-[15px]">{todo.length ? `${todo.length} thing${todo.length === 1 ? "" : "s"} need${todo.length === 1 ? "s" : ""} you today.` : "Nothing urgent right now."} {sub}</p>
       </section>
 
-{/* Prinqo AI V2: pehle aaj ke kaam, phir staff, phir report */}
+{/* Prinqo AI: today's tasks first, then staff, then the school report */}
       <section className="card">
         <div className="mb-2.5 flex items-center justify-between"><h2 className="h2">Today&apos;s 3 tasks</h2>{todo.length > 3 && <span className="tagx y">{todo.length - 3} more below</span>}</div>
         {todo.length === 0 && <p className="muted">All clear. Nothing is left to do today.</p>}
         <div className="flex flex-col gap-2">
           {todo.slice(0, 3).map((t, i) => (
-            <Link key={t.title} href={t.href} className="flex min-h-[56px] items-center gap-3 rounded-[16px] border-2 border-[#e5e7eb] bg-white px-3 py-2 text-[14px] font-extrabold hover:bg-[#f8fafc]" style={{ borderLeft: `5px solid ${t.tone === "red" ? "#8F0709" : t.tone === "purple" ? "#e8a13a" : "#2AADE3"}` }}>
+            <Link key={t.title} href={t.href} className="flex min-h-[56px] items-center gap-3 rounded-[16px] border-2 border-[#e5e7eb] bg-white px-3 py-2 text-[16px] font-extrabold hover:bg-[#f8fafc]" style={{ borderLeft: `5px solid ${t.tone === "red" ? "#8F0709" : t.tone === "purple" ? "#e8a13a" : "#2AADE3"}` }}>
               <span className="flex h-8 w-8 flex-none items-center justify-center rounded-full bg-[#191260] text-[14px] font-black text-white">{i + 1}</span>
-              <span className="min-w-0 flex-1"><span className="block">{t.title}</span><span className="muted block text-[12px]">{t.detail}</span></span>
+              <span className="min-w-0 flex-1"><span className="block">{t.title}</span><span className="muted block text-[13px]">{t.detail}</span></span>
               <span className="flex-none rounded-full bg-[#191260] px-3 py-1.5 text-[12px] font-black text-white">{t.action}</span>
             </Link>
           ))}
@@ -218,9 +214,7 @@ export default async function PrincipalToday() {
       <section className="card">
         <div className="mb-2.5 flex items-center justify-between"><h2 className="h2">Staff today</h2><Link href="/principal/staff" className="text-[13px] font-extrabold text-[#0369a1]">All staff →</Link></div>
         <div className="flex flex-wrap items-center gap-4">
-          <div className="flex h-[76px] w-[76px] flex-none items-center justify-center rounded-full" style={{ background: `conic-gradient(#178a4c ${staffTotal ? (staffPresent / staffTotal) * 360 : 0}deg, #eef1f7 0deg)` }}>
-            <div className="flex h-[58px] w-[58px] items-center justify-center rounded-full bg-white text-[15px] font-black">{staffMarked ? `${staffPresent}/${staffTotal}` : "—"}</div>
-          </div>
+          <div className="flex h-[76px] w-[76px] flex-none items-center justify-center rounded-full bg-[#16A34A] text-[17px] font-black text-white">{staffMarked ? `${staffPresent}/${staffTotal}` : "—"}</div>
           <div className="min-w-[200px] flex-1 text-[14px] font-extrabold">
             {staffMarked ? `${staffPresent} staff present, ${staffAway} away${staffLate ? `, ${staffLate} late` : ""}.` : "Staff attendance has not been marked yet today."}
             <div className="muted mt-1 text-[12.5px] font-bold">{leave.count ? `${leave.count} leave request${leave.count === 1 ? "" : "s"} waiting for a decision.` : "No leave requests are waiting."}</div>
@@ -273,13 +267,15 @@ export default async function PrincipalToday() {
 
           <div className="card">
             <div className="text-[14px] font-black">💰 How fees came in today</div>
-            <div className="mt-3 flex items-center gap-4">
-              <div className="flex h-[92px] w-[92px] flex-none items-center justify-center rounded-full" style={{ background: `conic-gradient(${donut})` }}>
-                <div className="flex h-[64px] w-[64px] items-center justify-center rounded-full bg-white px-1 text-center text-[12px] font-black">{rupees(todayTotal)}</div>
+            <div className="mt-3">
+              <div className="text-[22px] font-black tabular-nums">{rupees(todayTotal)} <span className="muted text-[13px]">taken today</span></div>
+              <div className="mt-2 flex h-4 overflow-hidden rounded-full bg-[#eef2f7]">
+                {feeSlices.filter((x) => x.value > 0).map((x) => <div key={x.label} style={{ width: `${todayTotal ? (x.value / todayTotal) * 100 : 0}%`, background: x.color }} />)}
               </div>
-              <div className="text-[13px] font-extrabold leading-7">
-                {feeSlices.map((s) => <div key={s.label}><span className="mr-2 inline-block h-2.5 w-2.5 rounded-[3px]" style={{ background: s.color }} />{s.label} · {rupees(s.value)}</div>)}
+              <div className="mt-2 text-[14px] font-extrabold leading-7">
+                {feeSlices.map((x) => <div key={x.label}><span className="mr-2 inline-block h-3 w-3 rounded-[3px]" style={{ background: x.color }} />{x.label} · {rupees(x.value)}</div>)}
               </div>
+              {claimCount > 0 && <Link href="/accounts/online" className="mt-1 block text-[13px] font-extrabold text-[#0369a1]">{claimCount} JazzCash / Easypaisa payment{claimCount === 1 ? "" : "s"} ({rupees(claimSum)}) to confirm →</Link>}
             </div>
             {due > 0 && <p className="muted mt-2 text-[12.5px]">This month&apos;s fees <b className="text-[#141a33]">{pct(feeRate)}</b> collected · {rupees(outstanding)} still to come</p>}
           </div>
@@ -315,38 +311,14 @@ export default async function PrincipalToday() {
             {todo.slice(3).map((t) => (
               <Link key={t.title} href={t.href} className="flex min-h-[50px] items-center gap-2.5 rounded-[14px] border-2 border-[#e5e7eb] bg-white px-2.5 py-1.5 text-[14px] font-extrabold hover:bg-[#f8fafc]">
                 <span className={`h-6 w-6 flex-none rounded-lg border-[2.5px] ${t.tone === "red" ? "border-[#fca5a5]" : t.tone === "purple" ? "border-[#c4b5fd]" : "border-[#d1d5db]"}`} />
-                <span className="min-w-0 flex-1"><span className="block">{t.title}</span><span className="muted block text-[12px]">{t.detail}</span></span>
+                <span className="min-w-0 flex-1"><span className="block">{t.title}</span><span className="muted block text-[13px]">{t.detail}</span></span>
                 <span className="flex-none text-[12px] font-black text-[#0369a1] uppercase">{t.action}</span>
               </Link>
             ))}
           </div>
         </div>
 
-        <div className="card min-w-0 flex-[1_1_300px]">
-          <div className="flex items-center justify-between gap-2"><h2 className="h2">Today&apos;s attendance</h2><Link href="/principal/attendance" className="text-[13px] font-extrabold text-[#0369a1]">Open</Link></div>
-          <div className="mt-2 flex flex-col gap-2.5 rounded-[14px] bg-[#f8fafc] p-3.5 text-[14px] font-extrabold">
-            <Line label="Present" value={`${presentToday.toLocaleString("en-IN")} of ${markedToday.toLocaleString("en-IN")}`} tone="text-[#15803d]" />
-            <Line label="Absent" value={(markedToday - presentToday).toLocaleString("en-IN")} tone="text-[#b91c1c]" />
-            <Line label="Sections marked" value={`${secRows.length - unmarked.length} of ${secRows.length}`} />
-          </div>
-          {unmarked.length > 0 && <p className="mt-2.5 text-[13px] font-extrabold text-[#b91c1c]">Not marked: {unmarked.slice(0, 8).map((s) => `${s.cls}-${s.sec}`).join(", ")}{unmarked.length > 8 ? ` +${unmarked.length - 8}` : ""}</p>}
-          {classRate.length > 0 && <div className="mt-2.5 text-[13px] font-extrabold"><div className="muted mb-1">Lowest today</div>
-            {classRate.slice(0, 3).map((c) => <div key={c.name} className="flex justify-between border-t-2 border-[#f1f5f9] py-1.5"><span>{c.name}</span><span className={c.rate! < GOAL ? "text-[#b91c1c]" : ""}>{pct(c.rate!)} · {c.absent} absent</span></div>)}</div>}
-        </div>
-
-        <div className="card min-w-0 flex-[1_1_300px]">
-          <div className="flex items-center justify-between gap-2"><h2 className="h2">Today&apos;s fees</h2><Link href="/accounts/day-close" className="text-[13px] font-extrabold text-[#0369a1]">Day close</Link></div>
-          <div className="mt-2 flex flex-col gap-2.5 rounded-[14px] bg-[#f8fafc] p-3.5 text-[14px] font-extrabold">
-            <Line label="Cash" value={rupees(todayBy.cash)} />
-            <Line label="JazzCash" value={rupees(todayBy.jazzcash)} />
-            <Line label="Easypaisa" value={rupees(todayBy.easypaisa)} />
-            <Line label="Total today" value={rupees(todayTotal)} tone="text-[#15803d]" />
-          </div>
-          {due > 0 && <div className="mt-3"><div className="mb-1 flex justify-between text-[13px] font-extrabold"><span>This month</span><span className="tabular-nums">{rupees(paid)} / {rupees(due)}</span></div>
-            <div className="h-3 overflow-hidden rounded-full bg-[#eef2f7]"><div className="h-full rounded-full" style={{ width: `${Math.min(100, feeRate * 100)}%`, background: feeRate < 0.8 ? "#f59e0b" : "#16a34a" }} /></div></div>}
-          {claimCount > 0 && <Link href="/accounts/online" className="mt-2.5 block text-[13px] font-extrabold text-[#0369a1]">{claimCount} JazzCash / Easypaisa payment{claimCount === 1 ? "" : "s"} ({rupees(claimSum)}) to confirm →</Link>}
-        </div>
-      </section>
+        </section>
 
       {atRisk.length > 0 && <section id="follow-up" className="card scroll-mt-20">
         <div className="mb-2 flex items-center justify-between gap-2">
@@ -387,9 +359,6 @@ function Kp({ href, bg, bd, fg, d, label, value, sub, change, changeLabel }: {
   );
 }
 
-function Line({ label, value, tone = "" }: { label: string; value: string; tone?: string }) {
-  return <div className={`flex items-center justify-between gap-2 ${tone}`}><span>{label}</span><span className="font-black tabular-nums">{value}</span></div>;
-}
 
 async function outstandingNow(supabase: Awaited<ReturnType<typeof createClient>>, owner: boolean) {
   if (owner) {

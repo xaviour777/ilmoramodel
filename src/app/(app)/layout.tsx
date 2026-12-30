@@ -179,7 +179,7 @@ async function PrincipalShell({ me, children }: { me: Awaited<ReturnType<typeof 
         <Link href="/profile" aria-label="My profile"><Avatar name={me.full_name} url={me.avatar_url} size={36} /></Link>
         <form action={signOut}><button type="submit" className="text-[12px] font-extrabold text-[#0369a1] underline">Sign out</button></form>
       </header>
-      <div className={owner ? "lg:pl-[302px]" : "lg:pl-[264px]"}>
+      <div className="lg:pl-[302px]">
         <div className="hidden justify-end gap-3 px-7 pt-4 text-[13px] font-extrabold lg:flex">
           {me.combined && <CampusSwitch campuses={campusList} current={me.campus_id} />}
           {me.combined && (
