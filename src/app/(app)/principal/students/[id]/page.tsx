@@ -77,6 +77,11 @@ export default async function StudentProfile({ params, searchParams }: { params:
           <ClassesTabs current="" />
         </div>
       </div>
+      <section className="card bg-white rounded-2xl border border-[#E2E8F0] border-t-4 border-t-[#0284C7] shadow-sm">
+        <h2 className="h2 text-[22px] font-black text-[#14213D]">Student photo</h2>
+        <p className="muted mb-3 text-[15px]">Upload one photo here. It will show on the student list, result card and admit card.</p>
+        <PhotoUpload kind="student" id={id} campusId={me.campus_id} name={s.full_name} url={(s.photo_url as string | null) ?? null} />
+      </section>
       {sp.error && <div className="notice-bad">{sp.error}</div>}
       {sp.saved === "admitted" && (
         <div className="notice-ok">
@@ -105,7 +110,7 @@ export default async function StudentProfile({ params, searchParams }: { params:
       {tab === "documents" && <Documents id={id} docs={docs ?? []} today={today} />}
       {tab === "certificates" && <Certificates id={id} sp={sp} isAdmin={me.role !== "accountant"} studying={studying} />}
       {tab === "status" && <StatusTab id={id} status={s.status} />}
-      {tab === "profile" && <Profile s={s} fam={fam} id={id} campusId={me.campus_id} />}
+      {tab === "profile" && <Profile s={s} fam={fam} id={id} />}
     </>
   );
 }
@@ -444,7 +449,7 @@ async function StatusTab({ id, status }: { id: string; status: string }) {
   );
 }
 
-async function Profile({ s, fam, id, campusId }: { s: Stu; fam: Fam; id: string; campusId: string }) {
+async function Profile({ s, fam, id }: { s: Stu; fam: Fam; id: string }) {
   const supabase = await createClient();
   const [{ data: sections }, { data: siblings }] = await Promise.all([
     supabase.from("sections").select("id, name, classes(name, sort)"),
@@ -507,7 +512,6 @@ async function Profile({ s, fam, id, campusId }: { s: Stu; fam: Fam; id: string;
           <span className={`pill ${missing.length ? "pill-orange" : "pill-green"}`}>{missing.length ? `${missing.length} missing for the board form` : "Ready for the board form"}</span>
         </div>
         {missing.length > 0 && <p className="text-sm font-bold" style={{ color: "var(--orange-ink)" }}>Missing: {missing.join(", ")}.</p>}
-        <PhotoUpload kind="student" id={id} campusId={campusId} name={s.full_name} url={(s.photo_url as string | null) ?? null} />
         <input type="hidden" name="student_id" value={id} />
         <div className="grid gap-3 md:grid-cols-3">
           <label className="field">Father&apos;s name<input className="input" name="father_name" defaultValue={v("father_name")} /></label>

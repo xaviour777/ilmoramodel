@@ -6,6 +6,7 @@ import { NoticesList } from "@/components/notices-list";
 import { LiveRefresh } from "@/components/live-refresh";
 import { ChildSwitch, ParentTabs } from "@/components/family-tabs";
 import { familyUrdu, KID_SELECT, type Kid } from "@/lib/learning";
+import { PhotoUpload } from "@/components/photo-upload";
 
 // My Child Today: one screen a parent understands in 30 seconds.
 export default async function ParentHome({ searchParams }: { searchParams: Promise<{ child?: string }> }) {
@@ -35,6 +36,13 @@ export default async function ParentHome({ searchParams }: { searchParams: Promi
       <GetStarted role="parent" />
       <ChildSwitch kids={list} current={child?.id} path="/parent" />
       {child ? <ChildToday kid={child} ur={ur} due={due} challan={invoice ?? null} /> : <p className="muted">No children linked to your account yet. Please contact the school office.</p>}
+      {child && (
+        <section className="card bg-white rounded-2xl border border-[#E2E8F0] border-t-4 border-t-[#0284C7] shadow-sm">
+          <h2 className="h2 text-[22px] font-black text-[#14213D]">Child photo</h2>
+          <p className="muted mb-3 text-[15px]">Add a clear photo of {child.full_name}. The school will use it on the result card and admit card.</p>
+          <PhotoUpload kind="student" id={child.id} campusId={child.campus_id ?? me.campus_id} name={child.full_name} url={child.photo_url ?? null} />
+        </section>
+      )}
       <NoticesList />
     </>
   );
