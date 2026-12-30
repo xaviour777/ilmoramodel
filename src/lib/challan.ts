@@ -1,6 +1,6 @@
 import type { createClient } from "@/lib/supabase/server";
 import { todayPK } from "@/lib/format";
-import { familyMath, loadDiscountSettings, loadFamilyDiscounts, siblingPercentFor } from "@/lib/discounts";
+import { familyMath, loadDiscountSettings, loadFamilyDiscounts, percentRule, ruleLabel, siblingRuleFor } from "@/lib/discounts";
 
 type Supabase = Awaited<ReturnType<typeof createClient>>;
 type DbError = { message: string; code?: string } | null;
@@ -116,12 +116,14 @@ export async function firstChallan(supabase: Supabase, me: { campus_id: string; 
       basePaisa: k.id === p.studentId ? monthlyBase : Number(k.monthly_fee_paisa) || 0,
       custom: !!(k as { custom_fee?: boolean }).custom_fee,
     }));
-    const mine = familyMath(rows, siblingPercentFor(fam, settings.siblingPercent), fam?.familyPercent ?? 0)
+    const sibRule = siblingRuleFor(fam, settings.siblingRule);
+    const famRule = fam?.familyRule ?? percentRule(0);
+    const mine = familyMath(rows, sibRule, famRule)
       .find((r) => r.id === p.studentId);
     if (mine && mine.siblingOffPaisa > 0)
-      firstLines.push({ campus_id: me.campus_id, invoice_id: invoiceId as string, student_id: p.studentId, fee_head_id: null, description: `Sibling discount ${siblingPercentFor(fam, settings.siblingPercent)}%, ${p.studentName}`, amount_paisa: -mine.siblingOffPaisa });
+      firstLines.push({ campus_id: me.campus_id, invoice_id: invoiceId as string, student_id: p.studentId, fee_head_id: null, description: `${ruleLabel("Sibling", sibRule)}, ${p.studentName}`, amount_paisa: -mine.siblingOffPaisa });
     if (mine && mine.familyOffPaisa > 0)
-      firstLines.push({ campus_id: me.campus_id, invoice_id: invoiceId as string, student_id: p.studentId, fee_head_id: null, description: `Family discount ${fam?.familyPercent}%, ${p.studentName}`, amount_paisa: -mine.familyOffPaisa });
+      firstLines.push({ campus_id: me.campus_id, invoice_id: invoiceId as string, student_id: p.studentId, fee_head_id: null, description: `${ruleLabel("Family", famRule)}, ${p.studentName}`, amount_paisa: -mine.familyOffPaisa });
   } catch { /* discounts not switched on yet */ }
   const { error } = await supabase.from("invoice_lines").insert(firstLines);
   return { error: error?.message, invoiceId };
@@ -163,7 +165,7 @@ export async function monthFeeLines(supabase: Supabase, familyId: string) {
     basePaisa: k.monthly_fee_paisa != null ? Number(k.monthly_fee_paisa)
       : (structures ?? []).filter((x) => x.class_id === k.sections?.class_id).reduce((t, x) => t + Number(x.amount_paisa), 0),
     custom: !!k.custom_fee,
-  })), siblingPercentFor(fam, settings.siblingPercent), fam?.familyPercent ?? 0);
+  })), siblingRuleFor(fam, settings.siblingRule), fam?.familyRule ?? percentRule(0));
   list.forEach((k, idx) => {
     const child = `${k.full_name}${k.sections ? ` (${k.sections.classes.name}-${k.sections.name})` : ""}`;
     if (k.monthly_fee_paisa != null) {
@@ -175,9 +177,9 @@ export async function monthFeeLines(supabase: Supabase, familyId: string) {
     }
     const r = math[idx];
     if (r.siblingOffPaisa > 0)
-      lines.push({ student_id: k.id, fee_head_id: null, description: `Sibling discount ${siblingPercentFor(fam, settings.siblingPercent)}%, ${k.full_name}`, amount_paisa: -r.siblingOffPaisa, child });
+      lines.push({ student_id: k.id, fee_head_id: null, description: `${ruleLabel("Sibling", siblingRuleFor(fam, settings.siblingRule))}, ${k.full_name}`, amount_paisa: -r.siblingOffPaisa, child });
     if (r.familyOffPaisa > 0)
-      lines.push({ student_id: k.id, fee_head_id: null, description: `Family discount ${fam?.familyPercent}%, ${k.full_name}`, amount_paisa: -r.familyOffPaisa, child });
+      lines.push({ student_id: k.id, fee_head_id: null, description: `${ruleLabel("Family", fam?.familyRule ?? percentRule(0))}, ${k.full_name}`, amount_paisa: -r.familyOffPaisa, child });
   });
   return lines;
 }
