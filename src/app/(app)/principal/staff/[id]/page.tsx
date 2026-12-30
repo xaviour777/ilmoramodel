@@ -56,7 +56,7 @@ export default async function StaffRecord({ params, searchParams }: { params: Pr
   if (!p || !["principal", "teacher", "accountant", "owner"].includes(p.role)) notFound();
   const adv = advanceState((advances ?? []) as never, (salaries ?? []).reduce((t, s) => t + Number(s.advance_cut_paisa), 0));
   const count = (st: string) => (att ?? []).filter((a) => a.status === st).length;
-  const classOf = ((sections ?? []) as unknown as { name: string; classes: { name: string } }[]).map((s) => `${s.classes.name}-${s.name}`).join(", ");
+  const classOf = ((sections ?? []) as unknown as { name: string; classes: { name: string } | null }[]).map((s) => `${s.classes?.name ?? "Class"}-${s.name}`).join(", ");
   const missing = [!d?.cnic && "CNIC", !d?.date_of_birth && "date of birth", !d?.qualification && "qualification", !d?.joining_date && "joining date",
     !Number(d?.basic_salary_paisa) && "salary", d?.pay_mode === "bank" && !d?.account_no && "bank account"].filter(Boolean) as string[];
 
@@ -77,7 +77,7 @@ export default async function StaffRecord({ params, searchParams }: { params: Pr
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         <div className="tile"><span className="muted">This month</span><b>{count("absent")} absent</b><span className="muted text-xs">{count("late")} late · {count("leave")} leave</span></div>
-        <div className="tile"><span className="muted">Salary</span><b>{rupees(Number(d?.basic_salary_paisa ?? 0) + Number(d?.allowance_paisa ?? 0))}</b><span className="muted text-xs">{d ? PAY_MODE[d.pay_mode] : "not set"}</span></div>
+        <div className="tile"><span className="muted">Salary</span><b>{rupees(Number(d?.basic_salary_paisa ?? 0) + Number(d?.allowance_paisa ?? 0))}</b><span className="muted text-xs">{d?.pay_mode ? PAY_MODE[d.pay_mode] ?? d.pay_mode : "not set"}</span></div>
         <div className="tile"><span className="muted">Advance still owed</span><b>{rupees(adv.owed)}</b><span className="muted text-xs">{adv.dueNow ? `${rupees(adv.dueNow)} cut next salary` : "nothing to cut"}</span></div>
         <div className="tile"><span className="muted">Record</span><b>{missing.length ? `${missing.length} missing` : "Complete"}</b><span className="muted text-xs">{missing.join(", ") || "all filled"}</span></div>
       </div>
@@ -164,7 +164,7 @@ export default async function StaffRecord({ params, searchParams }: { params: Pr
                 <label className="field">Email for login<input className="input" name="email" type="email" defaultValue={p.email ?? ""} /></label>
               </div>
               {p.role !== "principal" && p.role !== "owner" && (
-                <label className="field">Role<select className="input" name="role" defaultValue={p.role}><option value="teacher">Teaching Staff</option><option value="non_teaching">Non-Teaching Staff</option><option value="accountant">Admin</option><option value="principal">Principal</option></select></label>
+                <label className="field">Role<select className="input" name="role" defaultValue={d?.staff_category === "non_teaching" ? "non_teaching" : p.role}><option value="teacher">Teaching Staff</option><option value="non_teaching">Non-Teaching Staff</option><option value="accountant">Admin</option><option value="principal">Principal</option></select></label>
               )}
               <label className="flex items-center gap-2.5 text-sm font-extrabold"><input type="checkbox" name="is_active" defaultChecked={p.is_active} className="h-5 w-5" /> Working here now</label>
               <button className="btn self-start" type="submit">Save</button>
