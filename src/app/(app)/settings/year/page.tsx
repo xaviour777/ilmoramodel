@@ -39,20 +39,20 @@ export default async function SchoolYearPage({ searchParams }: { searchParams: P
 
   return (
     <>
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <div className="kick">Money</div><h1 className="h1">School year</h1>
-          <p className="muted text-base">The session and its terms, the grades on report cards, and moving every class up at the end of the year.</p>
-        </div>
+      <div className="flex flex-wrap items-start gap-5">
         <SettingsTabs current="year" />
-      </div>
+        <div className="flex min-w-0 flex-[4_1_520px] flex-col gap-5">
+        <div>
+          <div className="kick">Settings</div><h1 className="h1">School Year &amp; Terms</h1>
+          <p className="muted text-base">Start here. Set the session first, then its terms. Exams, report cards and promotion all use this page.</p>
+        </div>
       {sp.error && <div className="notice-bad">{sp.error}</div>}
       {promoted ? <div className="notice-ok">{promoted} students moved up.</div> : sp.saved && <div className="notice-ok">Saved.</div>}
 
-      <div className="grid gap-5 xl:grid-cols-2 xl:items-start">
-        <section className="card">
+      <div className="grid gap-5 2xl:grid-cols-2 2xl:items-start">
+        <section className="card" id="session" style={{ borderTop: "6px solid #F97316" }}>
           <div className="flex items-baseline justify-between gap-2">
-            <h2 className="h2">Session</h2>
+            <h2 className="h2" style={{ fontSize: 24 }}>1. Session (school year)</h2>
             {current && <span className="pill pill-green">{current.name} is current</span>}
           </div>
           {(sessions ?? []).map((s) => (
@@ -74,8 +74,8 @@ export default async function SchoolYearPage({ searchParams }: { searchParams: P
           <p className="muted">Report cards and the Exams page use the current session.</p>
         </section>
 
-        <section className="card">
-          <h2 className="h2">Terms{current ? ` in ${current.name}` : ""}</h2>
+        <section className="card" id="terms" style={{ borderTop: "6px solid #2563EB" }}>
+          <h2 className="h2" style={{ fontSize: 24 }}>2. Terms{current ? ` in ${current.name}` : ""}</h2><p className="muted mt-1 text-[15px]">Exams are made inside a term, so add the terms before exam season.</p>
           {!current && <p className="muted">Make a session current first.</p>}
           {currentTerms.length === 0 && current && <p className="muted">No terms yet. Exams are made inside a term.</p>}
           {currentTerms.map((t) => (
@@ -98,8 +98,8 @@ export default async function SchoolYearPage({ searchParams }: { searchParams: P
           )}
         </section>
 
-        <section className="card">
-          <h2 className="h2">Grades on report cards</h2>
+        <section className="card" id="grading" style={{ borderTop: "6px solid #0284C7" }}>
+          <h2 className="h2" style={{ fontSize: 24 }}>3. Grades on report cards</h2>
           <p className="muted">Each grade with the lowest percent that earns it. Anything below the last one is F.</p>
           {(scales ?? []).map((g) => (
             <form key={g.id} action={saveGradingScale} className="flex flex-col gap-2">
@@ -122,8 +122,8 @@ export default async function SchoolYearPage({ searchParams }: { searchParams: P
           )}
         </section>
 
-        <form action={promoteStudents} className="card">
-          <h2 className="h2">Move classes up</h2>
+        <form action={promoteStudents} className="card" id="promotion" style={{ borderTop: "6px solid #DB2777" }}>
+          <h2 className="h2" style={{ fontSize: 24 }}>4. Move classes up (promotion)</h2>
           <p className="muted">Once final results are published, pick where each class goes. Students who pass out of the top class are marked as left; their fee record stays.</p>
           <div className="flex flex-col gap-2">
             {secs.filter((s) => size.get(s.id)).map((s) => (
@@ -142,6 +142,8 @@ export default async function SchoolYearPage({ searchParams }: { searchParams: P
           <p className="muted">Kept back students: change their class on their Students page afterwards. Make next year&apos;s session current after this.</p>
         </form>
       </div>
+      </div>
+    </div>
     </>
   );
 }

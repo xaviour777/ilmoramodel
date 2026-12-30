@@ -22,20 +22,20 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
   ]);
   return (
     <>
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="h1">My profile</h1>
-          <p className="muted text-base">{ROLE[me.role]} · {me.campus_name}</p>
-        </div>
+      <div className="flex flex-wrap items-start gap-5">
         {(me.role === "principal" || me.role === "owner") && <SettingsTabs current="profile" />}
-      </div>
+        <div className="flex min-w-0 flex-[4_1_520px] flex-col gap-5">
+        <div>
+          <div className="kick">My Profile</div><h1 className="h1">My profile</h1>
+          <p className="muted text-base">{ROLE[me.role]} · {me.campus_name}. Your photo, password and school record, all in one place.</p>
+        </div>
       {sp.error && <div className="notice-bad">{sp.error}</div>}
       {sp.saved === "details" && <div className="notice-ok">Saved.</div>}
       {sp.saved === "record" && <div className="notice-ok">Your record is saved. The principal sees it on your staff page.</div>}
       {sp.saved === "password" && <div className="notice-ok">Password changed. Use the new one next time you sign in.</div>}
-      <div className="grid gap-5 xl:grid-cols-2 xl:items-start">
+      <div className="grid gap-5 2xl:grid-cols-2 2xl:items-start">
         <section className="card">
-          <h2 className="h2">Photo and details</h2>
+          <h2 className="h2" style={{ fontSize: 24 }}>Photo and details</h2><p className="muted mt-1 text-[15px]">This name and photo show to teachers, students and parents.</p>
           <AvatarUpload name={p?.full_name ?? me.full_name} url={p?.avatar_url ?? null} />
           <form action={saveProfile} className="flex flex-col gap-3">
             <label className="field">Full name<input className="input" name="full_name" required defaultValue={p?.full_name ?? ""} /></label>
@@ -45,14 +45,14 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
           </form>
         </section>
         <form action={changePassword} className="card" data-guide="password">
-          <h2 className="h2">Change password</h2>
+          <h2 className="h2" style={{ fontSize: 24 }}>Change password</h2><p className="muted mt-1 text-[15px]">At least 8 characters. You stay signed in here.</p>
           <label className="field">New password<input className="input" name="password" type="password" autoComplete="new-password" minLength={8} required /></label>
           <label className="field">New password again<input className="input" name="confirm" type="password" autoComplete="new-password" minLength={8} required /></label>
           <button className="btn self-start" type="submit">Change password</button>
         </form>
         {staff && me.role !== "owner" && (
           <form action={saveMyRecord} className="card flex flex-col gap-3" data-guide="my-record">
-            <h2 className="h2">My school record</h2>
+            <h2 className="h2" style={{ fontSize: 24 }}>My school record</h2>
             <p className="muted text-sm">Fill this once. The principal sees it on your staff page.</p>
             <div className="grid gap-3 sm:grid-cols-2">
               <label className="field">CNIC<input className="input" name="cnic" inputMode="numeric" defaultValue={d?.cnic ?? ""} placeholder="35202-1234567-1" /></label>
@@ -67,7 +67,7 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
             <label className="field">Address<input className="input" name="address" defaultValue={d?.address ?? ""} /></label>
             <label className="field">University / board and year<input className="input" name="education" defaultValue={d?.education ?? ""} placeholder="University of the Punjab, 2016" /></label>
             <label className="field">Last school (if any)<input className="input" name="experience" defaultValue={d?.experience ?? ""} placeholder="City School, Science teacher, 2016-2020" /></label>
-            <h3 className="font-black">Salary account</h3>
+            <h3 className="text-[18px] font-black" style={{ color: "#16A34A" }}>Salary account</h3><p className="muted text-[14px]">Where your salary is paid. Only the office and principal see this.</p>
             <div className="grid gap-3 sm:grid-cols-2">
               <label className="field">Paid by<select className="input" name="pay_mode" defaultValue={d?.pay_mode ?? "bank"}>{Object.entries(PAY_MODE).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
               <label className="field">Bank<input className="input" name="bank_name" defaultValue={d?.bank_name ?? ""} placeholder="Meezan Bank" /></label>
@@ -81,7 +81,7 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
         )}
         {staff && (slips ?? []).length > 0 && (
           <section className="card">
-            <h2 className="h2">My payslips</h2>
+            <h2 className="h2" style={{ fontSize: 24 }}>My payslips</h2>
             {(slips ?? []).map((s) => (
               <div key={s.id} className="flex justify-between gap-2 text-sm font-bold">
                 <span>{new Date(s.month + "T00:00:00Z").toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" })}</span>
@@ -91,6 +91,8 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
           </section>
         )}
       </div>
+      </div>
+    </div>
     </>
   );
 }

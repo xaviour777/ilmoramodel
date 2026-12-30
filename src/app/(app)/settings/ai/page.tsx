@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { SettingsTabs } from "@/components/settings-tabs";
 import { requireRole } from "@/lib/me";
 import { createClient } from "@/lib/supabase/server";
@@ -48,21 +49,22 @@ export default async function AiSettingsPage({ searchParams }: { searchParams: P
 
   return (
     <>
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <div className="kick">Money</div><h1 className="h1">AI</h1>
-          <p className="muted text-base">{me.campus_name}: choose the AI company, paste its key, and set how much it may spend each day. When the limit is reached, AI stops until tomorrow and the app goes back to Demo AI.</p>
-        </div>
+      <div className="flex flex-wrap items-start gap-5">
         <SettingsTabs current="ai" />
-      </div>
+        <div className="flex min-w-0 flex-[4_1_520px] flex-col gap-5">
+        <div>
+          <div className="kick">Settings</div><h1 className="h1">AI</h1>
+          <p className="muted text-base">{me.campus_name}: choose the AI company and set how much it may spend each day. When the limit is reached, AI stops until tomorrow and the app goes back to Demo AI.</p>
+          <div className="mt-3 flex flex-wrap gap-2.5"><Link href="/principal/ai" className="btn-ghost">AI features: what AI can do</Link></div>
+        </div>
       {sp.error && <div className="notice-bad">{sp.error}</div>}
       {sp.saved && <div className="notice-ok">Saved.</div>}
       {sp.tested && <div className="notice-ok">AI answered: &ldquo;{sp.tested}&rdquo;</div>}
 
-      <div className="grid gap-5 xl:grid-cols-2 xl:items-start">
+      <div className="grid gap-5 2xl:grid-cols-2 2xl:items-start">
         <section className="card">
           <div className="flex items-baseline justify-between gap-2">
-            <h2 className="h2">Today&apos;s spend</h2>
+            <h2 className="h2" style={{ fontSize: 24 }}>Today&apos;s spend</h2>
             <span className={`pill ${state === "On" ? "pill-green" : "pill-gray"}`}>{state}</span>
           </div>
           <div className="text-3xl font-black">{usd(spentToday)} <span className="muted text-base">of {usd(budget)} · {callsToday} calls</span></div>
@@ -82,7 +84,7 @@ export default async function AiSettingsPage({ searchParams }: { searchParams: P
         </section>
 
         <section className="card">
-          <h2 className="h2">This month by job</h2>
+          <h2 className="h2" style={{ fontSize: 24 }}>This month by job</h2>
           {byFeature.size === 0 && <p className="muted">No AI calls this month yet.</p>}
           <table className="w-full text-sm">
             <tbody>
@@ -107,8 +109,8 @@ export default async function AiSettingsPage({ searchParams }: { searchParams: P
           )}
         </section>
 
-        <section className="card xl:col-span-2">
-          <h2 className="h2">AI company and model</h2>
+        <section className="card 2xl:col-span-2">
+          <h2 className="h2" style={{ fontSize: 24 }}>AI company and model</h2><p className="muted mt-1 text-[15px]">Switch AI on, pick the company and model, then Save. The key and prices are in Advanced below.</p>
           <form action={saveAi} className="flex flex-col gap-3">
             <label className="flex items-center gap-2.5 text-sm font-extrabold"><input type="checkbox" name="enabled" defaultChecked={s?.enabled ?? false} className="h-5 w-5" /> Use real AI (homework tutor, paper checking, notice writer)</label>
             <div className="grid gap-3 md:grid-cols-2">
@@ -124,6 +126,9 @@ export default async function AiSettingsPage({ searchParams }: { searchParams: P
                 </datalist>
               </label>
             </div>
+            <details className="rounded-[14px] border-2 border-[#CBD5E1] p-3.5">
+              <summary className="cursor-pointer text-[16px] font-black" style={{ color: "#DB2777" }}>Advanced: API key, prices and photo reading</summary>
+              <div className="mt-3 flex flex-col gap-3">
             <label className="field">API key for the company above ({keyTail.has(provider) ? `saved, ends in ${keyTail.get(provider)}` : "not saved"})
               <input className="input" name="api_key" type="password" autoComplete="off" placeholder="Paste to save or replace" />
             </label>
@@ -135,6 +140,8 @@ export default async function AiSettingsPage({ searchParams }: { searchParams: P
             </div>
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="vision" defaultChecked={s?.vision ?? true} /> This model can read photos (only asked for a model not in the list below)</label>
             <p className="muted text-sm">When you change the model, clear both price boxes so the list price for the new model is used. Check prices on the company&apos;s website; they change.</p>
+              </div>
+            </details>
             <div className="flex flex-wrap gap-2">
               <button className="btn">Save</button>
             </div>
@@ -158,6 +165,8 @@ export default async function AiSettingsPage({ searchParams }: { searchParams: P
           </details>
         </section>
       </div>
+      </div>
+    </div>
     </>
   );
 }
