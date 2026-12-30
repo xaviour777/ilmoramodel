@@ -14,15 +14,18 @@ export default async function RegisterPage() {
   const { data } = brand ? await supabase.rpc("signup_info", { p_domain: await schoolDomain() }) : { data: null };
   const info = data as { school: string; campuses: { id: string; name: string; classes: { id: string; name: string }[] }[] } | null;
   return (
-    <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center gap-6 px-4 py-10">
+    <main className="flex min-h-screen flex-col justify-center bg-[#14213D] px-4 py-10" style={{ borderTop: "10px solid #C8102E" }}>
+      <div className="mx-auto flex w-full max-w-md flex-col gap-6">
       <div className="text-center">
-        <div className="text-3xl font-black tracking-tight" style={{ color }}>{brand?.name ?? "Prinqo AI"}</div>
-        <p className="muted mt-2 text-base">Parents and students: ask for your login here. The principal checks it first.</p>
+        <div className="text-4xl font-black tracking-tight text-white">{brand?.name ?? "Prinqo AI"}</div>
+        <p className="mt-2 text-lg font-black text-white">Your seat is saved.</p>
+        <p className="mt-1 text-base font-semibold text-white/80">Parents and students: ask for your login here. The principal checks it first.</p>
       </div>
       {info?.campuses?.length
         ? <SignupForm campuses={info.campuses} color={color} />
-        : <div className="card"><p className="muted">Sign-up opens on your school&apos;s own web address. Ask the school office for the link.</p></div>}
-      <p className="muted text-center text-sm"><Link href="/login" className="underline">Back to sign in</Link></p>
+        : <div className="rounded-3xl border-2 border-[#E2E8F0] bg-white p-6 text-base font-bold text-[#475569]" style={{ borderTop: "8px solid #F97316" }}>Sign-up opens on the web address of your school. Ask the school office for the link.</div>}
+      <p className="text-center text-base font-semibold text-white/85"><Link href="/login" className="font-black text-white underline">Back to sign in</Link></p>
+      </div>
     </main>
   );
 }

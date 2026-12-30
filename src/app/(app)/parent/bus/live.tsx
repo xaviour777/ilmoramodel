@@ -31,14 +31,14 @@ export function LiveBus({ student, initial }: { student: string; initial: BusLiv
   return (
     <>
       {bus.dist_m != null && (
-        <div className={`rounded-xl p-3 font-black ${bus.dist_m < 150 ? "bg-[#dcfce7] text-[#166534]" : "bg-[#dbeafe] text-[#1e3a8a]"}`}>
+        <div className={`rounded-2xl p-4 text-lg font-black text-white ${bus.dist_m < 150 ? "bg-[#16A34A]" : "bg-[#2563EB]"}`}>
           {bus.dist_m < 150 ? "The van is at your stop now." : `About ${bus.eta_min} min away · ${km(bus.dist_m)} from ${bus.stop ?? "your stop"}`}
         </div>
       )}
       <VanMap vans={[{ id: "van", name: "Van", lat: bus.lat, lng: bus.lng, trail: bus.trail }]} stops={stop} height={300} />
-      <p className="muted text-sm">
+      <p className="text-base font-semibold text-[#475569]">
         {stale ? `No new location since ${hhmm(bus.seen_at)}. The driver's phone may have lost signal.` : `Updated ${hhmm(bus.seen_at)}. The van moves on the map by itself.`}
-        {" "}<a className="underline" href={`https://www.google.com/maps?q=${bus.lat},${bus.lng}`} target="_blank" rel="noreferrer">Open in Google Maps</a>
+        {" "}<a className="font-black text-[#2563EB] underline" href={`https://www.google.com/maps?q=${bus.lat},${bus.lng}`} target="_blank" rel="noreferrer">Open in Google Maps</a>
       </p>
     </>
   );
