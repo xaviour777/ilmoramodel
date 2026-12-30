@@ -10,7 +10,7 @@ import { allRows, familiesByIds, queueForFamilies, type FamilyContact } from "@/
 import { deliverQueued, loadMessagingConfig, readyChannels } from "@/lib/deliver";
 import { challanTag } from "@/lib/challan";
 import { claimMoneyLock, insertPayment, PAYMENT_MODES, type Supabase } from "@/lib/payments";
-import { familyMath, loadFamilyDiscounts, siblingPercentFor } from "@/lib/discounts";
+import { familyMath, fixedRule, loadFamilyDiscounts, percentRule, ruleLabel, siblingRuleFor, type DiscountRule } from "@/lib/discounts";
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 
@@ -374,12 +374,17 @@ export async function generateChallans(f: FormData) {
   const supabase = await createClient();
   const month = str(f, "month");                       // YYYY-MM
   const due = str(f, "due_on");
-  const siblingRaw = str(f, "sibling_percent");
-  const sibling = siblingRaw === "" ? 0 : Number(siblingRaw);
+  const siblingMode = str(f, "sibling_mode") === "fixed" ? "fixed" : "percent";
+  const siblingRaw = str(f, "sibling_amount") || str(f, "sibling_percent");
+  const siblingAmount = siblingRaw === "" ? 0 : Number(siblingRaw.replace(/[, ]/g, ""));
+  const sibling: DiscountRule = siblingMode === "fixed"
+    ? fixedRule(Math.round(siblingAmount) * 100) : percentRule(siblingAmount);
   const oneTime = f.get("one_time") === "on";
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month) || !/^\d{4}-\d{2}-\d{2}$/.test(due)) redirect(`/accounts/setup?error=${encodeURIComponent("Choose the month and the last date.")}`);
-  if (!Number.isFinite(sibling) || sibling < 0 || sibling > 100)
-    redirect(`/accounts/setup?error=${encodeURIComponent(`Sibling concession must be between 0 and 100 percent. "${siblingRaw}" was not used and no challans were made.`)}`);
+  if (!Number.isFinite(siblingAmount) || siblingAmount < 0 || (siblingMode === "percent" && siblingAmount > 100) || (siblingMode === "fixed" && Math.round(siblingAmount) !== siblingAmount))
+    redirect(`/accounts/setup?error=${encodeURIComponent(siblingMode === "fixed"
+      ? `Sibling concession must be a whole number of rupees. "${siblingRaw}" was not used and no challans were made.`
+      : `Sibling concession must be between 0 and 100 percent. "${siblingRaw}" was not used and no challans were made.`)}`);
   const billing = `${month}-01`;
   // one run per campus and month at a time (a double tap must not charge twice)
   const lock = await claimMoneyLock(supabase, me, `challans:${me.campus_id}:${month}`);
@@ -392,7 +397,7 @@ export async function generateChallans(f: FormData) {
 }
 
 async function generateChallansInner(supabase: Supabase, me: Awaited<ReturnType<typeof requireRole>>,
-  month: string, due: string, sibling: number, oneTime: boolean, billing: string) {
+  month: string, due: string, sibling: DiscountRule, oneTime: boolean, billing: string) {
   const [students, { data: secRows }, { data: structures }, { data: heads }, existing] = await Promise.all([
     // Child order inside a family decides who pays full fee and who gets the sibling
     // concession: earliest admission first (admitted_on), id as the tie-break, so the
@@ -444,9 +449,9 @@ async function generateChallansInner(supabase: Supabase, me: Awaited<ReturnType<
   for (const [family, kids] of byFamily) {
     const lines: Omit<Line, "invoice_id">[] = [];
     const fam = famDiscounts.get(family);
-    // Percent order (lib/discounts): custom fee is final, then sibling percent
-    // (family override wins over the percent typed for this run), then family
-    // percent on what is left. Once-a-year heads get no percent discount.
+    // Discount order (lib/discounts): custom fee is final, then the sibling
+    // rule (family override wins over the rule typed for this run), then the
+    // family rule on what is left. Once-a-year heads get no discount.
     const bases = kids.map((k) => {
       const classRows = (structures ?? []).filter((x) => x.class_id === classOf.get(k.section_id!));
       const base = k.monthly_fee_paisa != null ? Number(k.monthly_fee_paisa)
@@ -455,7 +460,7 @@ async function generateChallansInner(supabase: Supabase, me: Awaited<ReturnType<
     });
     const math = familyMath(
       bases.map((b) => ({ id: b.k.id, basePaisa: b.base, custom: !!b.k.custom_fee })),
-      siblingPercentFor(fam, sibling), fam?.familyPercent ?? 0);
+      siblingRuleFor(fam, sibling), fam?.familyRule ?? percentRule(0));
     bases.forEach(({ k, classRows }, idx) => {
       const head = classRows.filter((x) => x.monthly).map((x) => x.fee_head_id)
         .sort((a, b) => (prio.get(a) ?? 100) - (prio.get(b) ?? 100))[0] ?? null;
@@ -473,9 +478,9 @@ async function generateChallansInner(supabase: Supabase, me: Awaited<ReturnType<
       }
       const r = math[idx];
       if (r.siblingOffPaisa > 0)
-        lines.push({ campus_id: me.campus_id, student_id: k.id, fee_head_id: head, description: `Sibling discount ${siblingPercentFor(fam, sibling)}%, ${k.full_name}`, amount_paisa: -r.siblingOffPaisa });
+        lines.push({ campus_id: me.campus_id, student_id: k.id, fee_head_id: head, description: `${ruleLabel("Sibling", siblingRuleFor(fam, sibling))}, ${k.full_name}`, amount_paisa: -r.siblingOffPaisa });
       if (r.familyOffPaisa > 0)
-        lines.push({ campus_id: me.campus_id, student_id: k.id, fee_head_id: head, description: `Family discount ${fam?.familyPercent}%, ${k.full_name}`, amount_paisa: -r.familyOffPaisa });
+        lines.push({ campus_id: me.campus_id, student_id: k.id, fee_head_id: head, description: `${ruleLabel("Family", fam?.familyRule ?? percentRule(0))}, ${k.full_name}`, amount_paisa: -r.familyOffPaisa });
     });
     if (!lines.length) { noFee++; continue; }
     work.push({ family, invoiceId: invoiceOfFamily.get(family)?.id ?? null, lines });

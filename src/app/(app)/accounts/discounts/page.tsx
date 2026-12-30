@@ -4,8 +4,8 @@ import { createClient } from "@/lib/supabase/server";
 import { FeesTabs } from "@/components/fees-tabs";
 import { rupees } from "@/lib/format";
 import {
-  BAND_LABEL, bandForClass, familyMath, loadDiscountSettings, loadFamilyDiscounts,
-  siblingPercentFor, type Band,
+  BAND_LABEL, bandForClass, familyMath, fixedRule, loadDiscountSettings, loadFamilyDiscounts,
+  percentRule, ruleText, siblingRuleFor, type Band, type DiscountRule,
 } from "@/lib/discounts";
 import { applyFeeBands, saveCustomFee, saveFamilyDiscount, saveSiblingDefault } from "../discount-actions";
 
@@ -13,7 +13,7 @@ export const maxDuration = 60;
 
 type Search = {
   saved?: string; error?: string; q?: string;
-  low?: string; mid?: string; high?: string; overwrite?: string; sib?: string;
+  low?: string; mid?: string; high?: string; overwrite?: string; sib?: string; sib_mode?: string;
 };
 type Kid = {
   id: string; full_name: string; family_id: string; section_id: string | null;
@@ -92,7 +92,7 @@ export default async function DiscountsPage({ searchParams }: { searchParams: Pr
   const overwrite = sp.overwrite === "1";
 
   // Monthly totals before and after the band preview, discounts included.
-  function monthlyTotal(afterBands: boolean, siblingDefault: number) {
+  function monthlyTotal(afterBands: boolean, siblingDefault: DiscountRule) {
     let total = 0, changed = 0, preserved = 0, affectedFamilies = 0;
     for (const [familyId, list] of byFamily) {
       const fam = famDiscounts.get(familyId);
@@ -106,18 +106,23 @@ export default async function DiscountsPage({ searchParams }: { searchParams: Pr
         return { id: k.id, basePaisa: bands[band], custom: false };
       });
       if (familyChanged) affectedFamilies++;
-      const math = familyMath(rows, siblingPercentFor(fam, siblingDefault), fam?.familyPercent ?? 0);
+      const math = familyMath(rows, siblingRuleFor(fam, siblingDefault), fam?.familyRule ?? percentRule(0));
       total += math.reduce((t, r) => t + r.finalPaisa, 0);
     }
     return { total, changed, preserved, affectedFamilies };
   }
-  const before = monthlyTotal(false, settings.siblingPercent);
-  const after = monthlyTotal(true, settings.siblingPercent);
+  const before = monthlyTotal(false, settings.siblingRule);
+  const after = monthlyTotal(true, settings.siblingRule);
 
-  // Sibling percent preview: only families without their own override move.
-  const sibPreviewRaw = Number(sp.sib);
-  const sibPreview = sp.sib && Number.isFinite(sibPreviewRaw) && sibPreviewRaw >= 0 && sibPreviewRaw <= 100
-    ? sibPreviewRaw : settings.siblingPercent;
+  // Sibling preview: only families without their own override move.
+  const sibPreviewMode = sp.sib_mode === "fixed" ? "fixed" : sp.sib_mode === "percent" ? "percent" : settings.siblingRule.mode;
+  const sibPreviewRaw = Number(String(sp.sib ?? "").replace(/[, ]/g, ""));
+  const sibPreviewAmount = sp.sib && Number.isFinite(sibPreviewRaw) && sibPreviewRaw >= 0
+    && (sibPreviewMode === "fixed" || sibPreviewRaw <= 100)
+    ? sibPreviewRaw
+    : settings.siblingRule.mode === "fixed" ? Math.round(settings.siblingRule.fixedPaisa / 100) : settings.siblingRule.percent;
+  const sibPreview: DiscountRule = sibPreviewMode === "fixed"
+    ? fixedRule(Math.round(sibPreviewAmount) * 100) : percentRule(sibPreviewAmount);
   const sibAfter = monthlyTotal(false, sibPreview);
   const multiKidFamilies = [...byFamily.values()].filter((l) => l.length > 1).length;
 
@@ -158,6 +163,11 @@ export default async function DiscountsPage({ searchParams }: { searchParams: Pr
 
       {sp.error && <div className="notice-bad rounded-2xl border-2 border-[#DC2626] bg-white p-4 text-[17px] font-bold text-[#14213D]">{sp.error}</div>}
       {sp.saved && <div className="notice-ok rounded-2xl border-2 border-[#16A34A] bg-white p-4 text-[17px] font-bold text-[#14213D]">{sp.saved}</div>}
+      {settings.ready && !settings.fixedReady && (
+        <div className="rounded-2xl border-4 border-[#F97316] bg-white p-5 text-[17px] font-bold text-[#14213D]">
+          Percent discounts work now. Fixed Rs amount discounts need one SQL file: run <span className="font-black">20261230000010_fixed_discounts.sql</span> in Supabase (SQL editor), then refresh this page.
+        </div>
+      )}
       {!settings.ready && (
         <div className="rounded-2xl border-4 border-[#DC2626] bg-white p-5 text-[17px] font-bold text-[#14213D]">
           Discounts are not switched on yet. Run <span className="font-black">20261230000002_discounts.sql</span> in Supabase (SQL editor), then refresh this page.
@@ -168,11 +178,11 @@ export default async function DiscountsPage({ searchParams }: { searchParams: Pr
       <section className={`${cardCls} border-t-8 border-t-[#14213D]`}>
         <h2 className="h2 text-[24px] font-black text-[#14213D]">How the money is worked out</h2>
         <ol className="list-decimal pl-6 text-[17px] font-semibold text-[#14213D]">
-          <li>Class fee, or the child&apos;s custom fee when one is agreed. A custom fee is final: no percent is taken off it again.</li>
-          <li>Sibling discount percent on the second child onwards. First child pays the full class fee.</li>
-          <li>Family discount percent on what is left after the sibling discount.</li>
+          <li>Class fee, or the child&apos;s custom fee when one is agreed. A custom fee is final: no discount is taken off it again.</li>
+          <li>Sibling discount on the second child onwards: a percent, or a fixed Rs amount off each extra child. First child pays the full class fee.</li>
+          <li>Family discount on what is left after the sibling discount: a percent, or a fixed Rs amount off the family total each month. It never takes a challan below zero.</li>
         </ol>
-        <p className="muted text-[16px]">Once-a-year heads like admission fee never get a percent discount. Discounts apply to challans made after you save them; challans already made do not change.</p>
+        <p className="muted text-[16px]">Once-a-year heads like admission fee never get a discount. Discounts apply to challans made after you save them; challans already made do not change.</p>
       </section>
 
       {/* ---------- Class fee bands ---------- */}
@@ -245,37 +255,51 @@ export default async function DiscountsPage({ searchParams }: { searchParams: Pr
       <section className={`${cardCls} border-t-8 border-t-[#0F766E]`}>
         <h2 className="h2 text-[26px] font-black text-[#14213D]">2. Sibling discount for the whole school</h2>
         <p className="text-[17px] font-semibold text-[#14213D]">
-          Second child onwards, in admission order. First child pays full. Now saved: <span className="font-black">{settings.siblingPercent}%</span>.
-          {" "}{multiKidFamilies} families have more than one child here. A family with its own percent below keeps that percent.
+          Second child onwards, in admission order. First child pays full. Choose a percent, or a fixed Rs amount off each extra child.
+          Now saved: <span className="font-black">{ruleText(settings.siblingRule)}{settings.siblingRule.mode === "fixed" ? " off each extra child" : ""}</span>.
+          {" "}{multiKidFamilies} families have more than one child here. A family with its own sibling discount below keeps theirs.
         </p>
         <form method="get" className="flex flex-wrap items-end gap-3">
-          <label className={labelCls}>Preview percent
-            <input className={`${inputCls} w-36`} name="sib" type="number" min={0} max={100} step="0.5" defaultValue={sibPreview} />
+          <label className={labelCls}>Discount kind
+            <select className={`${inputCls} w-52`} name="sib_mode" defaultValue={sibPreviewMode}>
+              <option value="percent">Percent %</option>
+              <option value="fixed">Fixed amount Rs</option>
+            </select>
+          </label>
+          <label className={labelCls}>{sibPreviewMode === "fixed" ? "Preview Rs per extra child" : "Preview percent"}
+            <input className={`${inputCls} w-40`} name="sib" type="number" min={0} step="0.5" defaultValue={sibPreviewAmount} />
           </label>
           <button className={ghostCls} type="submit">Preview</button>
           <p className="text-[17px] font-bold text-[#14213D]">
-            Monthly total {rupees(before.total)} now, {rupees(sibAfter.total)} at {sibPreview}%.
+            Monthly total {rupees(before.total)} now, {rupees(sibAfter.total)} at {ruleText(sibPreview)}.
           </p>
         </form>
         {canPolicy ? (
           <form action={saveSiblingDefault} className="flex flex-wrap items-end gap-3">
-            <label className={labelCls}>Save percent
-              <input className={`${inputCls} w-36`} name="sibling_percent" type="number" min={0} max={100} step="0.5" defaultValue={sibPreview} required />
+            <label className={labelCls}>Discount kind
+              <select className={`${inputCls} w-52`} name="sibling_mode" defaultValue={sibPreviewMode}>
+                <option value="percent">Percent %</option>
+                <option value="fixed">Fixed amount Rs</option>
+              </select>
+            </label>
+            <label className={labelCls}>{sibPreviewMode === "fixed" ? "Save Rs per extra child" : "Save percent"}
+              <input className={`${inputCls} w-40`} name="sibling_amount" type="number" min={0} step="0.5" defaultValue={sibPreviewAmount} required />
             </label>
             <button className={btnCls} type="submit" disabled={!settings.ready}>Save sibling discount</button>
           </form>
         ) : (
-          <p className="muted text-[16px]">Only the principal or owner can change the school sibling percent.</p>
+          <p className="muted text-[16px]">Only the principal or owner can change the school sibling discount.</p>
         )}
-        <p className="muted text-[16px]">On the Challans screen the percent box starts at this saved value. Typing a different percent there changes that one run only, and family overrides still win.</p>
+        <p className="muted text-[16px]">On the Challans screen the sibling box starts at this saved discount. Typing a different one there changes that one run only, and family overrides still win.</p>
       </section>
 
       {/* ---------- Families ---------- */}
       <section className={`${cardCls} border-t-8 border-t-[#7C3AED]`}>
-        <h2 className="h2 text-[26px] font-black text-[#14213D]">3. One family: custom sibling percent, family percent, custom fee</h2>
+        <h2 className="h2 text-[26px] font-black text-[#14213D]">3. One family: sibling discount, family discount, custom fee</h2>
         <p className="text-[17px] font-semibold text-[#14213D]">
-          Search a family or child. Leave the sibling box empty to use the school percent.
-          Family percent comes off after the sibling discount. A custom fee is the final fee for that one child.
+          Search a family or child. Each discount can be a percent or a fixed Rs amount.
+          Sibling fixed comes off each extra child. Family fixed comes off the family total each month, after the sibling discount.
+          A custom fee is the final fee for that one child.
         </p>
         <form method="get" className="flex flex-wrap gap-3">
           <input className={`${inputCls} max-w-md`} name="q" type="search" placeholder="Family name, child name or mobile" defaultValue={sp.q ?? ""} />
@@ -289,7 +313,7 @@ export default async function DiscountsPage({ searchParams }: { searchParams: Pr
             const fd = famDiscounts.get(fam.id);
             const math = familyMath(
               list.map((k) => ({ id: k.id, basePaisa: baseOf(k), custom: !!k.custom_fee })),
-              siblingPercentFor(fd, settings.siblingPercent), fd?.familyPercent ?? 0);
+              siblingRuleFor(fd, settings.siblingRule), fd?.familyRule ?? percentRule(0));
             const total = math.reduce((t, r) => t + r.finalPaisa, 0);
             return (
               <article key={fam.id} className="rounded-2xl border-2 border-[#E2E8F0] p-4">
@@ -339,13 +363,28 @@ export default async function DiscountsPage({ searchParams }: { searchParams: Pr
                 </div>
                 <form action={saveFamilyDiscount} className="mt-3 flex flex-wrap items-end gap-3">
                   <input type="hidden" name="family_id" value={fam.id} />
-                  <label className={labelCls}>Sibling percent for this family only
-                    <input className={`${inputCls} w-40`} name="sibling_percent" type="number" min={0} max={100} step="0.5"
-                      placeholder={`School ${settings.siblingPercent}%`} defaultValue={fd?.siblingPercent ?? ""} />
+                  <label className={labelCls}>Sibling discount for this family
+                    <select className={`${inputCls} w-56`} name="sibling_mode" defaultValue={fd?.siblingRule ? fd.siblingRule.mode : "school"}>
+                      <option value="school">School default ({ruleText(settings.siblingRule)})</option>
+                      <option value="percent">Percent %</option>
+                      <option value="fixed">Fixed Rs per extra child</option>
+                    </select>
                   </label>
-                  <label className={labelCls}>Family discount percent
-                    <input className={`${inputCls} w-40`} name="family_percent" type="number" min={0} max={100} step="0.5"
-                      defaultValue={fd?.familyPercent ?? 0} />
+                  <label className={labelCls}>Sibling amount
+                    <input className={`${inputCls} w-36`} name="sibling_amount" type="number" min={0} step="0.5"
+                      placeholder="e.g. 20 or 500"
+                      defaultValue={fd?.siblingRule ? (fd.siblingRule.mode === "fixed" ? Math.round(fd.siblingRule.fixedPaisa / 100) : fd.siblingRule.percent) : ""} />
+                  </label>
+                  <label className={labelCls}>Family discount
+                    <select className={`${inputCls} w-56`} name="family_mode" defaultValue={fd?.familyRule.mode ?? "percent"}>
+                      <option value="percent">Percent %</option>
+                      <option value="fixed">Fixed Rs per month</option>
+                    </select>
+                  </label>
+                  <label className={labelCls}>Family amount
+                    <input className={`${inputCls} w-36`} name="family_amount" type="number" min={0} step="0.5"
+                      placeholder="e.g. 20 or 500"
+                      defaultValue={fd ? (fd.familyRule.mode === "fixed" ? Math.round(fd.familyRule.fixedPaisa / 100) : fd.familyRule.percent) : 0} />
                   </label>
                   <label className={`${labelCls} min-w-[240px] flex-1`}>Reason
                     <input className={inputCls} name="reason" placeholder="e.g. poor family, three children" defaultValue={fd?.reason ?? ""} />
@@ -358,8 +397,8 @@ export default async function DiscountsPage({ searchParams }: { searchParams: Pr
           {familyRows.length === 0 && <p className="muted text-[17px]">No family matches that search.</p>}
         </div>
         <p className="muted text-[16px]">
-          An accountant can save up to 50 percent, and a custom fee down to half the class fee.
-          Below half, the owner approves first in Owner, Approvals. The principal and owner can save any amount.
+          An Admin can save a discount up to half the family monthly fee, and a custom fee down to half the class fee.
+          Above half, the principal or owner saves it, or the owner approves first in Owner, Approvals.
         </p>
       </section>
 

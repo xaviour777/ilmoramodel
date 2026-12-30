@@ -5,8 +5,8 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { requireRole } from "@/lib/me";
 import {
-  auditDiscount, bandForClass, loadDiscountSettings,
-  type Band,
+  auditDiscount, bandForClass, familyMath, fixedRule, loadDiscountSettings, percentRule,
+  ruleActive, ruleText, type Band, type DiscountRule,
 } from "@/lib/discounts";
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
@@ -34,6 +34,22 @@ function rupeesField(f: FormData, k: string, label: string): number {
   if (raw === "" || !Number.isFinite(n) || n < 0 || n > 1_000_000 || Math.round(n) !== n)
     back(`${label} must be a whole number of rupees. Nothing was saved.`);
   return n * 100;
+}
+
+// One discount choice from the form: percent, or a fixed Rs amount.
+// Empty amount means no discount of this kind.
+function ruleField(f: FormData, modeKey: string, amountKey: string, label: string): DiscountRule {
+  const mode = str(f, modeKey) === "fixed" ? "fixed" : "percent";
+  if (mode === "fixed") {
+    const raw = str(f, amountKey).replace(/[, ]/g, "");
+    if (raw === "") return fixedRule(0);
+    return fixedRule(rupeesField(f, amountKey, label));
+  }
+  return percentRule(percent(f, amountKey, label) ?? 0);
+}
+function fixedOrStop(fixedReady: boolean, rules: (DiscountRule | null)[]) {
+  if (!fixedReady && rules.some((r) => r?.mode === "fixed" && ruleActive(r)))
+    back("Fixed amount discounts are not switched on yet. Run migration 20261230000010_fixed_discounts.sql in Supabase first, then come back. Nothing was saved. Percent discounts still work.");
 }
 
 async function readyOrStop(supabase: Awaited<ReturnType<typeof createClient>>, campusId: string) {
@@ -124,52 +140,89 @@ export async function applyFeeBands(f: FormData) {
     `Done. ${changed} children now on the class fee. ${preserved} custom fees kept as they were. Make the month challans from Challans.`);
 }
 
-// ---------- School sibling discount percent ----------
+// ---------- School sibling discount: percent or fixed Rs per extra child ----------
 export async function saveSiblingDefault(f: FormData) {
   const me = await office();
   if (me.role === "accountant" && !me.is_owner)
-    back("Only the principal or owner can change the school sibling percent. Nothing was saved.");
+    back("Only the principal or owner can change the school sibling discount. Nothing was saved.");
   const supabase = await createClient();
   const before = await readyOrStop(supabase, me.campus_id);
-  const next = percent(f, "sibling_percent", "Sibling discount") ?? 0;
-  const { error } = await supabase.from("campus_settings").upsert(
-    { campus_id: me.campus_id, sibling_discount_percent: next }, { onConflict: "campus_id" });
+  const next = ruleField(f, "sibling_mode", "sibling_amount", "Sibling discount");
+  fixedOrStop(before.fixedReady, [next]);
+  const row: Record<string, unknown> = { campus_id: me.campus_id, sibling_discount_percent: next.percent };
+  if (before.fixedReady) {
+    row.sibling_discount_mode = next.mode;
+    row.sibling_discount_fixed_paisa = next.fixedPaisa;
+  }
+  const { error } = await supabase.from("campus_settings").upsert(row, { onConflict: "campus_id" });
   if (error) back(error.message);
   await auditDiscount(supabase, me, "sibling_default",
-    `School sibling discount changed by ${me.full_name}: ${before.siblingPercent}% to ${next}% (second child onwards; family overrides unchanged).`);
-  back(undefined, `School sibling discount is now ${next}% for the second child onwards.`);
+    `School sibling discount changed by ${me.full_name}: ${ruleText(before.siblingRule)} to ${ruleText(next)} (second child onwards; family overrides unchanged).`);
+  back(undefined, next.mode === "fixed"
+    ? `School sibling discount is now ${rs(next.fixedPaisa)} off each extra child.`
+    : `School sibling discount is now ${next.percent}% for the second child onwards.`);
 }
 
-// ---------- One family: custom sibling percent + family percent ----------
+// ---------- One family: custom sibling rule + family rule ----------
+// Each rule is a percent or a fixed Rs amount. Sibling fixed comes off each
+// extra child; family fixed comes off the family total each month. Reason is
+// required. An accountant (Admin) can give up to half; above half the
+// principal or owner must save it, the same limit as a custom fee.
 export async function saveFamilyDiscount(f: FormData) {
   const me = await office();
   const supabase = await createClient();
-  await readyOrStop(supabase, me.campus_id);
+  const settings = await readyOrStop(supabase, me.campus_id);
   const familyId = str(f, "family_id");
-  const sibling = percent(f, "sibling_percent", "Sibling discount for this family"); // empty = school default
-  const family = percent(f, "family_percent", "Family discount") ?? 0;
+  const siblingChoice = str(f, "sibling_mode"); // school | percent | fixed
+  const sibling: DiscountRule | null = siblingChoice === "school" || siblingChoice === ""
+    ? null : ruleField(f, "sibling_mode", "sibling_amount", "Sibling discount for this family");
+  const family = ruleField(f, "family_mode", "family_amount", "Family discount");
   const reason = str(f, "reason").slice(0, 300) || null;
-  if ((sibling != null && sibling > 0 || family > 0) && !reason)
+  if ((ruleActive(sibling) || ruleActive(family)) && !reason)
     back("Write the reason for this family discount, so anyone can see why later. Nothing was saved.");
-  if (me.role === "accountant" && !me.is_owner && (family > 50 || (sibling ?? 0) > 50))
-    back("An accountant can give up to 50 percent. Above that the principal or owner must save it. Nothing was saved.");
+  fixedOrStop(settings.fixedReady, [sibling, family]);
 
   const { data: fam } = await supabase.from("families")
-    .select("id, name, sibling_discount_percent, family_discount_percent")
+    .select("id, name")
     .eq("id", familyId).eq("campus_id", me.campus_id).maybeSingle();
   if (!fam) back("That family was not found in this campus. Nothing was saved.");
 
-  const { error } = await supabase.from("families").update({
-    sibling_discount_percent: sibling,
-    family_discount_percent: family,
+  if (me.role === "accountant" && !me.is_owner) {
+    const { data: kids } = await supabase.from("students")
+      .select("id, monthly_fee_paisa, custom_fee, admitted_on")
+      .eq("family_id", familyId).eq("campus_id", me.campus_id).eq("status", "enrolled")
+      .order("admitted_on").order("id");
+    const rows = (kids ?? []).map((k) => ({
+      id: k.id as string, basePaisa: Number(k.monthly_fee_paisa) || 0,
+      custom: !!(k as { custom_fee?: boolean }).custom_fee,
+    }));
+    const sibRule = sibling ?? settings.siblingRule;
+    const math = familyMath(rows, sibRule, family);
+    const baseTotal = rows.filter((r) => !r.custom).reduce((t, r) => t + r.basePaisa, 0);
+    const offTotal = math.reduce((t, r) => t + r.siblingOffPaisa + r.familyOffPaisa, 0);
+    if (baseTotal > 0 && offTotal * 2 > baseTotal)
+      back("An Admin can give a discount up to half the family monthly fee. Above half the principal or owner must save it. Nothing was saved.");
+  }
+
+  const row: Record<string, unknown> = {
+    sibling_discount_percent: sibling && sibling.mode === "percent" ? sibling.percent : null,
+    family_discount_percent: family.percent,
     discount_reason: reason,
     discount_set_by: me.id,
     discount_set_at: new Date().toISOString(),
-  }).eq("id", familyId).eq("campus_id", me.campus_id);
+  };
+  if (settings.fixedReady) {
+    row.sibling_discount_mode = sibling ? sibling.mode : null;
+    row.sibling_discount_fixed_paisa = sibling ? sibling.fixedPaisa : null;
+    row.family_discount_mode = family.mode;
+    row.family_discount_fixed_paisa = family.fixedPaisa;
+  }
+  const { error } = await supabase.from("families").update(row)
+    .eq("id", familyId).eq("campus_id", me.campus_id);
   if (error) back(error.message);
   await auditDiscount(supabase, me, "family_discount",
-    `${fam!.name}: sibling ${fam!.sibling_discount_percent == null ? "school default" : `${fam!.sibling_discount_percent}%`} to ${sibling == null ? "school default" : `${sibling}%`}, ` +
-    `family discount ${Number(fam!.family_discount_percent) || 0}% to ${family}%. Reason: ${reason ?? "none"}. Set by ${me.full_name}.`,
+    `${fam!.name}: sibling ${sibling ? ruleText(sibling) : "school default"}, family discount ${ruleText(family)}. ` +
+    `Reason: ${reason ?? "none"}. Set by ${me.full_name}.`,
     familyId);
   back(undefined, `Saved for ${fam!.name}. It applies from the next challans you make.`);
 }

@@ -4,7 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { FeesTabs } from "@/components/fees-tabs";
 import { rupees, todayPK } from "@/lib/format";
 import { addFeeHead, generateChallans, saveFeeStructure } from "../actions";
-import { loadDiscountSettings } from "@/lib/discounts";
+import { loadDiscountSettings, ruleText } from "@/lib/discounts";
 
 // making a month's challans for a big school can take longer than the default limit
 export const maxDuration = 60;
@@ -93,11 +93,17 @@ export default async function FeeSetupPage({ searchParams }: { searchParams: Pro
             <div className="grid grid-cols-2 gap-3">
               <label className="field text-[15px] font-extrabold text-[#14213D]">Month<input className="input min-h-[48px] w-full rounded-xl border-2 border-[#CBD5E1] bg-white px-3 text-[16px] font-semibold text-[#14213D]" type="month" name="month" defaultValue={nextMonth} required /></label>
               <label className="field text-[15px] font-extrabold text-[#14213D]">Last date<input className="input min-h-[48px] w-full rounded-xl border-2 border-[#CBD5E1] bg-white px-3 text-[16px] font-semibold text-[#14213D]" type="date" name="due_on" defaultValue={`${nextMonth}-10`} required /></label>
-              <label className="field text-[15px] font-extrabold text-[#14213D]">Sibling concession %<input className="input min-h-[48px] w-full rounded-xl border-2 border-[#CBD5E1] bg-white px-3 text-[16px] font-semibold text-[#14213D]" type="number" name="sibling_percent" min={0} max={100} step="0.5" defaultValue={discountSettings.siblingPercent} /></label>
+              <label className="field text-[15px] font-extrabold text-[#14213D]">Sibling discount kind
+                <select className="input min-h-[48px] w-full rounded-xl border-2 border-[#CBD5E1] bg-white px-3 text-[16px] font-semibold text-[#14213D]" name="sibling_mode" defaultValue={discountSettings.siblingRule.mode}>
+                  <option value="percent">Percent %</option>
+                  <option value="fixed">Fixed Rs per extra child</option>
+                </select>
+              </label>
+              <label className="field text-[15px] font-extrabold text-[#14213D]">Sibling amount<input className="input min-h-[48px] w-full rounded-xl border-2 border-[#CBD5E1] bg-white px-3 text-[16px] font-semibold text-[#14213D]" type="number" name="sibling_amount" min={0} step="0.5" defaultValue={discountSettings.siblingRule.mode === "fixed" ? Math.round(discountSettings.siblingRule.fixedPaisa / 100) : discountSettings.siblingRule.percent} /></label>
             </div>
             <label className="flex items-center gap-2.5 text-[15px] font-extrabold"><input type="checkbox" name="one_time" className="h-7 w-7" /> Also add once-a-year heads this month</label>
             <button className="btn inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl px-5 text-[16px] font-extrabold" type="submit">Make challans</button>
-            <p className="muted">Unpaid dues from earlier months show on the new challan by themselves. Families who already have this month&apos;s challan are skipped; an unfinished challan (made but with no charges) is completed. The sibling percent starts at the saved school percent from Discounts; typing another percent changes this run only, and a family with its own percent keeps theirs. Family discount and custom fees from Discounts are added by themselves. The sibling concession goes to the second child onwards, in admission-date order. Pressing this twice never charges a family twice.</p>
+            <p className="muted">Unpaid dues from earlier months show on the new challan by themselves. Families who already have this month&apos;s challan are skipped; an unfinished challan (made but with no charges) is completed. The sibling discount starts at the saved school discount from Discounts (now {ruleText(discountSettings.siblingRule)}); typing another amount changes this run only, and a family with its own sibling discount keeps theirs. Family discount and custom fees from Discounts are added by themselves. The sibling concession goes to the second child onwards, in admission-date order. Pressing this twice never charges a family twice.</p>
           </form>
 
           <section className="card bg-white rounded-2xl border border-[#E2E8F0] border-t-4 border-t-[#DB2777] shadow-sm">
