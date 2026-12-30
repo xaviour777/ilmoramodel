@@ -299,11 +299,20 @@ export async function saveStaffAttendance(f: FormData) {
 export async function addStaff(f: FormData) {
   const me = await admin();
   const supabase = await createClient();
+  // UI roles: Teaching Staff, Non-Teaching Staff, Admin, Principal.
+  // DB role values stay the same: Admin is stored as accountant, and
+  // Non-Teaching Staff is stored as teacher with staff_category non_teaching (no login).
+  const picked = str(f, "role");
+  const role = ["teacher", "non_teaching", "accountant", "principal"].includes(picked) ? (picked === "non_teaching" ? "teacher" : picked) : "teacher";
   const { data, error } = await supabase.from("profiles").insert({
-    campus_id: me.campus_id, role: str(f, "role"), full_name: str(f, "full_name"),
+    campus_id: me.campus_id, role, full_name: str(f, "full_name"),
     phone: str(f, "phone") || null, email: str(f, "email") || null,
   }).select("id").single();
   if (error || !data) return back("/principal/staff", error?.message ?? "Could not add.");
+  await supabase.from("staff_details").upsert(
+    { profile_id: data.id, campus_id: me.campus_id, staff_category: picked === "non_teaching" ? "non_teaching" : "teaching" },
+    { onConflict: "profile_id" },
+  );
   // straight to their record, to fill CNIC, education and salary
   revalidatePath("/principal/staff");
   redirect(`/principal/staff/${data.id}?saved=new`);

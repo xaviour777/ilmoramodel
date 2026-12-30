@@ -12,7 +12,7 @@ type Search = { saved?: string; error?: string; date?: string; tab?: string; per
 const DAY = 86400000;
 const iso = (t: number) => new Date(t).toISOString().slice(0, 10);
 const isDate = (v?: string) => !!v && /^\d{4}-\d{2}-\d{2}$/.test(v);
-const ROLE: Record<string, string> = { principal: "Principal", teacher: "Teacher", accountant: "Accountant" };
+const ROLE: Record<string, string> = { principal: "Principal", teacher: "Teaching Staff", accountant: "Admin" };
 
 export default async function StaffPage({ searchParams }: { searchParams: Promise<Search> }) {
   await requireRole("principal", "owner");
@@ -32,7 +32,7 @@ export default async function StaffPage({ searchParams }: { searchParams: Promis
   const to = period === "custom" && isDate(sp.to) && sp.to! >= from ? sp.to! : today;
   const rangeLabel = `${shortDate(from)} – ${shortDate(to)}`;
 
-  const [{ data: pending }, { data: away }, { data: staff }, { data: slots }, { data: subs }, { data: marked }, { data: dayAway }, { data: rangeAtt }, { count: covered }, { data: pay }, { data: leaveUsed }] = await Promise.all([
+  const [{ data: pending }, { data: away }, { data: staff }, { data: slots }, { data: subs }, { data: marked }, { data: dayAway }, { data: rangeAtt }, { count: covered }, { data: pay }, { data: cats }, { data: leaveUsed }] = await Promise.all([
     supabase.from("leave_requests").select("id, profile_id, from_on, to_on, reason, profiles!leave_requests_profile_id_fkey(full_name, role)").eq("status", "pending").order("from_on"),
     supabase.from("leave_requests").select("profile_id, profiles!leave_requests_profile_id_fkey(full_name)").eq("status", "approved").lte("from_on", today).gte("to_on", today),
     supabase.from("profiles").select("id, full_name, role, phone, user_id, employee_code").in("role", ["principal", "teacher", "accountant"]).eq("is_active", true).order("role").order("full_name"),
@@ -45,6 +45,7 @@ export default async function StaffPage({ searchParams }: { searchParams: Promis
     supabase.from("staff_attendance").select("profile_id, date, status").gte("date", from).lte("date", to),
     supabase.from("substitutions").select("id", { count: "exact", head: true }).gte("date", from).lte("date", to).not("substitute_id", "is", null),
     supabase.from("salary_payments").select("net_paisa, status").eq("month", monthStart),
+    supabase.from("staff_details").select("profile_id, staff_category"),
     supabase.from("leave_requests").select("profile_id, from_on, to_on").eq("status", "approved").gte("to_on", today.slice(0, 4) + "-01-01"),
   ]);
   const onDay = new Map((marked ?? []).filter((m) => m.date === day).map((m) => [m.profile_id, m.status as string]));
@@ -60,7 +61,9 @@ export default async function StaffPage({ searchParams }: { searchParams: Promis
   const awayIds = new Set((away ?? []).map((a) => a.profile_id));
   const uncovered = all.filter((s) => s.teacher_id && awayIds.has(s.teacher_id)).sort((a, b) => a.periods.sort - b.periods.sort);
   const subFor = new Map((subs ?? []).map((s) => [s.timetable_slot_id, s.substitute_id]));
-  const teachers = (staff ?? []).filter((s) => s.role === "teacher");
+  const catOf = new Map((cats ?? []).map((c) => [c.profile_id, c.staff_category]));
+  const roleLabel = (s: { id: string; role: string }) => catOf.get(s.id) === "non_teaching" ? "Non-Teaching Staff" : ROLE[s.role] ?? s.role;
+  const teachers = (staff ?? []).filter((s) => s.role === "teacher" && catOf.get(s.id) !== "non_teaching");
   const busy = (periodId: string) => new Set(all.filter((s) => s.period_id === periodId).map((s) => s.teacher_id));
   const name = (p: unknown) => (p as { full_name: string } | null)?.full_name ?? "";
   const nameOf = new Map((staff ?? []).map((s) => [s.id, s.full_name]));
@@ -185,7 +188,7 @@ export default async function StaffPage({ searchParams }: { searchParams: Promis
                       <Row>
                         <div className="min-w-32 flex-1">
                           <div className="font-black">{s.full_name}</div>
-                          <div className="muted text-[12px]">{ROLE[s.role] ?? s.role}{scanOnDay.get(s.id) ? ` · ${scanOnDay.get(s.id)}` : ""}{absentDays.get(s.id) ? ` · absent ${absentDays.get(s.id)} day${absentDays.get(s.id) === 1 ? "" : "s"} this month` : ""}</div>
+                          <div className="muted text-[12px]">{roleLabel(s)}{scanOnDay.get(s.id) ? ` · ${scanOnDay.get(s.id)}` : ""}{absentDays.get(s.id) ? ` · absent ${absentDays.get(s.id)} day${absentDays.get(s.id) === 1 ? "" : "s"} this month` : ""}</div>
                         </div>
                         <div className="flex gap-2">
                           {([["present", "P", "p"], ["late", "L", "l"], ["absent", "A", "a"], ["leave", "Lv", "v"]] as const).map(([v, l, c]) => (
@@ -210,10 +213,10 @@ export default async function StaffPage({ searchParams }: { searchParams: Promis
               <p className="muted text-[13px]">Open a name for the full record: CNIC, education, previous schools, bank, salary and advances.</p>
               {(staff ?? []).map((s) => (
                 <Row key={s.id}>
-                  <span className={`tagx ${s.role === "teacher" ? "b" : s.role === "principal" ? "v" : "y"}`}>{ROLE[s.role] ?? s.role}</span>
+                  <span className={`tagx ${s.role === "teacher" ? "b" : s.role === "principal" ? "v" : "y"}`}>{roleLabel(s)}</span>
                   <Link href={`/principal/staff/${s.id}`} className="flex-1 font-black hover:underline">{s.full_name}{s.employee_code && <span className="muted ml-2 text-[12px] font-bold">{s.employee_code}</span>}</Link>
-                  <span className="muted text-[12px]">{s.user_id ? "can log in" : "no login yet"}</span>
-                  {s.role !== "principal" && <LoginButton action={giveLogin} fields={{ profile_id: s.id }} name={s.full_name} hasLogin={!!s.user_id} />}
+                  <span className="muted text-[12px]">{catOf.get(s.id) === "non_teaching" ? "no login" : s.user_id ? "can log in" : "no login yet"}</span>
+                  {s.role !== "principal" && catOf.get(s.id) !== "non_teaching" && <LoginButton action={giveLogin} fields={{ profile_id: s.id }} name={s.full_name} hasLogin={!!s.user_id} />}
                 </Row>
               ))}
             </div>
@@ -221,12 +224,12 @@ export default async function StaffPage({ searchParams }: { searchParams: Promis
               <h2 className="h2">Add a staff member</h2>
               <label className="field">Full name<input className="input" name="full_name" required /></label>
               <div className="grid grid-cols-2 gap-3">
-                <label className="field">Role<select className="input" name="role"><option value="teacher">Teacher</option><option value="accountant">Accountant</option></select></label>
+                <label className="field">Role<select className="input" name="role"><option value="teacher">Teaching Staff</option><option value="non_teaching">Non-Teaching Staff</option><option value="accountant">Admin</option><option value="principal">Principal</option></select></label>
                 <label className="field">Phone<input className="input" name="phone" inputMode="tel" placeholder="03001234567" /></label>
               </div>
               <label className="field">Email for login<input className="input" name="email" type="email" /></label>
               <button className="btn self-start" type="submit">Add</button>
-              <p className="muted text-[13px]">Then press <b>Create login</b> next to their name. They sign in with this email, or with their mobile number if there is no email.</p>
+              <p className="muted text-[13px]">Admin runs fees and payroll. Non-Teaching Staff get no login. For Teaching Staff, Admin and Principal, press <b>Create login</b> next to their name after adding. They sign in with this email, or with their mobile number if there is no email.</p>
             </form>
           </section>
         </>
