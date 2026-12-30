@@ -17,7 +17,7 @@ const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : "10000000-1000-400
 const load = <T,>(k: string, d: T): T => { try { const v = localStorage.getItem(k); return v ? (JSON.parse(v) as T) : d; } catch { return d; } };
 const save = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* storage full or blocked */ } };
 const hhmm = (iso: string) => new Date(iso).toLocaleTimeString("en-GB", { timeZone: "Asia/Karachi", hour: "2-digit", minute: "2-digit" });
-const KIND: Record<string, [string, string]> = { boarded: ["On board", "pill-blue"], dropped: ["Dropped", "pill-green"], absent: ["Absent", "pill-gray"] };
+const KIND: Record<string, [string, string]> = { boarded: ["On board", "bg-[#2563EB]"], dropped: ["Dropped", "bg-[#16A34A]"], absent: ["Absent", "bg-[#475569]"] };
 
 export function DriverBoard({ initial, driverId }: { initial: Board; driverId: string }) {
   const supabase = useMemo(() => createClient(), []);
@@ -148,7 +148,7 @@ export function DriverBoard({ initial, driverId }: { initial: Board; driverId: s
     if ("vibrate" in navigator) navigator.vibrate([200, 100, 200]);
   }
 
-  if (!van) return <div className="card"><p className="font-bold">No vehicle is given to you yet. Ask the principal to choose you as the driver of a van in Transport.</p></div>;
+  if (!van) return <div className="rounded-3xl border-2 border-[#E2E8F0] bg-white p-5 text-base font-bold text-[#475569]" style={{ borderTop: "8px solid #F97316" }}>No vehicle is given to you yet. Ask the principal to choose you as the driver of a van in Transport.</div>;
 
   const riders = van.students.filter((s) => s.legs === "both" || (leg === "morning" ? s.legs === "pick" : s.legs === "drop"));
   const count = (k: string) => riders.filter((s) => status.get(s.id)?.kind === k).length;
@@ -159,19 +159,19 @@ export function DriverBoard({ initial, driverId }: { initial: Board; driverId: s
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-2">
-        <span className={`pill ${online ? "pill-green" : "pill-orange"}`}>{online ? "Online" : "No signal: marks are saved on the phone"}</span>
-        {queue.length > 0 && <span className="pill pill-orange">{queue.length} waiting to send</span>}
-        {tripOpen && <span className={`pill ${gps ? "pill-blue" : "pill-gray"}`}>{gps ? `Location shared · ${Math.round(gps.acc)} m` : "Finding location…"}</span>}
+        <span className={`inline-flex min-h-12 items-center rounded-full px-5 text-base font-black text-white ${online ? "bg-[#16A34A]" : "bg-[#F97316]"}`}>{online ? "Online" : "No signal: marks are saved on the phone"}</span>
+        {queue.length > 0 && <span className="inline-flex min-h-9 items-center rounded-full px-3 text-base font-black text-white bg-[#F97316]">{queue.length} waiting to send</span>}
+        {tripOpen && <span className={`inline-flex min-h-9 items-center rounded-full px-3 text-base font-black text-white ${gps ? "bg-[#2563EB]" : "bg-[#475569]"}`}>{gps ? `Location shared · ${Math.round(gps.acc)} m` : "Finding location…"}</span>}
       </div>
-      {gpsError && tripOpen && <div className="notice-warn">{gpsError}</div>}
-      {msg && <div className="notice-ok" role="status">{msg}</div>}
+      {gpsError && tripOpen && <div className="notice-warn rounded-2xl p-4 text-base font-bold">{gpsError}</div>}
+      {msg && <div className="notice-ok rounded-2xl p-4 text-base font-bold" role="status">{msg}</div>}
 
       {board.vans.length > 1 && (
-        <div className="flex flex-wrap gap-2">{board.vans.map((v) => <button key={v.id} type="button" onClick={() => setVanId(v.id)} className={`pill ${v.id === van.id ? "pill-blue" : "pill-gray"}`} style={{ minHeight: 40, paddingInline: 14 }}>{v.name}</button>)}</div>
+        <div className="flex flex-wrap gap-2">{board.vans.map((v) => <button key={v.id} type="button" onClick={() => setVanId(v.id)} className={`inline-flex min-h-12 items-center rounded-full px-5 text-base font-black text-white ${v.id === van.id ? "bg-[#2563EB]" : "bg-[#475569]"}`}>{v.name}</button>)}</div>
       )}
-      <section className="card flex flex-col gap-3">
+      <section className="rounded-3xl border-2 border-[#E2E8F0] border-t-8 bg-white p-5 shadow-sm flex flex-col gap-3 border-t-[#7C3AED] flex flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div><h2 className="h2">{van.name}{van.plate ? ` · ${van.plate}` : ""}</h2><p className="muted text-sm">{van.route ?? "No route set"} · {riders.length} children</p></div>
+          <div><h2 className="text-2xl font-black text-[#14213D]">{van.name}{van.plate ? ` · ${van.plate}` : ""}</h2><p className="text-base font-semibold text-[#475569]">{van.route ?? "No route set"} · {riders.length} children</p></div>
           <div className="flex gap-1" role="radiogroup" aria-label="Trip">
             {[["morning", "Morning"], ["afternoon", "Afternoon"]].map(([v, l]) => (
               <label key={v} className="seg p"><input type="radio" name="leg" checked={leg === v} onChange={() => setLeg(v)} /><span className="px-3">{l}</span></label>
@@ -179,14 +179,14 @@ export function DriverBoard({ initial, driverId }: { initial: Board; driverId: s
           </div>
         </div>
         <div className="grid grid-cols-4 gap-2 text-center">
-          {[["Waiting", waiting], ["On board", count("boarded")], ["Dropped", count("dropped")], ["Absent", count("absent")]].map(([l, n]) => (
-            <div key={l as string} className="rounded-xl border-2 border-[#e5e7eb] p-2"><div className="text-[22px] font-black tabular-nums">{n}</div><div className="muted text-[11px] font-black uppercase">{l}</div></div>
+          {[["Waiting", waiting, "#F97316"], ["On board", count("boarded"), "#2563EB"], ["Dropped", count("dropped"), "#16A34A"], ["Absent", count("absent"), "#475569"]].map(([l, n, c]) => (
+            <div key={l as string} className="rounded-2xl p-3 text-white" style={{ background: c as string }}><div className="text-3xl font-black tabular-nums">{n}</div><div className="text-base font-black uppercase">{l}</div></div>
           ))}
         </div>
         {tripOpen
-          ? <button type="button" className="btn-ghost" onClick={() => { if (count("boarded") === 0 || confirm(`${count("boarded")} children are still on board. End the trip anyway?`)) setTrip("closed"); }}>End {leg} trip</button>
-          : <button type="button" className="btn" style={{ minHeight: 56, fontSize: 18 }} onClick={() => setTrip("open")}>Start {leg} trip</button>}
-        <button type="button" className="btn-ghost" onClick={() => setScan(!scan)}>{scan ? "Stop scanning cards" : "Scan ID cards"}</button>
+          ? <button type="button" className="btn-ghost min-h-12 px-5 text-base font-black" onClick={() => { if (count("boarded") === 0 || confirm(`${count("boarded")} children are still on board. End the trip anyway?`)) setTrip("closed"); }}>End {leg} trip</button>
+          : <button type="button" className="btn min-h-14 px-6 text-base font-black" style={{ minHeight: 64, fontSize: 20 }} onClick={() => setTrip("open")}>Start {leg} trip</button>}
+        <button type="button" className="btn-ghost min-h-12 px-5 text-base font-black" onClick={() => setScan(!scan)}>{scan ? "Stop scanning cards" : "Scan ID cards"}</button>
         {scan && <CardScanner onCode={(code) => {
           const gr = code.split("|")[0].trim().toUpperCase();
           const s = riders.find((x) => (x.gr ?? "").toUpperCase() === gr);
@@ -197,34 +197,34 @@ export function DriverBoard({ initial, driverId }: { initial: Board; driverId: s
       </section>
 
       {stops.map((stop) => (
-        <section key={stop} className="card flex flex-col gap-1">
-          <h3 className="kick">{stop}{(() => { const s = riders.find((x) => (x.stop ?? "No stop") === stop); const t = leg === "morning" ? s?.pickup : s?.drop; return t ? ` · ${t}` : ""; })()}</h3>
+        <section key={stop} className="rounded-3xl border-2 border-[#E2E8F0] border-t-8 bg-white p-5 shadow-sm flex flex-col gap-3 border-t-[#0284C7] flex flex-col gap-1">
+          <h3 className="flex min-h-12 items-center rounded-2xl bg-[#14213D] px-4 text-lg font-black uppercase tracking-wide text-white">📍 {stop}{(() => { const s = riders.find((x) => (x.stop ?? "No stop") === stop); const t = leg === "morning" ? s?.pickup : s?.drop; return t ? ` · ${t}` : ""; })()}</h3>
           {riders.filter((s) => (s.stop ?? "No stop") === stop).map((s) => {
             const st = status.get(s.id), k = next(s);
             return (
-              <div key={s.id} className="flex flex-wrap items-center gap-2 border-t-2 border-[#f1f5f9] py-2 first:border-0">
+              <div key={s.id} className="flex flex-wrap items-center gap-2 rounded-2xl border-2 border-[#E2E8F0] p-3">
                 <div className="min-w-0 flex-1">
-                  <div className="font-black">{s.name} {s.on_leave && <span className="pill pill-orange">On leave today</span>}</div>
-                  <div className="muted text-xs">{s.class ?? ""}{st ? ` · ${KIND[st.kind]?.[0] ?? st.kind} ${hhmm(st.at)}` : ""}</div>
+                  <div className="text-lg font-black text-[#14213D]">{s.name} {s.on_leave && <span className="inline-flex min-h-9 items-center rounded-full px-3 text-base font-black text-white bg-[#F97316]">On leave today</span>}</div>
+                  <div className="text-base font-semibold text-[#475569] text-base">{s.class ?? ""}{st ? ` · ${KIND[st.kind]?.[0] ?? st.kind} ${hhmm(st.at)}` : ""}</div>
                 </div>
-                {st && <span className={`pill ${KIND[st.kind]?.[1] ?? "pill-gray"}`}>{KIND[st.kind]?.[0] ?? st.kind}</span>}
-                {k && <button type="button" className="btn" style={{ minHeight: 44 }} onClick={() => mark(s, k)}>{k === "boarded" ? (leg === "morning" ? "Picked up" : "On board") : leg === "morning" ? "At school" : "Dropped home"}</button>}
-                {!st && <button type="button" className="btn-ghost" style={{ minHeight: 44 }} onClick={() => mark(s, "absent")}>Absent</button>}
-                {st && <button type="button" className="btn-ghost" style={{ minHeight: 44 }} onClick={() => mark(s, "undo")} aria-label={`Undo for ${s.name}`}>Undo</button>}
-                {s.phone && <a href={`tel:${s.phone}`} className="btn-ghost" style={{ minHeight: 44 }} aria-label={`Call ${s.name}'s parent`}>Call</a>}
+                {st && <span className={`inline-flex min-h-9 items-center rounded-full px-3 text-base font-black text-white ${KIND[st.kind]?.[1] ?? "bg-[#475569]"}`}>{KIND[st.kind]?.[0] ?? st.kind}</span>}
+                {k && <button type="button" className="btn min-h-14 px-6 text-base font-black" style={{ minHeight: 44 }} onClick={() => mark(s, k)}>{k === "boarded" ? (leg === "morning" ? "Picked up" : "On board") : leg === "morning" ? "At school" : "Dropped home"}</button>}
+                {!st && <button type="button" className="btn-ghost min-h-12 px-5 text-base font-black" style={{ minHeight: 44 }} onClick={() => mark(s, "absent")}>Absent</button>}
+                {st && <button type="button" className="btn-ghost min-h-12 px-5 text-base font-black" style={{ minHeight: 44 }} onClick={() => mark(s, "undo")} aria-label={`Undo for ${s.name}`}>Undo</button>}
+                {s.phone && <a href={`tel:${s.phone}`} className="btn-ghost min-h-12 px-5 text-base font-black" style={{ minHeight: 44 }} aria-label={`Call ${s.name}'s parent`}>Call</a>}
               </div>
             );
           })}
         </section>
       ))}
-      {riders.length === 0 && <div className="card"><p className="muted">No children on this {leg} trip.</p></div>}
+      {riders.length === 0 && <div className="rounded-3xl border-2 border-[#E2E8F0] border-t-8 bg-white p-5 shadow-sm flex flex-col gap-3 border-t-[#16A34A]"><p className="text-base font-semibold text-[#475569]">No children on this {leg} trip.</p></div>}
 
-      <section className="card flex flex-col gap-2" style={{ borderColor: "var(--red)" }}>
+      <section className="rounded-3xl border-2 border-[#E2E8F0] border-t-8 bg-white p-5 shadow-sm flex flex-col gap-3 border-t-[#F97316] flex flex-col gap-2" style={{ borderColor: "var(--red)" }}>
         <button type="button" onClick={sos} className="rounded-2xl text-[22px] font-black text-white" style={{ minHeight: 72, background: sosArmed ? "#7f1d1d" : "var(--red)", boxShadow: "0 5px 0 #991b1b" }}>
           {sosArmed ? "Tap again to send SOS" : "SOS · Emergency"}
         </button>
-        <div className="flex flex-wrap gap-2"><a href="tel:1122" className="btn-ghost">Call 1122 (Rescue)</a><a href="tel:15" className="btn-ghost">Call 15 (Police)</a></div>
-        <p className="muted text-xs">SOS tells the principal at once, with where the van is. It works without signal too: it sends the moment the phone connects.</p>
+        <div className="flex flex-wrap gap-2"><a href="tel:1122" className="btn-ghost min-h-12 px-5 text-base font-black">Call 1122 (Rescue)</a><a href="tel:15" className="btn-ghost min-h-12 px-5 text-base font-black">Call 15 (Police)</a></div>
+        <p className="text-base font-semibold text-[#475569]">SOS tells the principal at once, with where the van is. It works without signal too: it sends the moment the phone connects.</p>
       </section>
     </div>
   );
@@ -261,5 +261,5 @@ function CardScanner({ onCode }: { onCode: (code: string) => void }) {
     })();
     return () => { stop = true; stream?.getTracks().forEach((t) => t.stop()); };
   }, []);
-  return err ? <p className="notice-warn">{err}</p> : <video ref={video} playsInline muted className="aspect-square w-full max-w-xs self-center rounded-2xl bg-black object-cover" />;
+  return err ? <p className="notice-warn rounded-2xl p-4 text-base font-bold">{err}</p> : <video ref={video} playsInline muted className="aspect-square w-full max-w-xs self-center rounded-2xl bg-black object-cover" />;
 }

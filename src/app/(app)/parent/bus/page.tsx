@@ -32,34 +32,38 @@ export default async function ParentBus({ searchParams }: { searchParams: Promis
   return (
     <>
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <div><div className="kick">School van</div><h1 className="h1 mt-1">{child ? `${child.full_name.split(" ")[0]}'s van` : "School van"}</h1></div>
+        <div className="min-w-0 flex-1 rounded-3xl bg-[#14213D] p-5 text-white sm:p-6" style={{ borderTop: "8px solid #F97316" }}>
+          <div className="flex items-center gap-3"><span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#F97316] text-2xl" aria-hidden="true">🚌</span><span className="text-base font-black uppercase tracking-widest">Parent · School Van</span></div>
+          <h1 className="mt-3 text-4xl font-black leading-tight">{child ? `${child.full_name.split(" ")[0]} and the school van` : "School van"}</h1>
+          <p className="mt-2 text-base font-semibold text-white/85">Driver, stop, pick-up and drop times, and where the van is while the trip is on the road.</p>
+        </div>
         {bus?.trip?.status === "open" && <AutoRefresh seconds={30} />}
       </div>
-      {(kids ?? []).length > 1 && <div className="flex flex-wrap gap-2">{(kids ?? []).map((k) => <Link key={k.id} href={`/parent/bus?child=${k.id}`} className={`pill ${k.id === child?.id ? "pill-blue" : "pill-gray"}`}>{k.full_name}</Link>)}</div>}
+      {(kids ?? []).length > 1 && <div className="flex flex-wrap gap-2">{(kids ?? []).map((k) => <Link key={k.id} href={`/parent/bus?child=${k.id}`} className={`flex min-h-12 items-center rounded-full px-5 text-base font-black text-white ${k.id === child?.id ? "bg-[#2563EB]" : "bg-[#475569]"}`}>{k.full_name}</Link>)}</div>}
       {!bus ? <Empty>{child ? `${child.full_name} does not use the school van.` : "No child found."}</Empty> : (
         <div className="grid gap-5 xl:grid-cols-[3fr_2fr] xl:items-start">
-          <section className="card flex flex-col gap-2">
+          <section className="rounded-3xl border-2 border-[#E2E8F0] border-t-8 bg-white p-5 shadow-sm flex flex-col gap-3 border-t-[#2563EB] flex flex-col gap-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="h2">{bus.van}{bus.plate ? ` · ${bus.plate}` : ""}</h2>
-              <span className={`pill ${bus.trip?.status === "open" ? "pill-green" : "pill-gray"}`}>{bus.trip?.status === "open" ? `${bus.trip.leg} trip on the way` : bus.trip ? `${bus.trip.leg} trip finished ${hhmm(bus.trip.ended_at)}` : "No trip yet today"}</span>
+              <h2 className="text-2xl font-black text-[#14213D]">{bus.van}{bus.plate ? ` · ${bus.plate}` : ""}</h2>
+              <span className={`inline-flex min-h-9 items-center rounded-full px-3 text-base font-black text-white ${bus.trip?.status === "open" ? "bg-[#16A34A]" : "bg-[#475569]"}`}>{bus.trip?.status === "open" ? `${bus.trip.leg} trip on the way` : bus.trip ? `${bus.trip.leg} trip finished ${hhmm(bus.trip.ended_at)}` : "No trip yet today"}</span>
             </div>
-            {live ? <LiveBus student={child!.id} initial={liveData} /> : bus.trip?.status === "open" ? <p className="muted">The trip has started. The van&apos;s location shows here once the driver&apos;s phone finds GPS.</p>
-              : <p className="muted">The van&apos;s location shows here only while a trip is on the road. It is never shared at other times.</p>}
+            {live ? <LiveBus student={child!.id} initial={liveData} /> : bus.trip?.status === "open" ? <p className="text-base font-semibold text-[#475569]">The trip has started. The van&apos;s location shows here once the driver&apos;s phone finds GPS.</p>
+              : <p className="text-base font-semibold text-[#475569]">The van&apos;s location shows here only while a trip is on the road. It is never shared at other times.</p>}
           </section>
           <div className="flex flex-col gap-5">
-            <section className="card flex flex-col gap-1.5">
-              <h2 className="h2">Today</h2>
-              {bus.events.length === 0 && <p className="muted">Nothing yet.</p>}
-              {bus.events.map((e, i) => <div key={i} className="flex justify-between font-bold"><span>{WHAT[e.kind] ?? e.kind} <span className="muted">({e.leg})</span></span><span className="tabular-nums">{hhmm(e.at)}</span></div>)}
+            <section className="rounded-3xl border-2 border-[#E2E8F0] border-t-8 bg-white p-5 shadow-sm flex flex-col gap-3 border-t-[#7C3AED] flex flex-col gap-1.5">
+              <h2 className="text-2xl font-black text-[#14213D]">Today</h2>
+              {bus.events.length === 0 && <p className="text-base font-semibold text-[#475569]">Nothing yet.</p>}
+              {bus.events.map((e, i) => <div key={i} className="flex justify-between font-bold"><span>{WHAT[e.kind] ?? e.kind} <span className="text-base font-semibold text-[#475569]">({e.leg})</span></span><span className="tabular-nums">{hhmm(e.at)}</span></div>)}
             </section>
-            <section className="card flex flex-col gap-1.5 text-sm font-bold">
-              <h2 className="h2">Details</h2>
+            <section className="rounded-3xl border-2 border-[#E2E8F0] border-t-8 bg-white p-5 shadow-sm flex flex-col gap-3 border-t-[#0284C7] text-base font-bold">
+              <h2 className="text-2xl font-black text-[#14213D]">Details</h2>
               <div>Route: {bus.route ?? "—"}</div>
               <div>Stop: {bus.stop ?? "—"}{bus.pickup ? ` · pick-up ${bus.pickup}` : ""}{bus.drop ? ` · drop ${bus.drop}` : ""}</div>
-              {bus.stop_lat != null && bus.stop_lng != null && <a className="underline" href={mapLink(bus.stop_lat, bus.stop_lng)} target="_blank" rel="noreferrer">Stop on the map</a>}
+              {bus.stop_lat != null && bus.stop_lng != null && <a className="flex min-h-12 w-fit items-center rounded-full bg-[#0284C7] px-5 text-base font-black text-white" href={mapLink(bus.stop_lat, bus.stop_lng)} target="_blank" rel="noreferrer">Stop on the map</a>}
               <div className="mt-1 flex flex-wrap gap-2">
-                {bus.driver_phone && <a href={`tel:${bus.driver_phone}`} className="btn-ghost" style={{ minHeight: 40 }}>Call driver{bus.driver ? ` (${bus.driver})` : ""}</a>}
-                {bus.attendant_phone && <a href={`tel:${bus.attendant_phone}`} className="btn-ghost" style={{ minHeight: 40 }}>Call helper{bus.attendant ? ` (${bus.attendant})` : ""}</a>}
+                {bus.driver_phone && <a href={`tel:${bus.driver_phone}`} className="btn-ghost min-h-12 px-5 text-base font-black" style={{ minHeight: 40 }}>Call driver{bus.driver ? ` (${bus.driver})` : ""}</a>}
+                {bus.attendant_phone && <a href={`tel:${bus.attendant_phone}`} className="btn-ghost min-h-12 px-5 text-base font-black" style={{ minHeight: 40 }}>Call helper{bus.attendant ? ` (${bus.attendant})` : ""}</a>}
               </div>
             </section>
           </div>
