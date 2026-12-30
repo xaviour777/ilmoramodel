@@ -8,7 +8,7 @@ import { BellsMode, RoomsMode, SectionsMode } from "./v2";
 import { shortDate, time, todayPK } from "@/lib/format";
 import {
   activateTiming, addPeriod, assignSubjectTeacher,
-  createTimingProfile, deletePeriod, setSlot, autoFillSection, sendTimetableForReview, confirmTimetable,
+  createTimingProfile, deletePeriod, setSlot, copyTimetable, autoFillSection, sendTimetableForReview, confirmTimetable,
 } from "../actions";
 import { WeekGrid } from "@/components/week-grid";
 import { liveWeek, weekdayOf } from "@/lib/timetable";
@@ -134,6 +134,7 @@ function savedText(v: string) {
   if (v === "room") return "Rooms updated.";
   if (v === "syllabus") return "Syllabus plan saved.";
   if (v === "program") return "Added. It shows as Not started until it has a section.";
+  if (v.startsWith("copied-")) return `Copied ${v.slice(7)} periods. Check the week, then send it to teachers and confirm so parents and students see it.`;
   if (v.startsWith("filled-")) return `Filled ${v.slice(7)} free periods. Check them, then change any period below.`;
   return ({ full: "No free periods left to fill.", sent: "Sent. Each teacher sees it on their dashboard and can accept it or report a problem.",
     confirmed: "Confirmed. Parents and students now see the new timetable." } as Record<string, string>)[v] ?? "Saved.";
@@ -322,7 +323,7 @@ async function TimetableTab({ sectionId }: { sectionId?: string }) {
             {freeCount > 0 ? <span className="tagx y">{freeCount} free period{freeCount === 1 ? "" : "s"}</span> : (periods ?? []).length > 0 && <span className="tagx g">Every period filled</span>}
             {noTeacherCount > 0 && <span className="tagx r">{noTeacherCount} without a teacher</span>}
           </form>
-          <Link href="/principal/classes?tab=timetable&view=school" className="btn-ghost" style={{ minHeight: 48, fontSize: 15 }}>Whole school</Link>
+          <span className="flex flex-wrap gap-2"><Link href={`/print/timetable?section=${section.id}`} target="_blank" className="btn-ghost" style={{ minHeight: 48, fontSize: 15 }}>Print timetable</Link><Link href="/principal/classes?tab=timetable&view=school" className="btn-ghost" style={{ minHeight: 48, fontSize: 15 }}>Whole school</Link></span>
         </div>
         <p className="muted text-[13px]">Fill free periods fills the week from this section&apos;s subject teachers and never double-books a teacher.</p>
         <div className="overflow-x-auto">
@@ -353,6 +354,22 @@ async function TimetableTab({ sectionId }: { sectionId?: string }) {
           <button className="btn" type="submit">Set period</button>
         </form>
         <p className="muted">Prinqo stops you if a teacher is already booked in that period.</p>
+        <div className="grid gap-3 md:grid-cols-2">
+          <form action={copyTimetable} className="flex flex-col gap-2 rounded-xl p-3" style={{ background: "var(--page)" }}>
+            <input type="hidden" name="section_id" value={section.id} /><input type="hidden" name="mode" value="day" />
+            <b>Copy one day to other days</b>
+            <label className="field">Copy from<select className="input" name="from_day">{DAYS.map((d, i) => <option key={d} value={i + 1}>{d}</option>)}</select></label>
+            <div className="flex flex-wrap gap-2">{DAYS.map((d, i) => <label key={d} className="flex items-center gap-1 text-sm font-bold"><input type="checkbox" name="to_day" value={i + 1} />{d}</label>)}</div>
+            <button className="btn-ghost" type="submit">Copy day</button>
+          </form>
+          <form action={copyTimetable} className="flex flex-col gap-2 rounded-xl p-3" style={{ background: "var(--page)" }}>
+            <input type="hidden" name="section_id" value={section.id} /><input type="hidden" name="mode" value="section" />
+            <b>Copy this whole week to another section</b>
+            <label className="field">Copy to<select className="input" name="target_section">{list.filter((x) => x.id !== section.id).map((x) => <option key={x.id} value={x.id}>{x.classes.name}-{x.name}</option>)}</select></label>
+            <p className="muted text-[13px]">Periods where the teacher already has a class are skipped and counted, never double-booked.</p>
+            <button className="btn-ghost" type="submit">Copy week</button>
+          </form>
+        </div>
         <form action={autoFillSection} className="flex flex-wrap items-center gap-3 rounded-xl p-3" style={{ background: "var(--page)" }}>
           <input type="hidden" name="section_id" value={section.id} />
           <div className="flex-1 text-sm font-bold">Fill the free periods from this section&apos;s subject teachers, without clashes. Periods you already set stay as they are.</div>

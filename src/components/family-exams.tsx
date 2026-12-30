@@ -13,10 +13,19 @@ export async function FamilyExams({ kids }: { kids: Kid[] }) {
     classIds.length ? supabase.from("exam_papers").select("exam_id, class_id, paper_date, starts_at, ends_at, subjects(name), exams(name, status)").in("class_id", classIds).gte("paper_date", today).order("paper_date").order("starts_at") : Promise.resolve({ data: [] }),
     supabase.from("family_balances").select("balance_paisa"),
   ]);
-  type P = { exam_id: string; class_id: string; paper_date: string; starts_at: string | null; ends_at: string | null; subjects: { name: string }; exams: { name: string; status: string } };
+  type P = { exam_id: string; class_id: string; paper_date: string; starts_at: string | null; ends_at: string | null; syllabus?: string | null; subjects: { name: string }; exams: { name: string; status: string } };
   // A draft date sheet is not out yet: parents and students only see papers
   // once the principal publishes the date sheet (or later steps).
   const P = ((papers ?? []) as unknown as P[]).filter((p) => p.exams.status !== "draft");
+  // Syllabus per paper (migration 20261230000011); missing column means none yet.
+  if (P.length) {
+    const sy = await supabase.from("exam_papers").select("exam_id, class_id, syllabus, subjects(name)").in("class_id", classIds);
+    if (!sy.error) {
+      const rows = (sy.data ?? []) as unknown as { exam_id: string; class_id: string; syllabus: string | null; subjects: { name: string } }[];
+      const byKey = new Map(rows.map((r) => [`${r.exam_id}|${r.class_id}|${r.subjects.name}`, r.syllabus]));
+      for (const p of P) p.syllabus = byKey.get(`${p.exam_id}|${p.class_id}|${p.subjects.name}`) ?? p.syllabus;
+    }
+  }
   const owes = (bal ?? []).some((b) => Number(b.balance_paisa) > 0);
   if (!kids.length) return <p className="muted">No children linked to this account yet.</p>;
   return (
@@ -35,10 +44,10 @@ export async function FamilyExams({ kids }: { kids: Kid[] }) {
             {exams.map(([id, name]) => (
               <div key={id} className="flex flex-col gap-1.5">
                 <div className="flex flex-wrap items-center justify-between gap-2"><b>{name}</b>
-                  <Link href={`/print/admit/${k.id}?exam=${id}`} target="_blank" className="btn min-h-10 px-3 text-sm">Admit card</Link></div>
+                  <span className="flex gap-2">{k.sections && <Link href={`/print/date-sheet?exam=${id}&cls=${k.sections.class_id}`} target="_blank" className="btn-ghost min-h-10 px-3 text-sm">Print date sheet</Link>}<Link href={`/print/admit/${k.id}?exam=${id}`} target="_blank" className="btn min-h-10 px-3 text-sm">Admit card</Link></span></div>
                 {mine.filter((p) => p.exam_id === id).map((p, i) => (
                   <div key={i} className="flex justify-between gap-2 rounded-xl p-2 text-sm font-bold" style={{ background: "var(--page)" }}>
-                    <span>{shortDate(p.paper_date)} · {p.subjects.name}</span><span className="tabular-nums">{time(p.starts_at)}{p.ends_at ? `–${time(p.ends_at)}` : ""}</span>
+                    <span>{shortDate(p.paper_date)} · {p.subjects.name}{p.syllabus ? <span className="block text-xs font-bold text-[#475569]">Syllabus: {p.syllabus}</span> : null}</span><span className="tabular-nums">{time(p.starts_at)}{p.ends_at ? `–${time(p.ends_at)}` : ""}</span>
                   </div>
                 ))}
               </div>
