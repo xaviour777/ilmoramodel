@@ -72,7 +72,9 @@ export default async function PrincipalAiTools({ searchParams }: { searchParams:
 
   return (
     <>
-      <SettingsTabs current="aifeatures" />
+      <div className="flex flex-wrap items-start gap-5">
+        <SettingsTabs current="aifeatures" />
+        <div className="flex min-w-0 flex-[4_1_520px] flex-col gap-5">
       <section className="card flex flex-row flex-wrap items-center justify-between gap-4">
         <div className="min-w-0 flex-[1_1_360px]">
           <div className="kick">AI for your school</div>
@@ -119,6 +121,8 @@ export default async function PrincipalAiTools({ searchParams }: { searchParams:
           </aside>
         )}
       </section>
+      </div>
+    </div>
     </>
   );
 }
