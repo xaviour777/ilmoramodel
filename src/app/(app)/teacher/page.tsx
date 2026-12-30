@@ -157,10 +157,10 @@ export default async function TeacherAttendance({ searchParams }: { searchParams
             {sp.saved && <div className="notice-ok">Saved.{Number(sp.alerts) > 0 ? ` A message is going to the parents of ${sp.alerts} absent student${sp.alerts === "1" ? "" : "s"}.` : ""}</div>}
             {sp.error && <div className="notice-bad">{sp.error}</div>}
             <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-              <Count n={counts.present} label="Present" bg="var(--green-soft)" ink="var(--green-ink)" />
-              <Count n={counts.absent} label="Absent" bg="var(--red-soft)" ink="var(--red-ink)" />
-              <Count n={counts.late} label="Late" bg="var(--orange-soft)" ink="var(--orange-ink)" />
-              <Count n={counts.leave} label="On leave" bg="var(--purple-soft)" ink="var(--purple-ink)" />
+              <Count n={counts.present} label="Present" bg="#16A34A" ink="#ffffff" />
+              <Count n={counts.absent} label="Absent" bg="#DC2626" ink="#ffffff" />
+              <Count n={counts.late} label="Late" bg="#F97316" ink="#ffffff" />
+              <Count n={counts.leave} label="On leave" bg="#7C3AED" ink="#ffffff" />
             </div>
             <form action={saveAttendance} className="flex flex-col gap-2" data-guide="t-attendance">
               <input type="hidden" name="section_id" value={section!.id} />
@@ -199,19 +199,10 @@ export default async function TeacherAttendance({ searchParams }: { searchParams
             </form>
           </section>
 
-          <section className="card flex-1">
-            <div className="flex items-center justify-between gap-2"><h2 className="h2">Today&apos;s periods</h2><Link href="/teacher/timetable" className="text-sm font-extrabold">Full week</Link></div>
-            {today.length === 0 && <p className="muted">No periods on the timetable for you today.</p>}
-            {today.map((t) => (
-              <div key={t.id} className="row-box">
-                <b className="w-12 text-sm tabular-nums">{time(t.periods.starts_at)}</b>
-                <div className="flex-1">
-                  <div className="font-extrabold">{t.sections ? `${t.sections.classes.name}-${t.sections.name}` : ""} {t.subjects?.name}</div>
-                  <div className="muted text-xs">{t.periods.name} · until {time(t.periods.ends_at)}</div>
-                </div>
-              </div>
-            ))}
-            <div className="flex items-center gap-2 muted"><Icon.flame /> Mark each class in the first 10 minutes of period 1.</div>
+          <section className="card flex-1" style={{ borderTop: "6px solid #F97316" }}>
+            <h2 className="h2">Good to know</h2>
+            <div className="mt-2 flex items-center gap-2 text-[15px] font-extrabold"><Icon.flame /> Mark each class in the first 10 minutes of period 1.</div>
+            <Link href="/teacher/timetable" className="mt-3 inline-block rounded-full bg-[#2563EB] px-4 py-2 text-[14px] font-black text-white">Full week timetable</Link>
           </section>
         </div>
       )}
@@ -222,8 +213,8 @@ export default async function TeacherAttendance({ searchParams }: { searchParams
 function Count({ n, label, bg, ink }: { n: number; label: string; bg: string; ink: string }) {
   return (
     <div className="rounded-2xl p-3 text-center" style={{ background: bg, color: ink }}>
-      <div className="text-2xl font-black tabular-nums">{n}</div>
-      <div className="text-xs font-extrabold uppercase tracking-wide">{label}</div>
+      <div className="text-[32px] leading-9 font-black tabular-nums">{n}</div>
+      <div className="text-[13px] font-black uppercase tracking-wide">{label}</div>
     </div>
   );
 }

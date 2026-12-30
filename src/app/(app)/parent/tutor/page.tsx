@@ -38,7 +38,7 @@ export default async function ParentTutorPage({ searchParams }: { searchParams: 
       </section>
       <section className="card">
         <h2 className="h2">Saari chat</h2>
-        {sessions.length === 0 && <p className="muted">Is hafte tutor use nahi hua.</p>}
+        {sessions.length === 0 && <p className="muted">The tutor was not used this week.</p>}
         {sessions.map((s) => (
           <details key={s.id} className="rounded-2xl border-2 p-3" style={{ borderColor: "var(--line)" }}>
             <summary className="cursor-pointer font-extrabold">{s.subject_name} · {s.topic} <span className="muted text-xs">{shortDate(s.created_at.slice(0, 10))}{s.practice_score != null && ` · practice ${s.practice_score}/5`}</span></summary>

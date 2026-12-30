@@ -38,7 +38,7 @@ export default async function ClassDues({ searchParams }: { searchParams: Promis
           {rows.length > 0 && <p className="muted text-sm">Brothers and sisters share one family account, so the amount is for the whole family.</p>}
           {rows.map((r) => {
             const phone = mobilePK(r.phone);
-            const text = `Assalam o Alaikum. ${me.campus_name}: ${r.full_name} (${sec.label}) ki family ki fee ${rupees(Number(r.balance_paisa))} baqi hai. Meharbani farma kar school office mein ya JazzCash / Easypaisa se jama karwa dein. Shukriya.`;
+            const text = `Assalam o Alaikum. ${me.campus_name}: the family of ${r.full_name} (${sec.label}) still has ${rupees(Number(r.balance_paisa))} fee to pay. Please pay at the school office, or by JazzCash / Easypaisa. Thank you.`;
             return (
               <div key={r.student_id} className="row-box flex-wrap">
                 <div className="min-w-0 flex-1">
