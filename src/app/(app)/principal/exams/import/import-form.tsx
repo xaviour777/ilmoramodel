@@ -38,6 +38,7 @@ export function ImportForm({ examId, examName, sectionId, sectionLabel, totalMar
           {sectionLabel} has {students.length} students. Subjects: {subjects.map((s) => s.name).join(", ")}.
           Each subject is out of {totalMarks}, so the total is out of {totalMarks * subjects.length}.
           Type A for absent. The Total column is optional — it is checked against the subject marks.
+          Short subject names work too: math, eng, wau. Extra columns like percent and position are ignored.
         </p>
         <div className="flex flex-wrap gap-2">
           <button type="button" className="btn" onClick={download}>Download template (CSV)</button>
@@ -66,8 +67,14 @@ export function ImportForm({ examId, examName, sectionId, sectionLabel, totalMar
             <span className="rounded-[12px] bg-[#16A34A] px-4 py-2 text-white">{result.okRows} students ready</span>
             <span className="rounded-[12px] bg-[#2563EB] px-4 py-2 text-white">{result.marksToSave} marks will save</span>
             {result.errorRows > 0 && <span className="rounded-[12px] bg-[#DC2626] px-4 py-2 text-white">{result.errorRows} lines have a problem</span>}
+            {result.missingStudents.length > 0
+              ? <span className="rounded-[12px] bg-[#DC2626] px-4 py-2 text-white">{result.missingStudents.length} students of this class are not in the list</span>
+              : <span className="rounded-[12px] bg-[#16A34A] px-4 py-2 text-white">Every student of this class is in the list</span>}
           </div>
           {result.headerErrors.map((e) => <p key={e} className="notice-bad">{e}</p>)}
+          {result.missingStudents.length > 0 && (
+            <p className="notice-bad">Missing from the list: {result.missingStudents.map((s) => `${s.roll_no ? `roll ${s.roll_no} ` : ""}${s.full_name}`).join(", ")}. Their marks stay empty until a line for them is added.</p>
+          )}
           <div className="overflow-x-auto">
             <table className="w-full" style={{ borderCollapse: "collapse", fontSize: 15 }}>
               <thead>
@@ -85,7 +92,7 @@ export function ImportForm({ examId, examName, sectionId, sectionLabel, totalMar
                   const bad = r.errors.length > 0 || !r.studentId;
                   const bySubject = new Map(r.cells.map((c) => [c.subjectId, c]));
                   return (
-                    <tr key={r.line} style={{ background: bad ? "#FEE2E2" : "#F0FDF4" }}>
+                    <tr key={r.line} style={{ background: bad ? "#FEE2E2" : r.warnings.length ? "#FEF3C7" : "#F0FDF4" }}>
                       <td style={cell}>{r.line}</td>
                       <td style={cell}>{r.roll || "–"}</td>
                       <td style={{ ...cell, textAlign: "left", fontWeight: 800 }}>{r.name || "–"}</td>
@@ -96,7 +103,7 @@ export function ImportForm({ examId, examName, sectionId, sectionLabel, totalMar
                       })}
                       <td style={{ ...cell, fontWeight: 900 }}>{r.cells.length ? r.total : "–"}{r.sheetTotal !== null && r.sheetTotal !== r.total ? ` (list: ${r.sheetTotal})` : ""}</td>
                       <td style={{ ...cell, textAlign: "left", fontWeight: 800, color: bad ? "#B91C1C" : "#166534" }}>
-                        {bad ? r.errors.join(" ") : "Ready"}
+                        {bad ? r.errors.join(" ") : r.warnings.length ? r.warnings.join(" ") : "Ready"}
                       </td>
                     </tr>
                   );

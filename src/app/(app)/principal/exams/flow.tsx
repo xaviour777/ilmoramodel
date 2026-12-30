@@ -13,7 +13,7 @@ const KIND: Record<string, string> = { class_test: "Class test", monthly: "Month
 const STATUS: Record<string, [string, string]> = { draft: ["Draft", ""], date_sheet: ["Date sheet out", "b"], marks_entry: ["Marks entry", "y"], results: ["Results out", "g"] };
 const STEPS = [
   { id: "sheet", n: 1, label: "Date sheet" },
-  { id: "import", n: 2, label: "Import marks" },
+  { id: "import", n: 2, label: "Import marks CSV" },
   { id: "tally", n: 3, label: "Tally check" },
   { id: "result", n: 4, label: "Publish" },
   { id: "cards", n: 5, label: "Result cards" },
@@ -364,7 +364,8 @@ async function Steps({ exam, termId, step, base, today }: { exam: Exam; termId: 
       {current === "marks" && (
         <div className="flex flex-col gap-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="font-bold">{need ? `${have} of ${need} marks in (${pct(marksDone)}).` : "No subjects for these sections yet."} Tap a box to type marks yourself.</p>
+            <p className="font-bold">{need ? `${have} of ${need} marks in (${pct(marksDone)}).` : "No subjects for these sections yet."} Tap a box to type marks yourself, or import the whole class list from CSV.</p>
+            <Link href={`/principal/exams/import?exam=${exam.id}`} className="btn" style={{ background: "#16A34A", fontSize: 17, padding: "12px 20px" }}>Import marks CSV</Link>
             {exam.status !== "marks_entry" && exam.status !== "results" && statusForm("marks_entry", "Open marks entry for teachers", false)}
           </div>
           {need > 0 && <MarksGrid cells={cells} examId={exam.id} />}
