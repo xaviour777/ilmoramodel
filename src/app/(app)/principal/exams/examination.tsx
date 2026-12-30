@@ -71,7 +71,7 @@ export async function loadExams(supabase: Supabase): Promise<ExamRow[]> {
 }
 
 export type SheetRow = {
-  student: { id: string; full_name: string; roll_no: string | null; admission_no: string | null };
+  student: { id: string; full_name: string; father_name: string | null; roll_no: string | null; admission_no: string | null; photo_url: string | null };
   cells: (number | "A" | null)[];
   entered: number; total: number; outOf: number; percent: number; grade: string; position: number;
 };
@@ -86,7 +86,7 @@ export async function loadSheet(supabase: Supabase, exam: ExamRow, sectionId: st
   const [{ data: ss }, { data: papers }, { data: students }, marks] = await Promise.all([
     supabase.from("section_subjects").select("subject_id, subjects(name)").eq("section_id", section.id),
     supabase.from("exam_papers").select("subject_id, subjects(name)").eq("exam_id", exam.id).eq("class_id", section.class_id),
-    supabase.from("students").select("id, full_name, roll_no, admission_no").eq("section_id", section.id).eq("status", "enrolled").order("roll_no").order("full_name"),
+    supabase.from("students").select("id, full_name, father_name, roll_no, admission_no, photo_url").eq("section_id", section.id).eq("status", "enrolled").order("roll_no").order("full_name"),
     fetchAll<{ student_id: string; subject_id: string; obtained: number | null; is_absent: boolean }>((a, b) =>
       supabase.from("marks").select("student_id, subject_id, obtained, is_absent").eq("exam_id", exam.id).order("id").range(a, b) as unknown as PromiseLike<{ data: { student_id: string; subject_id: string; obtained: number | null; is_absent: boolean }[] | null; error: unknown }>),
   ]);
