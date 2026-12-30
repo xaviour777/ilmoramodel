@@ -36,6 +36,7 @@ export const PRINCIPAL_GROUPS: PGroup[] = [
     { id: "notices", href: "/principal/notices", label: "Notices & holidays", tile: "t-p", icon: "notices" },
   ] },
   { label: "Administration", color: "#475569", items: [
+    { id: "import", href: "/principal/import", label: "Import", tile: "t-g", icon: "fees" },
     { id: "settings", href: "/settings", label: "Settings", tile: "t-n", icon: "settings", also: ["/profile"] },
     { id: "feedback", href: "/feedback", label: "Suggestions", tile: "t-b", icon: "notices" },
   ] },

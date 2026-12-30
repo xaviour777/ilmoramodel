@@ -1,0 +1,4 @@
+student_name,family_phone,class,section,monthly_fee,discount_percent,custom_fee,reason
+Ali Ahmed,03001234567,Class 5,A,2100,,,
+Fatima Noor,03111234567,Class 3,B,1800,10,,Sibling discount
+Hassan Raza,,Class 9,,1500,,yes,Need based fee agreed with parents
