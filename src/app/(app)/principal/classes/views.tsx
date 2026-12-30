@@ -527,7 +527,7 @@ export async function TimetableStatus() {
         <div className="mt-3 flex flex-wrap gap-2.5">
           <Link href="/principal/classes?tab=timetable&view=class" className="btn">Open timetable</Link>
           <Link href="/principal/classes?tab=timetable&view=school" className="btn-ghost">Whole school</Link>
-          <Link href="/principal/classes?tab=timings" className="btn-ghost">Bell timings</Link>
+          <Link href="/principal/classes?tab=timetable" className="btn-ghost">Timetable and bell timing</Link>
           <Link href="/principal/students/board" className="btn-ghost">Board registration</Link>
         </div>
       </div>

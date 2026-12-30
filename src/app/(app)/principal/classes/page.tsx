@@ -2,13 +2,13 @@ import Link from "next/link";
 import { requireRole } from "@/lib/me";
 import { createClient } from "@/lib/supabase/server";
 import { ClassesTabs } from "@/components/classes-tabs";
-import { PageHead, Chips, Empty, Row as Line } from "@/components/ilm";
+import { PageHead } from "@/components/ilm";
 import { ClassesOverview, GapsTab, MoveTab, PerformanceTab, PromotionTab, TimetableStatus } from "./views";
 import { BellsMode, RoomsMode, SectionsMode } from "./v2";
 import { shortDate, time, todayPK } from "@/lib/format";
 import {
-  activateTiming, addPeriod, assignSubjectTeacher,
-  createTimingProfile, deletePeriod, setSlot, copyTimetable, autoFillSection, sendTimetableForReview, confirmTimetable,
+  assignSubjectTeacher,
+  setSlot, copyTimetable, autoFillSection, sendTimetableForReview, confirmTimetable,
 } from "../actions";
 import { WeekGrid } from "@/components/week-grid";
 import { liveWeek, weekdayOf } from "@/lib/timetable";
@@ -32,16 +32,19 @@ export default async function ClassesPage({ searchParams }: { searchParams: Prom
       <ClassesTabs current={tab} />
       {sp.error && <div className="notice-bad">{sp.error}</div>}
       {sp.saved && <div className="notice-ok">{savedText(sp.saved)}</div>}
-      {tab === "sections" && <SectionsMode secId={sp.sec} lvm={sp.lvm} wsTab={sp.ws} sf={sp.sf} q={sp.q} f={sp.f} />}
+      {tab === "sections" && <SectionsMode secId={sp.sec} lvm={sp.lvm} wsTab={sp.ws} sf={sp.sf} q={sp.q} f={sp.f} kind={sp.kind} />}
       {tab === "rooms" && <RoomsMode sort={sp.sort} />}
-      {tab === "bells" && <BellsMode kind={sp.kind} />}
       {tab === "classes" && <ClassesOverview classId={sp.class} level={sp.lv} />}
       {tab === "promote" && <PromotionTab sectionId={sp.section} batch={sp.batch} all={sp.all === "1"} />}
       {tab === "move" && <MoveTab q={sp.q} fromSection={sp.from} />}
       {tab === "gaps" && <GapsTab />}
       {tab === "kpi" && <PerformanceTab sort={sp.sort} />}
-      {tab === "timings" && <TimingsTab profileId={sp.profile} />}
-      {tab === "timetable" && (sp.view || sp.section ? <TimetableViews sp={sp} /> : <><TimetableStatus /><TimetableViews sp={sp} /></>)}
+      {(tab === "timetable" || tab === "bells" || tab === "timings") && (
+        <div className="flex flex-col gap-5">
+          <BellsMode kind={sp.kind} embedded />
+          {sp.view || sp.section ? <TimetableViews sp={sp} /> : <><TimetableStatus /><TimetableViews sp={sp} /></>}
+        </div>
+      )}
     </>
   );
 }
@@ -52,85 +55,12 @@ async function teachersList() {
   return data ?? [];
 }
 
-async function TimingsTab({ profileId }: { profileId?: string }) {
-  const supabase = await createClient();
-  const { data: profiles } = await supabase.from("timing_profiles").select("*").order("name");
-  const profile = (profiles ?? []).find((p) => p.id === profileId) ?? (profiles ?? []).find((p) => p.is_active) ?? (profiles ?? [])[0];
-  const { data: periods } = profile
-    ? await supabase.from("periods").select("*").eq("timing_profile_id", profile.id).order("sort")
-    : { data: [] };
-  const mins = (a: string, b: string) => (Date.parse(`1970-01-01T${b}Z`) - Date.parse(`1970-01-01T${a}Z`)) / 60000;
-
-  const classMins = (periods ?? []).filter((p) => p.kind === "class").map((p) => mins(p.starts_at, p.ends_at));
-  return (
-    <section className="flex flex-wrap items-start gap-5">
-      <div className="card flex min-w-0 flex-[3_1_480px] flex-col">
-        <div className="flex flex-wrap items-center justify-between gap-2.5">
-          <h2 className="h2">Bell schedule</h2>
-          <Chips label="Timing" current={profile?.id ?? ""} items={(profiles ?? []).map((p) => ({ id: p.id, label: p.name + (p.is_active ? " · in use" : ""), href: `/principal/classes?tab=timings&profile=${p.id}` }))} />
-        </div>
-        {!profile && <div className="mt-3"><Empty>No bell timings yet. Create one on the right.</Empty></div>}
-        {profile && (
-          <>
-            <div className="mt-2 flex flex-wrap items-center justify-between gap-2.5">
-              <span className="muted text-[13px]">{profile.active_from ? `${shortDate(profile.active_from)} to ${profile.active_to ? shortDate(profile.active_to) : "—"}` : "No dates set"} · {profile.is_active ? "in use now" : "not in use"}
-                {classMins.length ? ` · ${classMins.length} periods` : ""}</span>
-              {!profile.is_active && (
-                <form action={activateTiming}><input type="hidden" name="timing_profile_id" value={profile.id} /><button className="btn" style={{ minHeight: 48, fontSize: 15 }} type="submit">Use these timings now</button></form>
-              )}
-            </div>
-            <div className="mt-2">
-              {(periods ?? []).map((p) => (
-                <form key={p.id} action={deletePeriod}>
-                  <Line className={p.kind === "break" ? "rounded-xl bg-white px-3 shadow-[inset_7px_0_0_#F97316]" : p.kind === "assembly" ? "rounded-xl bg-white px-3 shadow-[inset_7px_0_0_#7C3AED]" : ""}>
-                    <input type="hidden" name="period_id" value={p.id} /><input type="hidden" name="timing_profile_id" value={profile.id} />
-                    <span className="w-32 font-black tabular-nums">{time(p.starts_at)} – {time(p.ends_at)}</span>
-                    <span className={`flex-1 ${p.kind === "class" ? "font-bold" : "font-black"}`}>{p.name}</span>
-                    <span className="kick">{mins(p.starts_at, p.ends_at)} min</span>
-                    <button className="text-[12px] font-extrabold text-[#475569] underline" type="submit" aria-label={`Remove ${p.name}`}>Remove</button>
-                  </Line>
-                </form>
-              ))}
-              {(periods ?? []).length === 0 && <Empty>No periods in this timing yet.</Empty>}
-            </div>
-          </>
-        )}
-      </div>
-      <div className="flex min-w-0 flex-[2_1_300px] flex-col gap-5">
-        {profile && (
-          <form action={addPeriod} className="card flex flex-col gap-3">
-            <h2 className="h2">Change timings · add a period</h2>
-            <input type="hidden" name="timing_profile_id" value={profile.id} />
-            <label className="field">Name<input className="input" name="name" required placeholder="Period 9" /></label>
-            <div className="grid grid-cols-2 gap-2.5">
-              <label className="field">Type<select className="input" name="kind"><option value="class">Class</option><option value="break">Break</option><option value="assembly">Assembly</option></select></label>
-              <label className="field">Order<input className="input" name="sort" type="number" placeholder="90" /></label>
-              <label className="field">Starts<input className="input" name="starts_at" type="time" required /></label>
-              <label className="field">Ends<input className="input" name="ends_at" type="time" required /></label>
-            </div>
-            <button className="btn" type="submit">Add period</button>
-          </form>
-        )}
-        <form action={createTimingProfile} className="card flex flex-col gap-3">
-          <h2 className="h2">New timing</h2>
-          <label className="field">Name<input className="input" name="name" required placeholder="Ramadan" /></label>
-          <div className="grid grid-cols-2 gap-2.5">
-            <label className="field">From<input className="input" name="active_from" type="date" /></label>
-            <label className="field">To<input className="input" name="active_to" type="date" /></label>
-          </div>
-          <button className="btn-ghost" type="submit">Create</button>
-        </form>
-      </div>
-    </section>
-  );
-}
-
 function savedText(v: string) {
   if (v.startsWith("promoted-")) return `${v.slice(9)} students promoted. You can undo this for 7 days.`;
   if (v.startsWith("moved-")) return `${v.slice(6)} student${v.slice(6) === "1" ? "" : "s"} moved. Undo is under Recent moves.`;
   if (v.startsWith("undone-")) return `Undone for ${v.slice(7)} student${v.slice(7) === "1" ? "" : "s"}.`;
   if (v === "rules") return "Rules saved.";
-  if (v === "bells") return "Saved. The day's times are worked out below.";
+  if (v === "bells") return "Bell timing saved. Now fill the timetable below on this same screen.";
   if (v === "room") return "Rooms updated.";
   if (v === "syllabus") return "Syllabus plan saved.";
   if (v === "program") return "Added. It shows as Not started until it has a section.";
@@ -325,7 +255,8 @@ async function TimetableTab({ sectionId }: { sectionId?: string }) {
           </form>
           <span className="flex flex-wrap gap-2"><Link href={`/print/timetable?section=${section.id}`} target="_blank" className="btn-ghost" style={{ minHeight: 48, fontSize: 15 }}>Print timetable</Link><Link href="/principal/classes?tab=timetable&view=school" className="btn-ghost" style={{ minHeight: 48, fontSize: 15 }}>Whole school</Link></span>
         </div>
-        <p className="muted text-[13px]">Fill free periods fills the week from this section&apos;s subject teachers and never double-books a teacher.</p>
+        <p className="muted text-[13px]">2. Timetable. Fill free periods fills the week from this section&apos;s subject teachers and never double-books a teacher.</p>
+        {(periods ?? []).length === 0 && <div className="rounded-[14px] border-2 border-dashed border-[#94A3B8] p-5 text-center text-[16px] font-black text-[#475569]">Save the bell timing above first. The timetable grid will appear here.</div>}
         <div className="overflow-x-auto">
           <div className="grid min-w-[760px] gap-1.5" style={{ gridTemplateColumns: `90px repeat(6, minmax(110px, 1fr))` }}>
             <div />

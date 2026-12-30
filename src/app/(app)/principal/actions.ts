@@ -113,7 +113,7 @@ export async function createTimingProfile(f: FormData) {
   const { data, error } = await supabase.from("timing_profiles")
     .insert({ campus_id: me.campus_id, name: str(f, "name"), active_from: str(f, "active_from") || null, active_to: str(f, "active_to") || null })
     .select("id").single();
-  back(`/principal/classes?tab=timings${data ? `&profile=${data.id}` : ""}`, error?.message, "profile");
+  back(`/principal/classes?tab=timetable${data ? `&profile=${data.id}` : ""}`, error?.message, "profile");
 }
 
 export async function addPeriod(f: FormData) {
@@ -124,7 +124,7 @@ export async function addPeriod(f: FormData) {
     campus_id: me.campus_id, timing_profile_id: profile, name: str(f, "name"), kind: str(f, "kind") || "class",
     starts_at: str(f, "starts_at"), ends_at: str(f, "ends_at"), sort: Number(str(f, "sort")) || 0,
   });
-  back(`/principal/classes?tab=timings&profile=${profile}`, error?.message, "period");
+  back(`/principal/classes?tab=timetable&profile=${profile}`, error?.message, "period");
 }
 
 export async function deletePeriod(f: FormData) {
@@ -132,7 +132,7 @@ export async function deletePeriod(f: FormData) {
   const supabase = await createClient();
   const profile = str(f, "timing_profile_id");
   const { error } = await supabase.from("periods").delete().eq("id", str(f, "period_id"));
-  back(`/principal/classes?tab=timings&profile=${profile}`, error?.message);
+  back(`/principal/classes?tab=timetable&profile=${profile}`, error?.message);
 }
 
 export async function activateTiming(f: FormData) {
@@ -141,7 +141,7 @@ export async function activateTiming(f: FormData) {
   const id = str(f, "timing_profile_id");
   await supabase.from("timing_profiles").update({ is_active: false }).eq("campus_id", me.campus_id).eq("is_active", true);
   const { error } = await supabase.from("timing_profiles").update({ is_active: true }).eq("id", id);
-  back(`/principal/classes?tab=timings&profile=${id}`, error?.message, "active");
+  back(`/principal/classes?tab=timetable&profile=${id}`, error?.message, "active");
 }
 
 // ---------- Timetable ----------
