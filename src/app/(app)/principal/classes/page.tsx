@@ -3,13 +3,14 @@ import { requireRole } from "@/lib/me";
 import { createClient } from "@/lib/supabase/server";
 import { ClassesTabs } from "@/components/classes-tabs";
 import { PageHead } from "@/components/ilm";
-import { ClassesOverview, GapsTab, MoveTab, PerformanceTab, PromotionTab, TimetableStatus } from "./views";
+import { ClassesOverview, GapsTab, MoveTab, PerformanceTab, PromotionTab } from "./views";
 import { BellsMode, RoomsMode, SectionsMode } from "./v2";
 import { shortDate, time, todayPK } from "@/lib/format";
 import {
   assignSubjectTeacher,
   setSlot, copyTimetable, autoFillSection, sendTimetableForReview, confirmTimetable,
 } from "../actions";
+import { addNewSubjectToSection } from "./actions";
 import { WeekGrid } from "@/components/week-grid";
 import { liveWeek, weekdayOf } from "@/lib/timetable";
 
@@ -42,7 +43,7 @@ export default async function ClassesPage({ searchParams }: { searchParams: Prom
       {(tab === "timetable" || tab === "bells" || tab === "timings") && (
         <div className="flex flex-col gap-5">
           <BellsMode kind={sp.kind} embedded />
-          {sp.view || sp.section ? <TimetableViews sp={sp} /> : <><TimetableStatus /><TimetableViews sp={sp} /></>}
+          <TimetableViews sp={sp} />
         </div>
       )}
     </>
@@ -60,7 +61,7 @@ function savedText(v: string) {
   if (v.startsWith("moved-")) return `${v.slice(6)} student${v.slice(6) === "1" ? "" : "s"} moved. Undo is under Recent moves.`;
   if (v.startsWith("undone-")) return `Undone for ${v.slice(7)} student${v.slice(7) === "1" ? "" : "s"}.`;
   if (v === "rules") return "Rules saved.";
-  if (v === "bells") return "Bell timing saved. Now fill the timetable below on this same screen.";
+  if (v === "bells") return "Timing saved. Now fill the timetable below.";
   if (v === "room") return "Rooms updated.";
   if (v === "syllabus") return "Syllabus plan saved.";
   if (v === "program") return "Added. It shows as Not started until it has a section.";
@@ -74,18 +75,18 @@ const VIEWS = [
   { id: "class", label: "By class" },
   { id: "teacher", label: "By teacher" },
   { id: "school", label: "Whole school" },
-  { id: "review", label: "Send to teachers & confirm" },
+  { id: "review", label: "Publish" },
 ];
 
 async function TimetableViews({ sp }: { sp: Search }) {
   const view = VIEWS.some((v) => v.id === sp.view) ? sp.view! : "class";
   return (
     <div className="flex flex-col gap-5">
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap items-center gap-2 text-[14px] font-extrabold">
         {VIEWS.map((v) => (
           <Link key={v.id} href={`/principal/classes?tab=timetable&view=${v.id}`}
-            className="inline-flex min-h-[48px] items-center rounded-xl border-2 px-3.5 text-sm font-extrabold"
-            style={v.id === view ? { borderColor: "var(--blue-ring)", background: "var(--blue-soft)", color: "var(--blue-ink)" } : { borderColor: "var(--line)", background: "#fff" }}>
+            className="inline-flex min-h-[44px] items-center rounded-xl px-3"
+            style={v.id === view ? { background: "#14213D", color: "#ffffff" } : { background: "#ffffff", color: "#475569", border: "2px solid #CBD5E1" }}>
             {v.label}
           </Link>
         ))}
@@ -222,7 +223,7 @@ async function TimetableTab({ sectionId }: { sectionId?: string }) {
   const { data: sections } = await supabase.from("sections").select("id, name, classes(name, sort)");
   type Sec = { id: string; name: string; classes: { name: string; sort: number } };
   const list = ((sections ?? []) as unknown as Sec[]).sort((a, b) => a.classes.sort - b.classes.sort || a.name.localeCompare(b.name));
-  const section = list.find((s) => s.id === sectionId) ?? list[0];
+  const section = list.find((x) => x.id === sectionId) ?? list[0];
   if (!section) return <div className="card"><p className="muted">Add a class first.</p></div>;
   const [{ data: periods }, { data: slots }, { data: subjects }, teachers, { data: subjectTeachers }] = await Promise.all([
     supabase.from("periods").select("id, name, starts_at, sort, timing_profiles!inner(is_active)").eq("timing_profiles.is_active", true).eq("kind", "class").order("sort"),
@@ -232,96 +233,119 @@ async function TimetableTab({ sectionId }: { sectionId?: string }) {
     supabase.from("section_subjects").select("subject_id, teacher_id, subjects(name), profiles(full_name)").eq("section_id", section.id),
   ]);
   type Slot = { weekday: number; period_id: string; subject_id: string; teacher_id: string | null; subjects: { name: string }; profiles: { full_name: string } | null };
-  const at = new Map(((slots ?? []) as unknown as Slot[]).map((s) => [`${s.weekday}-${s.period_id}`, s]));
-  const workDays = new Set(((slots ?? []) as unknown as { weekday: number }[]).map((x) => x.weekday)).has(6) ? 6 : 5;
-  const freeCount = Math.max(0, (periods ?? []).length * workDays - ((slots ?? []) as unknown as { weekday: number }[]).filter((x) => x.weekday <= workDays).length);
-  const noTeacherCount = ((slots ?? []) as unknown as { teacher_id: string | null }[]).filter((x) => !x.teacher_id).length;
-  const palette = ["var(--blue-soft)", "var(--purple-soft)", "var(--orange-soft)", "var(--green-soft)", "var(--red-soft)", "#f2f2f2"];
-  const color = new Map((subjects ?? []).map((s, i) => [s.id, palette[i % palette.length]]));
-
+  const at = new Map(((slots ?? []) as unknown as Slot[]).map((x) => [`${x.weekday}-${x.period_id}`, x]));
+  const freeCount = Math.max(0, (periods ?? []).length * 5 - ((slots ?? []) as unknown as { weekday: number }[]).filter((x) => x.weekday <= 5).length);
+  const back = `/principal/classes?tab=timetable&section=${section.id}`;
+  const cellSel = { minHeight: 40, fontSize: 13, fontWeight: 800, padding: "0 4px", width: "100%" } as const;
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-4">
       <section className="card">
-        <div className="flex flex-wrap items-center justify-between gap-2.5">
+        <div className="flex flex-wrap items-center gap-2.5">
           <form className="flex flex-wrap items-center gap-2.5">
             <input type="hidden" name="tab" value="timetable" />
-            <h2 className="h2">Weekly timetable</h2>
-            <select className="input" style={{ minHeight: 48 }} name="section" defaultValue={section.id} aria-label="Section">
-              {list.map((s) => <option key={s.id} value={s.id}>{s.classes.name}-{s.name}</option>)}
+            <select className="input" style={{ minHeight: 56, fontSize: 17, fontWeight: 900 }} name="section" defaultValue={section.id} aria-label="Class">
+              {list.map((x) => <option key={x.id} value={x.id}>{x.classes.name}-{x.name}</option>)}
             </select>
-            <button className="btn-ghost" style={{ minHeight: 48, fontSize: 15 }} type="submit">Show</button>
-            {freeCount > 0 ? <span className="tagx y">{freeCount} free period{freeCount === 1 ? "" : "s"}</span> : (periods ?? []).length > 0 && <span className="tagx g">Every period filled</span>}
-            {noTeacherCount > 0 && <span className="tagx r">{noTeacherCount} without a teacher</span>}
+            <button className="btn-ghost" style={{ minHeight: 56, fontSize: 16 }} type="submit">Show</button>
           </form>
-          <span className="flex flex-wrap gap-2"><Link href={`/print/timetable?section=${section.id}`} target="_blank" className="btn-ghost" style={{ minHeight: 48, fontSize: 15 }}>Print timetable</Link><Link href="/principal/classes?tab=timetable&view=school" className="btn-ghost" style={{ minHeight: 48, fontSize: 15 }}>Whole school</Link></span>
+          {freeCount > 0 && (periods ?? []).length > 0 ? <span className="tagx y">{freeCount} free</span> : (periods ?? []).length > 0 && <span className="tagx g">All filled</span>}
+          <span className="flex-1" />
+          <Link href={`/print/timetable?section=${section.id}`} target="_blank" className="btn-ghost" style={{ minHeight: 56, fontSize: 16 }}>Print</Link>
         </div>
-        <p className="muted text-[13px]">2. Timetable. Fill free periods fills the week from this section&apos;s subject teachers and never double-books a teacher.</p>
-        {(periods ?? []).length === 0 && <div className="rounded-[14px] border-2 border-dashed border-[#94A3B8] p-5 text-center text-[16px] font-black text-[#475569]">Save the bell timing above first. The timetable grid will appear here.</div>}
-        <div className="overflow-x-auto">
-          <div className="grid min-w-[760px] gap-1.5" style={{ gridTemplateColumns: `90px repeat(6, minmax(110px, 1fr))` }}>
-            <div />
-            {DAYS.map((d) => <div key={d} className="muted text-center">{d}</div>)}
-            {(periods ?? []).map((p) => (
-              <Row key={p.id} label={`${p.name} · ${time(p.starts_at)}`}>
-                {DAYS.map((_, i) => {
-                  const s = at.get(`${i + 1}-${p.id}`);
-                  return (
-                    <div key={i} className="min-h-12 rounded-xl p-2 text-center text-[13px] font-extrabold"
-                      style={s ? { background: color.get(s.subject_id) } : { border: "2px dashed var(--line)", color: "var(--muted)" }}>
-                      {s ? <>{s.subjects.name}<div className="text-[11px] font-bold opacity-75">{s.profiles?.full_name ?? "No teacher"}</div></> : "Free"}
-                    </div>
-                  );
-                })}
-              </Row>
-            ))}
+        {(periods ?? []).length > 0 && (
+          <div className="mt-3 flex flex-wrap gap-2.5">
+            <form action={autoFillSection} className="flex-1">
+              <input type="hidden" name="section_id" value={section.id} />
+              <button className="btn w-full" style={{ minHeight: 64, fontSize: 18 }} type="submit">Fill free periods</button>
+            </form>
+            <form action={confirmTimetable} className="flex-1">
+              <button className="btn w-full" style={{ minHeight: 64, fontSize: 18, background: "#16A34A" }} type="submit">Publish</button>
+            </form>
           </div>
-        </div>
-        <form action={setSlot} className="grid grid-cols-2 items-end gap-2 md:grid-cols-5">
-          <input type="hidden" name="section_id" value={section.id} />
-          <label className="field">Day<select className="input" name="weekday">{DAYS.map((d, i) => <option key={d} value={i + 1}>{d}</option>)}</select></label>
-          <label className="field">Period<select className="input" name="period_id">{(periods ?? []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
-          <label className="field">Subject<select className="input" name="subject_id"><option value="">Free period</option>{(subjects ?? []).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
-          <label className="field">Teacher<select className="input" name="teacher_id"><option value="">None</option>{teachers.map((t) => <option key={t.id} value={t.id}>{t.full_name}</option>)}</select></label>
-          <button className="btn" type="submit">Set period</button>
-        </form>
-        <p className="muted">Prinqo stops you if a teacher is already booked in that period.</p>
-        <div className="grid gap-3 md:grid-cols-2">
-          <form action={copyTimetable} className="flex flex-col gap-2 rounded-xl p-3" style={{ background: "var(--page)" }}>
-            <input type="hidden" name="section_id" value={section.id} /><input type="hidden" name="mode" value="day" />
-            <b>Copy one day to other days</b>
-            <label className="field">Copy from<select className="input" name="from_day">{DAYS.map((d, i) => <option key={d} value={i + 1}>{d}</option>)}</select></label>
-            <div className="flex flex-wrap gap-2">{DAYS.map((d, i) => <label key={d} className="flex items-center gap-1 text-sm font-bold"><input type="checkbox" name="to_day" value={i + 1} />{d}</label>)}</div>
-            <button className="btn-ghost" type="submit">Copy day</button>
+        )}
+        {(subjects ?? []).length === 0 && (
+          <form action={addNewSubjectToSection} className="mt-3 flex flex-wrap items-end gap-2">
+            <input type="hidden" name="section_id" value={section.id} /><input type="hidden" name="back" value={back} />
+            <label className="field flex-1" style={{ fontSize: 16 }}>No subjects yet. Add the first one<input className="input" style={{ minHeight: 56, fontSize: 17 }} name="name" required placeholder="English" /></label>
+            <button className="btn" style={{ minHeight: 56, fontSize: 16 }} type="submit">Add subject</button>
           </form>
-          <form action={copyTimetable} className="flex flex-col gap-2 rounded-xl p-3" style={{ background: "var(--page)" }}>
-            <input type="hidden" name="section_id" value={section.id} /><input type="hidden" name="mode" value="section" />
-            <b>Copy this whole week to another section</b>
-            <label className="field">Copy to<select className="input" name="target_section">{list.filter((x) => x.id !== section.id).map((x) => <option key={x.id} value={x.id}>{x.classes.name}-{x.name}</option>)}</select></label>
-            <p className="muted text-[13px]">Periods where the teacher already has a class are skipped and counted, never double-booked.</p>
-            <button className="btn-ghost" type="submit">Copy week</button>
-          </form>
-        </div>
-        <form action={autoFillSection} className="flex flex-wrap items-center gap-3 rounded-xl p-3" style={{ background: "var(--page)" }}>
-          <input type="hidden" name="section_id" value={section.id} />
-          <div className="flex-1 text-sm font-bold">Fill the free periods from this section&apos;s subject teachers, without clashes. Periods you already set stay as they are.</div>
-          <label className="flex items-center gap-1.5 text-sm font-bold"><input type="checkbox" name="saturday" /> Include Saturday</label>
-          <button className="btn-ghost" type="submit">Fill free periods</button>
-        </form>
+        )}
+        {teachers.length === 0 && <p className="mt-3 text-[16px] font-extrabold text-[#B91C1C]">No teachers yet. Add teachers in Human Resources, then come back here.</p>}
+        {(periods ?? []).length === 0 ? (
+          <div className="mt-3 rounded-[14px] border-2 border-dashed border-[#94A3B8] p-6 text-center text-[18px] font-black text-[#475569]">Tap Set up timetable above first. The grid will appear here.</div>
+        ) : (
+          <>
+          <p className="muted mt-3 text-[15px] font-bold">Pick a subject and teacher in any box, then tap Set. Or tap Fill free periods and check.</p>
+          <div className="overflow-x-auto">
+            <div className="grid min-w-[820px] gap-1.5" style={{ gridTemplateColumns: "86px repeat(5, minmax(138px, 1fr))" }}>
+              <div />
+              {DAYS.slice(0, 5).map((d) => <div key={d} className="text-center text-[16px] font-black text-[#14213D]">{d}</div>)}
+              {(periods ?? []).map((pr) => (
+                <Row key={pr.id} label={`${pr.name} · ${time(pr.starts_at)}`}>
+                  {DAYS.slice(0, 5).map((_, i) => {
+                    const slot = at.get(`${i + 1}-${pr.id}`);
+                    return (
+                      <form key={i} action={setSlot} className="flex flex-col gap-1 rounded-xl p-1.5"
+                        style={slot ? { background: "#DBEAFE", border: "2px solid #2563EB" } : { border: "2px dashed #94A3B8", background: "#ffffff" }}>
+                        <input type="hidden" name="section_id" value={section.id} />
+                        <input type="hidden" name="weekday" value={i + 1} />
+                        <input type="hidden" name="period_id" value={pr.id} />
+                        <select className="input" style={cellSel} name="subject_id" defaultValue={slot?.subject_id ?? ""} aria-label="Subject">
+                          <option value="">Free</option>
+                          {(subjects ?? []).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+                        </select>
+                        <select className="input" style={cellSel} name="teacher_id" defaultValue={slot?.teacher_id ?? ""} aria-label="Teacher">
+                          <option value="">No teacher</option>
+                          {teachers.map((t) => <option key={t.id} value={t.id}>{t.full_name}</option>)}
+                        </select>
+                        <button type="submit" className="rounded-lg text-[13px] font-black text-white" style={{ minHeight: 36, background: slot ? "#2563EB" : "#475569" }}>Set</button>
+                      </form>
+                    );
+                  })}
+                </Row>
+              ))}
+            </div>
+          </div>
+          </>
+        )}
+        <details className="mt-4 rounded-[14px] border-2 border-[#CBD5E1] p-3">
+          <summary className="cursor-pointer text-[15px] font-black text-[#475569]">More options</summary>
+          <div className="mt-3 grid gap-3 md:grid-cols-2">
+            <form action={copyTimetable} className="flex flex-col gap-2 rounded-xl p-3" style={{ background: "var(--page)" }}>
+              <input type="hidden" name="section_id" value={section.id} /><input type="hidden" name="mode" value="day" />
+              <b>Copy one day to other days</b>
+              <label className="field">Copy from<select className="input" name="from_day">{DAYS.map((d, i) => <option key={d} value={i + 1}>{d}</option>)}</select></label>
+              <div className="flex flex-wrap gap-2">{DAYS.map((d, i) => <label key={d} className="flex items-center gap-1 text-sm font-bold"><input type="checkbox" name="to_day" value={i + 1} />{d}</label>)}</div>
+              <button className="btn-ghost" type="submit">Copy day</button>
+            </form>
+            <form action={copyTimetable} className="flex flex-col gap-2 rounded-xl p-3" style={{ background: "var(--page)" }}>
+              <input type="hidden" name="section_id" value={section.id} /><input type="hidden" name="mode" value="section" />
+              <b>Copy this week to another class</b>
+              <label className="field">Copy to<select className="input" name="target_section">{list.filter((x) => x.id !== section.id).map((x) => <option key={x.id} value={x.id}>{x.classes.name}-{x.name}</option>)}</select></label>
+              <button className="btn-ghost" type="submit">Copy week</button>
+            </form>
+            <form action={addNewSubjectToSection} className="flex flex-col gap-2 rounded-xl p-3" style={{ background: "var(--page)" }}>
+              <input type="hidden" name="section_id" value={section.id} /><input type="hidden" name="back" value={back} />
+              <b>Add a new subject</b>
+              <input className="input" name="name" required placeholder="Arabic" aria-label="New subject name" />
+              <button className="btn-ghost" type="submit">Add subject</button>
+            </form>
+            <form action={assignSubjectTeacher} className="flex flex-col gap-2 rounded-xl p-3" style={{ background: "var(--page)" }}>
+              <input type="hidden" name="section_id" value={section.id} />
+              <b>Subject teacher for this class</b>
+              <div className="flex flex-wrap gap-1.5">
+                {((subjectTeachers ?? []) as unknown as { subject_id: string; subjects: { name: string }; profiles: { full_name: string } | null }[]).map((r) => (
+                  <span key={r.subject_id} className="pill pill-gray">{r.subjects.name}: {r.profiles?.full_name ?? "none"}</span>
+                ))}
+              </div>
+              <label className="field">Subject<select className="input" name="subject_id">{(subjects ?? []).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
+              <label className="field">Teacher<select className="input" name="teacher_id"><option value="">None</option>{teachers.map((t) => <option key={t.id} value={t.id}>{t.full_name}</option>)}</select></label>
+              <button className="btn-ghost" type="submit">Assign</button>
+            </form>
+          </div>
+          <p className="muted mt-2 text-[13px] font-bold">Saturday periods, if any, stay as they are. A teacher is never booked in two classes at the same time.</p>
+        </details>
       </section>
-      <form action={assignSubjectTeacher} className="card">
-        <input type="hidden" name="section_id" value={section.id} />
-        <h2 className="h2">Subject teachers for this section</h2>
-        <div className="flex flex-wrap gap-1.5">
-          {((subjectTeachers ?? []) as unknown as { subject_id: string; subjects: { name: string }; profiles: { full_name: string } | null }[]).map((r) => (
-            <span key={r.subject_id} className="pill pill-gray">{r.subjects.name}: {r.profiles?.full_name ?? "none"}</span>
-          ))}
-        </div>
-        <div className="grid grid-cols-1 items-end gap-2 md:grid-cols-3">
-          <label className="field">Subject<select className="input" name="subject_id">{(subjects ?? []).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
-          <label className="field">Teacher<select className="input" name="teacher_id"><option value="">None</option>{teachers.map((t) => <option key={t.id} value={t.id}>{t.full_name}</option>)}</select></label>
-          <button className="btn-ghost" type="submit">Assign</button>
-        </div>
-      </form>
     </div>
   );
 }

@@ -425,17 +425,17 @@ async function Timetable({ s, x, more, kind, back }: { s: School; x: Sec; more: 
     <div className="flex flex-col gap-3">
       <BellsMode kind={kind} back={back} embedded />
       <div className="flex flex-wrap items-center gap-2">
-        <span className="text-[16px] font-black text-[#14213D]">2. Timetable</span>
+        <span className="text-[19px] font-black text-[#14213D]">Timetable</span>
         <span className={`tagx ${problems.length ? "r" : "g"}`}>{problems.length ? `${problems.length} problem${problems.length === 1 ? "" : "s"}` : "No clashes"}</span>
-        <span className="muted text-[12px]">{prof ? `${prof.timing_profiles.name} timings` : "no bell timing in use"} · {(periods ?? []).length} periods · {round?.status === "review" ? "sent to teachers" : round ? "published" : "not published"}</span>
+        <span className="muted text-[14px] font-bold">{(periods ?? []).length} periods · {round ? "published" : "not published yet"}</span>
         <span className="flex-1" />
         {(periods ?? []).length > 0 && <>
-        <form action={autoFillSection}><input type="hidden" name="section_id" value={x.id} /><button className="btn-ghost" style={sm} type="submit">{problems.length || !list.length ? "Fill free periods" : "Fill gaps"}</button></form>
-        <form action={sendTimetableForReview}><input type="hidden" name="message" value="" /><button className="btn-ghost" style={sm} type="submit">Send to teachers</button></form>
-        <form action={confirmTimetable}><button className="btn" style={sm} type="submit">Publish to parents</button></form>
+        <form action={autoFillSection}><input type="hidden" name="section_id" value={x.id} /><button className="btn" style={{ minHeight: 56, padding: "0 22px", fontSize: 16 }} type="submit">Fill free periods</button></form>
+        <form action={sendTimetableForReview}><input type="hidden" name="message" value="" /><button className="btn-ghost" style={{ minHeight: 56, padding: "0 18px", fontSize: 15 }} type="submit">Send to teachers</button></form>
+        <form action={confirmTimetable}><button className="btn" style={{ minHeight: 56, padding: "0 22px", fontSize: 16, background: "#16A34A" }} type="submit">Publish</button></form>
         </>}
       </div>
-      {(periods ?? []).length === 0 ? <Empty>Save the bell timing above first. The timetable grid will appear here, on this same screen.</Empty> : (
+      {(periods ?? []).length === 0 ? <Empty>Tap Set up timetable above first. The grid will appear here.</Empty> : (
         <div className="overflow-x-auto"><div className="grid min-w-[640px] gap-1.5" style={{ gridTemplateColumns: `80px repeat(${days}, minmax(90px, 1fr))` }}>
           <span />{["Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].slice(0, days).map((d) => <span key={d} className="kick text-center">{d}</span>)}
           {(periods ?? []).map((pr) => (
@@ -450,7 +450,9 @@ async function Timetable({ s, x, more, kind, back }: { s: School; x: Sec; more: 
           ))}
         </div></div>
       )}
-      <div className="flex flex-wrap items-start gap-4">
+      <details className="rounded-[14px] border-2 border-[#CBD5E1] p-3">
+        <summary className="cursor-pointer text-[15px] font-black text-[#475569]">More details</summary>
+      <div className="mt-3 flex flex-wrap items-start gap-4">
         <div className="min-w-0 flex-[1_1_300px]">
           <div className="kick mb-1">Periods a week vs required</div>
           {need.length === 0 && <p className="muted text-[13px]">Set how many periods each subject needs in Subjects &amp; teachers.</p>}
@@ -460,9 +462,10 @@ async function Timetable({ s, x, more, kind, back }: { s: School; x: Sec; more: 
         </div>
         <div className="min-w-0 flex-[1_1_260px] rounded-[14px] border-2 border-[#CBD5E1] p-3 text-[13px]">
           <div className="font-black">How it works</div>
-          <p className="muted">&ldquo;Fill free periods&rdquo; places each subject teacher in empty periods and never books a teacher twice (the database refuses a clash). Red cells have no teacher or a teacher who isn&apos;t this subject&apos;s teacher. To set one period, use the <Link className="text-[#2563EB] underline" href={`/principal/classes?tab=timetable&section=${x.id}`}>full timetable editor</Link>.</p>
+          <p className="muted">Fill free periods puts each subject teacher in empty periods. A teacher is never booked twice. Red means no teacher, or the wrong teacher. To change one period, open the <Link className="text-[#2563EB] underline" href={`/principal/classes?tab=timetable&section=${x.id}`}>timetable editor</Link>.</p>
         </div>
       </div>
+      </details>
     </div>
   );
 }
@@ -708,45 +711,81 @@ export async function BellsMode({ kind, back, embedded }: { kind?: string; back?
   const ready = (activePeriods ?? []).length > 0;
   const chipHref = (id: string) => back ? `${back}${back.includes("?") ? "&" : "?"}kind=${id}` : `/principal/classes?tab=timetable&kind=${id}`;
   const rng = (q: { active_from: string | null; active_to: string | null }) => q.active_from ? `${shortDate(q.active_from)} – ${q.active_to ? shortDate(q.active_to) : "on"}` : "dates not set";
+  const simpleKind = active && KINDS.some(([id]) => id === active.kind) ? active.kind : "winter";
+  const simpleProf = (profs ?? []).find((q) => q.kind === simpleKind);
+  const big = { minHeight: 56, fontSize: 18, fontWeight: 900 } as const;
   const card = (
       <div className="card flex min-w-0 flex-[3_1_520px] flex-col gap-3" style={{ borderTop: "7px solid #F97316" }}>
-        <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="h2">1. Bell timing</h2><span className={`tagx ${ready ? "g" : "y"}`}>{ready ? `In use: ${active?.name} · ${(activePeriods ?? []).length} periods` : "Not set yet"}</span></div>
-        {!ready && <p className="muted text-[14px] font-bold">Step 1: set the school day below and save. Step 2: the timetable grid appears under this card on the same screen. No separate page.</p>}
-        <Chips label="Schedule" current={k} items={KINDS.map(([id, label]) => ({ id, label, href: chipHref(id) }))} />
-        {k === "exam" && <p className="rounded-[12px] bg-white p-2.5 text-[13px] font-bold text-[#92400e]">On days with papers on the date sheet, the paper times below come from Exams. This schedule covers the rest of the exam day.</p>}
-        <form action={saveBellSchedule} className="flex flex-col gap-3">
-          <input type="hidden" name="kind" value={k} />{back && <input type="hidden" name="back" value={back} />}
-          <div className="grid gap-2.5" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(120px, 1fr))" }}>
-            <label className="field">School starts<input className="input" type="time" name="start_time" defaultValue={prof?.start_time?.slice(0, 5) ?? "08:00"} required /></label>
-            <label className="field">Assembly (min)<input className="input" type="number" min={0} max={60} name="assembly_minutes" defaultValue={prof?.assembly_minutes ?? 15} /></label>
-            <label className="field">Period length<input className="input" type="number" min={20} max={90} name="period_minutes" defaultValue={prof?.period_minutes ?? (k === "ramadan" ? 30 : k === "friday" ? 35 : 40)} /></label>
-            <label className="field">Periods a day<input className="input" type="number" min={1} max={12} name="periods_per_day" defaultValue={prof?.periods_per_day ?? (k === "friday" ? 6 : 8)} /></label>
-            <label className="field">Break after period<input className="input" type="number" min={0} max={12} name="break_after" defaultValue={prof?.break_after ?? 4} /></label>
-            <label className="field">Break (min)<input className="input" type="number" min={0} max={90} name="break_minutes" defaultValue={prof?.break_minutes ?? 20} /></label>
-          </div>
-          {["winter", "summer", "ramadan"].includes(k) && (
-            <div className="grid grid-cols-2 gap-2.5">
-              <label className="field">Use from<input className="input" type="date" name="active_from" defaultValue={prof?.active_from ?? ""} /></label>
-              <label className="field">Until<input className="input" type="date" name="active_to" defaultValue={prof?.active_to ?? ""} /></label>
-            </div>
-          )}
-          <label className="flex items-center gap-2.5 text-[14px] font-extrabold"><input type="checkbox" name="use_now" className="h-5 w-5" defaultChecked={!ready} /> Use this schedule from today</label>
-          <button className="btn self-start" type="submit">Save bell timing</button>
-        </form>
-        <div>
-          <div className="kick mb-1">The day{prof ? ` · ${prof.name}` : ""}</div>
-          {(periods ?? []).length === 0 ? <Empty>Not set yet. Fill in the numbers above and save: the times are worked out for you.</Empty> : (periods ?? []).map((q) => (
-            <Row key={q.sort + q.name} className={q.kind === "break" ? "rounded-xl bg-white px-3 shadow-[inset_7px_0_0_#F97316]" : q.kind === "assembly" ? "rounded-xl bg-white px-3 shadow-[inset_7px_0_0_#7C3AED]" : ""}>
-              <span className="w-32 font-black tabular-nums">{time(q.starts_at)} – {time(q.ends_at)}</span><span className="flex-1 font-bold">{q.name}</span><span className="kick">{mins(q.starts_at, q.ends_at)} min</span>
-            </Row>
-          ))}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="h2" style={{ fontSize: 22 }}>Timetable</h2>
+          <span className={`tagx ${ready ? "g" : "y"}`}>{ready ? `${(activePeriods ?? []).length} periods a day` : "Not set yet"}</span>
         </div>
+        {!ready && (
+          <form action={saveBellSchedule}>
+            <input type="hidden" name="simple" value="1" /><input type="hidden" name="kind" value={simpleKind} />
+            {back && <input type="hidden" name="back" value={back} />}
+            <input type="hidden" name="start_time" value="08:00" /><input type="hidden" name="periods_per_day" value="8" />
+            <input type="hidden" name="period_minutes" value="40" /><input type="hidden" name="break_on" value="on" />
+            <input type="hidden" name="use_now" value="on" />
+            <button className="btn w-full" style={{ minHeight: 64, fontSize: 19 }} type="submit">Set up timetable — start 8:00, 8 periods, 40 minutes each</button>
+            <p className="muted mt-1.5 text-center text-[14px] font-bold">One tap. You can change the numbers below any time.</p>
+          </form>
+        )}
+        <form action={saveBellSchedule} className="flex flex-col gap-3">
+          <input type="hidden" name="simple" value="1" /><input type="hidden" name="kind" value={simpleKind} />
+          {back && <input type="hidden" name="back" value={back} />}
+          <input type="hidden" name="use_now" value="on" />
+          <div className="grid gap-2.5" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))" }}>
+            <label className="field" style={{ fontSize: 16 }}>School starts<input className="input" style={big} type="time" name="start_time" defaultValue={simpleProf?.start_time?.slice(0, 5) ?? "08:00"} required /></label>
+            <label className="field" style={{ fontSize: 16 }}>Periods a day<input className="input" style={big} type="number" min={1} max={12} name="periods_per_day" defaultValue={simpleProf?.periods_per_day ?? 8} required /></label>
+            <label className="field" style={{ fontSize: 16 }}>Period minutes<input className="input" style={big} type="number" min={20} max={90} name="period_minutes" defaultValue={simpleProf?.period_minutes ?? 40} required /></label>
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
+            <label className="flex items-center gap-2.5 text-[16px] font-extrabold"><input type="checkbox" name="break_on" className="h-6 w-6" defaultChecked={(simpleProf?.break_minutes ?? 20) > 0} /> Break in the middle</label>
+            <span className="flex-1" />
+            <button className="btn" style={{ minHeight: 56, padding: "0 28px", fontSize: 17 }} type="submit">Save</button>
+          </div>
+        </form>
+        <details className="rounded-[14px] border-2 border-[#CBD5E1] p-3">
+          <summary className="cursor-pointer text-[15px] font-black text-[#475569]">Advanced settings</summary>
+          <div className="mt-3 flex flex-col gap-3">
+            <Chips label="Schedule" current={k} items={KINDS.map(([id, label]) => ({ id, label, href: chipHref(id) }))} />
+            {k === "exam" && <p className="rounded-[12px] bg-white p-2.5 text-[13px] font-bold text-[#92400e]">On days with papers on the date sheet, the paper times come from Exams. This schedule covers the rest of the exam day.</p>}
+            <form action={saveBellSchedule} className="flex flex-col gap-3">
+              <input type="hidden" name="kind" value={k} />{back && <input type="hidden" name="back" value={back} />}
+              <div className="grid gap-2.5" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(120px, 1fr))" }}>
+                <label className="field">School starts<input className="input" type="time" name="start_time" defaultValue={prof?.start_time?.slice(0, 5) ?? "08:00"} required /></label>
+                <label className="field">Assembly (min)<input className="input" type="number" min={0} max={60} name="assembly_minutes" defaultValue={prof?.assembly_minutes ?? 15} /></label>
+                <label className="field">Period length<input className="input" type="number" min={20} max={90} name="period_minutes" defaultValue={prof?.period_minutes ?? (k === "ramadan" ? 30 : k === "friday" ? 35 : 40)} /></label>
+                <label className="field">Periods a day<input className="input" type="number" min={1} max={12} name="periods_per_day" defaultValue={prof?.periods_per_day ?? (k === "friday" ? 6 : 8)} /></label>
+                <label className="field">Break after period<input className="input" type="number" min={0} max={12} name="break_after" defaultValue={prof?.break_after ?? 4} /></label>
+                <label className="field">Break (min)<input className="input" type="number" min={0} max={90} name="break_minutes" defaultValue={prof?.break_minutes ?? 20} /></label>
+              </div>
+              {["winter", "summer", "ramadan"].includes(k) && (
+                <div className="grid grid-cols-2 gap-2.5">
+                  <label className="field">Use from<input className="input" type="date" name="active_from" defaultValue={prof?.active_from ?? ""} /></label>
+                  <label className="field">Until<input className="input" type="date" name="active_to" defaultValue={prof?.active_to ?? ""} /></label>
+                </div>
+              )}
+              <label className="flex items-center gap-2.5 text-[14px] font-extrabold"><input type="checkbox" name="use_now" className="h-5 w-5" defaultChecked={!ready} /> Use this schedule from today</label>
+              <button className="btn-ghost self-start" type="submit">Save advanced</button>
+            </form>
+            <div>
+              <div className="kick mb-1">The day{prof ? ` · ${prof.name}` : ""}</div>
+              {(periods ?? []).length === 0 ? <Empty>Not set yet.</Empty> : (periods ?? []).map((q) => (
+                <Row key={q.sort + q.name} className={q.kind === "break" ? "rounded-xl bg-white px-3 shadow-[inset_7px_0_0_#F97316]" : q.kind === "assembly" ? "rounded-xl bg-white px-3 shadow-[inset_7px_0_0_#7C3AED]" : ""}>
+                  <span className="w-32 font-black tabular-nums">{time(q.starts_at)} – {time(q.ends_at)}</span><span className="flex-1 font-bold">{q.name}</span><span className="kick">{mins(q.starts_at, q.ends_at)} min</span>
+                </Row>
+              ))}
+            </div>
+          </div>
+        </details>
       </div>
   );
   if (embedded) {
     return ready ? (
       <details className="rounded-[16px] border-2 border-[#CBD5E1] bg-white p-3">
-        <summary className="cursor-pointer text-[16px] font-black text-[#14213D]">1. Bell timing · {active?.name} · {(activePeriods ?? []).length} periods a day · tap to change</summary>
+        <summary className="cursor-pointer text-[17px] font-black text-[#14213D]">School timing · {(activePeriods ?? []).length} periods a day · tap to change</summary>
         <div className="mt-3">{card}</div>
       </details>
     ) : card;
