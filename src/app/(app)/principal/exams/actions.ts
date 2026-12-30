@@ -50,7 +50,10 @@ export async function saveBoardTarget(f: FormData) {
 type Supabase = Awaited<ReturnType<typeof createClient>>;
 type Kid = { id: string; full_name: string; family_id: string; section_id: string; roll_no: string | null };
 const NONE = ["00000000-0000-0000-0000-000000000000"];
-const flowBack = (f: FormData) => `/principal/exams?term=${str(f, "term_id")}&exam=${str(f, "exam_id")}`;
+const flowBack = (f: FormData) => {
+  const b = str(f, "back_to");
+  return b.startsWith("/principal/exams/") ? b : `/principal/exams?term=${str(f, "term_id")}&exam=${str(f, "exam_id")}`;
+};
 
 // The exam's sections with their class, and the enrolled students in them.
 async function examPeople(supabase: Supabase, examId: string) {
@@ -215,4 +218,40 @@ export async function sendResults(f: FormData) {
   if (q.error) back(flowBack(f), q.error);
   const d = await deliverQueued(supabase);
   back(flowBack(f), undefined, `sent-${q.queued}-${q.skipped}-${d.sent}`);
+}
+
+// Test Schedule, Add a test: makes a normal class test or monthly test for
+// every section of one class, with its paper on the chosen date. Status is
+// date_sheet so parents and teachers see it; marks entry opens from the
+// Exam steps page like every other exam. Existing tables only.
+export async function addScheduledTest(f: FormData) {
+  const me = await requireRole("principal", "owner");
+  const supabase = await createClient();
+  const to = "/principal/exams/test-schedule";
+  const name = str(f, "name"), classId = str(f, "class_id"), subjectId = str(f, "subject_id"), date = str(f, "paper_date");
+  const kind = str(f, "kind") === "monthly" ? "monthly" : "class_test";
+  if (!name || !classId || !subjectId || !date) back(to, "Fill the test name, class, subject and date. Nothing was added.");
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Karachi" }).format(new Date());
+  const { data: terms } = await supabase.from("terms")
+    .select("id, starts_on, ends_on, academic_sessions!inner(is_current)")
+    .eq("academic_sessions.is_current", true).order("sort");
+  const term = (terms ?? []).find((t) => t.starts_on <= today && t.ends_on >= today) ?? (terms ?? [])[0];
+  if (!term) back(to, "No term in the current session. Set up the session and terms in Settings first. Nothing was added.");
+  const { data: secs } = await supabase.from("sections").select("id").eq("class_id", classId);
+  if (!secs?.length) back(to, "That class has no sections yet. Add a section on Classes first. Nothing was added.");
+  const { data: exam, error } = await supabase.from("exams").insert({
+    campus_id: me.campus_id, term_id: term!.id, name, kind, status: "date_sheet",
+    starts_on: date, ends_on: date,
+    total_marks: Number(str(f, "total_marks")) || 20, weight_percent: 0,
+  }).select("id").single();
+  if (error || !exam) back(to, `The test was not added: ${error?.message ?? "unknown error"}`);
+  const { error: secError } = await supabase.from("exam_sections")
+    .insert(secs!.map((s) => ({ exam_id: exam!.id, section_id: s.id, campus_id: me.campus_id })));
+  if (secError) back(to, `The test was made but its sections could not be saved: ${secError.message}. Open it on the Exam steps page to fix it.`);
+  const { error: paperError } = await supabase.from("exam_papers").insert({
+    campus_id: me.campus_id, exam_id: exam!.id, class_id: classId, subject_id: subjectId,
+    paper_date: date, starts_at: str(f, "starts_at") || null, ends_at: str(f, "ends_at") || null,
+  });
+  if (paperError) back(to, `The test was made but its paper date could not be saved: ${paperError.message}. Open it on the Exam steps page to fix it.`);
+  back(to, undefined, "test");
 }
