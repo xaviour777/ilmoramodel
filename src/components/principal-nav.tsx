@@ -50,39 +50,10 @@ const fmt = (n: number) => (n > 999 ? "999+" : String(n));
 export function PrincipalSidebar(props: {
   badges: Record<string, number>; school: string; logo?: string | null; campus: string; year?: string | null; name: string; role: string; initials: string; groups?: PGroup[]; variant?: "principal" | "director";
 }) {
-  if (props.variant === "director") { const { variant: _v, ...rest } = props; return <DirectorSidebar {...rest} groups={props.groups ?? PRINCIPAL_GROUPS} />; }
-  const { badges, school, logo, campus, year, name, role, initials, groups = PRINCIPAL_GROUPS } = props;
-  const cur = currentId(usePathname(), groups.flatMap((g) => g.items));
-  return (
-    <nav aria-label="Main" className="ilm-side">
-      <div className="flex items-center gap-2.5 px-1.5 pt-1 pb-3">
-        {logo
-          // eslint-disable-next-line @next/next/no-img-element
-          ? <img src={logo} alt="" className="h-[42px] w-[42px] flex-none rounded-[14px] object-contain" />
-          : <div className="flex h-[42px] w-[42px] flex-none items-center justify-center rounded-[14px] text-[22px] font-black text-white" style={{ background: "var(--brand, #16a34a)", boxShadow: "0 4px 0 var(--brand-lip, #15803d)" }}>{(school || "I")[0].toUpperCase()}</div>}
-        <div className="min-w-0">
-          <div className="truncate text-[18px] font-black" style={{ color: "var(--brand-lip, #15803d)" }}>{school}</div>
-          <div className="truncate text-[12px] font-bold text-[#6b7280]">{[campus, year].filter(Boolean).join(" · ")}</div>
-        </div>
-      </div>
-      {groups.map((g) => (
-        <div key={g.label} className="flex flex-col gap-1">
-          <div className="ilm-grp">{g.label}</div>
-          {g.items.map((i) => (
-            <Link key={i.id} href={i.href} className="ilm-it" aria-current={i.id === cur ? "page" : undefined}>
-              <span className={`ilm-tile ${i.tile}`}><Icon name={i.icon} /></span>
-              <span className="truncate">{i.label}</span>
-              {badges[i.id] > 0 && <span className="ilm-badge" aria-label={`${badges[i.id]} waiting`}>{fmt(badges[i.id])}</span>}
-            </Link>
-          ))}
-        </div>
-      ))}
-      <Link href="/profile" className="mt-auto flex items-center gap-2.5 pt-4">
-        <span className="flex h-10 w-10 flex-none items-center justify-center rounded-full bg-[#dcfce7] font-black text-[#15803d]">{initials}</span>
-        <span className="min-w-0"><span className="block truncate text-[14px] font-black text-[#1f2937]">{name}</span><span className="block text-[12px] font-bold text-[#6b7280]">{role}</span></span>
-      </Link>
-    </nav>
-  );
+  // Principal and director share the solid navy department-accordion sidebar:
+  // solid colour tiles, big icons/fonts, names on one line, menu search.
+  const { variant: _v, ...rest } = props;
+  return <DirectorSidebar {...rest} groups={props.groups ?? PRINCIPAL_GROUPS} />;
 }
 
 // Director sidebar (V7): solid navy, department accordion, big icons/fonts,
@@ -134,7 +105,7 @@ function DirectorSidebar({ badges, school, logo, campus, year, name, role, initi
                   <Link key={i.id} href={i.href} aria-current={i.id === cur ? "page" : undefined}
                     className={`flex min-h-[50px] items-center gap-3 rounded-xl px-2 text-[16px] font-extrabold transition-colors ${i.id === cur ? "bg-white text-[#14213D]" : "text-[#e2e8f0] hover:bg-[#1e293b] hover:text-white"}`}>
                     <span className="flex h-[38px] w-[38px] flex-none items-center justify-center rounded-[11px] text-white" style={{ background: color }}><Icon name={i.icon} size={22} /></span>
-                    <span className="min-w-0 flex-1 truncate">{i.label}</span>
+                    <span className="min-w-0 flex-1 whitespace-nowrap">{i.label}</span>
                     {badges[i.id] > 0 && <span className="flex-none rounded-full bg-[#16A34A] px-2.5 py-0.5 text-[13px] font-black text-white" aria-label={`${badges[i.id]} waiting`}>{fmt(badges[i.id])}</span>}
                   </Link>
                 ))}
