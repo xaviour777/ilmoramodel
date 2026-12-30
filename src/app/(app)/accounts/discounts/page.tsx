@@ -147,13 +147,13 @@ export default async function DiscountsPage({ searchParams }: { searchParams: Pr
 
   return (
     <>
-      <div className="flex flex-wrap items-end justify-between gap-3">
+      <div className="flex flex-col gap-3">
         <div>
           <div className="kick text-[13px] font-black uppercase tracking-[0.14em] text-[#2563EB]">Money</div>
           <h1 className="h1 text-[34px] leading-[1.1] font-black tracking-tight text-[#14213D] border-l-8 border-l-[#DB2777] pl-3">Discounts and class fees</h1>
           <p className="muted text-[17px] font-semibold">Class fee for every child, sibling discount, family discount, and a custom fee for a poor parent. One clear order, no double discount.</p>
         </div>
-        <FeesTabs current="discounts" salaries={me.role === "accountant"} />
+        <FeesTabs current="discounts" salaries={me.role === "accountant"} compact />
       </div>
 
       {sp.error && <div className="notice-bad rounded-2xl border-2 border-[#DC2626] bg-white p-4 text-[17px] font-bold text-[#14213D]">{sp.error}</div>}

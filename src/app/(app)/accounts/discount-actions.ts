@@ -11,11 +11,13 @@ import {
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 const office = () => requireRole("accountant", "principal", "owner");
+let returnTo = "/accounts/discounts";
 const back = (error?: string, ok?: string): never => {
-  if (error) redirect(`/accounts/discounts?error=${encodeURIComponent(error)}`);
+  if (error) redirect(`${returnTo}?error=${encodeURIComponent(error)}`);
   revalidatePath("/accounts/discounts");
+  revalidatePath("/accounts/child-fees");
   revalidatePath("/accounts");
-  redirect(`/accounts/discounts?saved=${encodeURIComponent(ok ?? "Saved.")}`);
+  redirect(`${returnTo}?saved=${encodeURIComponent(ok ?? "Saved.")}`);
 };
 const rs = (paisa: number) => `Rs ${Math.round(paisa / 100).toLocaleString("en-PK")}`;
 
@@ -46,17 +48,21 @@ async function readyOrStop(supabase: Awaited<ReturnType<typeof createClient>>, c
 // children with a custom need-based fee, who keep theirs unless the office
 // explicitly ticks the overwrite box. Principal or owner only.
 export async function applyFeeBands(f: FormData) {
+  returnTo = str(f, "return_to") === "child-fees" ? "/accounts/child-fees" : "/accounts/discounts";
   const me = await office();
   if (me.role === "accountant" && !me.is_owner)
     back("Only the principal or owner can change the fee for every child. Nothing was saved.");
   if (f.get("confirm") !== "on")
     back("Tick the confirm box after reading the preview, then press Apply. Nothing was saved.");
   const supabase = await createClient();
-  await readyOrStop(supabase, me.campus_id);
+  const settings = await readyOrStop(supabase, me.campus_id);
+  // One category card sends only its own amount; the other bands keep their
+  // saved amounts and their children are not touched.
+  const onlyBand = str(f, "band");
   const bands: Record<Band, number> = {
-    low: rupeesField(f, "band_low", "Play to Class 4 fee"),
-    mid: rupeesField(f, "band_mid", "Class 5 to 8 fee"),
-    high: rupeesField(f, "band_high", "Pre-9 and Matric fee"),
+    low: onlyBand && onlyBand !== "low" ? settings.bands.low : rupeesField(f, "band_low", "Play to Class 4 fee"),
+    mid: onlyBand && onlyBand !== "mid" ? settings.bands.mid : rupeesField(f, "band_mid", "Class 5 to 8 fee"),
+    high: onlyBand && onlyBand !== "high" ? settings.bands.high : rupeesField(f, "band_high", "Pre-9 and Matric fee"),
   };
   const overwriteCustom = f.get("overwrite_custom") === "on";
 
@@ -80,7 +86,7 @@ export async function applyFeeBands(f: FormData) {
 
   let changed = 0;
   let preserved = 0;
-  for (const band of ["low", "mid", "high"] as Band[]) {
+  for (const band of (onlyBand ? [onlyBand as Band] : ["low", "mid", "high"] as Band[])) {
     const secIds = sectionsByBand[band];
     if (!secIds.length) continue;
     if (!overwriteCustom) {
