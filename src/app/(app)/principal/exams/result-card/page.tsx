@@ -6,10 +6,11 @@ import { pct } from "@/lib/format";
 import { ordinal } from "@/lib/exam-flow";
 import { printSchool } from "@/lib/print-school";
 import { PageHead, Empty } from "@/components/ilm";
+import { ResultIntimationCard } from "@/components/result-intimation-card";
 import { PrintButton } from "@/app/print/paper-check/[id]/print-button";
-import { ExaminationCards, ExamChips, SectionChips, loadExams, loadSheet, EXAM_STATUS, PRINT_AREA_CSS, type ExamRow, type SheetRow } from "../examination";
+import { ExaminationCards, ExamChips, SectionChips, loadExams, loadSheet, PRINT_AREA_CSS } from "../examination";
 
-type Search = { exam?: string; section?: string; student?: string; all?: string };
+type Search = { exam?: string; section?: string; student?: string; all?: string; per?: string };
 
 const remarkFor = (percent: number) =>
   percent >= 0.9 ? "Excellent work. Keep it up."
@@ -19,111 +20,18 @@ const remarkFor = (percent: number) =>
   : percent >= 0.5 ? "Needs more effort and practice."
   : "Needs serious attention. Please meet the class teacher.";
 
-// Two cards on one A4 page when printing the whole class; one card alone
-// prints on its own page. Draft cards carry a DRAFT watermark across them.
+// Printed card follows the school Result Intimation Card template: photo on
+// the right, father name, achievement, grade system, admin office note.
+// Print the whole class one card per A4 page, or two cards per A4 page.
 const BATCH_CSS = `@media print {
-  @page { size: A4; margin: 8mm; }
+  @page { size: A4 portrait; margin: 8mm; }
   .result-card { break-inside: avoid; page-break-inside: avoid; }
-  .batch .result-card { height: 132mm; overflow: hidden; }
-  .batch .result-card:nth-child(2n) { break-after: page; page-break-after: always; }
+  .per1 .result-card { break-after: page; page-break-after: always; }
+  .per1 .result-card:last-child { break-after: auto; page-break-after: auto; }
+  .per2 .result-card { height: 136mm; overflow: hidden; }
+  .per2 .result-card:nth-child(2n) { break-after: page; page-break-after: always; }
 }`;
 
-function Card({ exam, sectionLabel, subjects, row, classSize, attendance, school, campus, logo, published }: {
-  exam: ExamRow; sectionLabel: string; subjects: { id: string; name: string }[];
-  row: SheetRow; classSize: number; attendance: string;
-  school: string; campus: string; logo: string | null; published: boolean;
-}) {
-  const cell = { border: "1px solid #94A3B8", padding: "5px 9px", textAlign: "center" as const };
-  const incomplete = row.entered < subjects.length;
-  return (
-    <section className="result-card card relative mx-auto w-full max-w-[820px] overflow-hidden bg-white">
-      {!published && (
-        <div aria-hidden="true" className="pointer-events-none absolute inset-0 flex items-center justify-center">
-          <span className="text-[90px] font-black tracking-widest text-[#DC2626] opacity-15" style={{ transform: "rotate(-24deg)" }}>DRAFT</span>
-        </div>
-      )}
-      <div className="relative">
-        {!published && (
-          <div className="mb-3 rounded-[14px] border-4 border-[#DC2626] p-2 text-center text-[18px] font-black text-[#DC2626]">
-            DRAFT — results are not published yet. Not for parents.
-          </div>
-        )}
-        <div className="flex items-center gap-3">
-          {logo ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={logo} alt="" className="h-16 w-16 shrink-0 object-contain" />
-          ) : (
-            <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-[14px] bg-[#14213D] text-[28px] font-black text-white">
-              {(school || campus || "S")[0]}
-            </span>
-          )}
-          <div className="flex-1 text-center">
-            <div className="text-[26px] leading-8 font-black text-[#14213D]">{school || campus}</div>
-            {school && campus && <div className="text-[16px] font-black text-[#475569]">{campus}</div>}
-            <div className="text-[20px] font-black text-[#16A34A]">Result Card · {exam.name}</div>
-            <div className="text-[14px] font-bold text-[#475569]">{EXAM_STATUS[exam.status] ?? exam.status}</div>
-          </div>
-          <span className="w-16 shrink-0" aria-hidden="true" />
-        </div>
-        <div className="mt-3 grid gap-2 text-[16px] font-bold text-[#14213D]" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))" }}>
-          <div>Name: <b>{row.student.full_name}</b></div>
-          <div>Class: <b>{sectionLabel}</b></div>
-          <div>Roll no: <b>{row.student.roll_no ?? "–"}</b></div>
-          <div>Student ID: <b>{row.student.admission_no ?? "–"}</b></div>
-        </div>
-        {incomplete && (
-          <p className="mt-2 rounded-[12px] border-2 border-[#F97316] p-2 text-[14px] font-black text-[#14213D]">
-            Incomplete result: {row.entered} of {subjects.length} subject marks entered. Missing subjects count as 0.
-          </p>
-        )}
-        <table className="mt-3 w-full" style={{ borderCollapse: "collapse", fontSize: 15 }}>
-          <thead>
-            <tr style={{ background: "#14213D", color: "#fff" }}>
-              <th style={{ ...cell, textAlign: "left" }}>Subject</th>
-              <th style={cell}>Marks obtained</th>
-              <th style={cell}>Total marks</th>
-              <th style={cell}>%</th>
-            </tr>
-          </thead>
-          <tbody>
-            {subjects.map((s, i) => {
-              const c = row.cells[i];
-              return (
-                <tr key={s.id} style={{ background: i % 2 ? "#F0FDF4" : "#fff" }}>
-                  <td style={{ ...cell, textAlign: "left", fontWeight: 800 }}>{s.name}</td>
-                  <td style={{ ...cell, fontWeight: 900 }}>{c ?? "–"}</td>
-                  <td style={cell}>{exam.total_marks}</td>
-                  <td style={cell}>{typeof c === "number" ? pct(c / exam.total_marks) : "–"}</td>
-                </tr>
-              );
-            })}
-            <tr style={{ background: "#DCFCE7", fontWeight: 900 }}>
-              <td style={{ ...cell, textAlign: "left" }}>Grand total</td>
-              <td style={cell}>{row.entered ? row.total : "–"}</td>
-              <td style={cell}>{row.outOf}</td>
-              <td style={cell}>{row.entered ? pct(row.percent, 1) : "–"}</td>
-            </tr>
-          </tbody>
-        </table>
-        <div className="mt-3 grid gap-3 text-center" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))" }}>
-          <div className="rounded-[14px] bg-[#2563EB] p-2 text-white"><div className="text-[13px] font-black">GRADE</div><div className="text-[28px] leading-8 font-black">{row.grade || "–"}</div></div>
-          <div className="rounded-[14px] bg-[#7C3AED] p-2 text-white"><div className="text-[13px] font-black">POSITION IN CLASS</div><div className="text-[28px] leading-8 font-black">{row.position ? `${ordinal(row.position)} of ${classSize}` : "–"}</div></div>
-          <div className="rounded-[14px] bg-[#0284C7] p-2 text-white"><div className="text-[13px] font-black">ATTENDANCE</div><div className="text-[18px] leading-8 font-black">{attendance || "–"}</div></div>
-        </div>
-        <p className="mt-3 text-[15px] font-bold text-[#14213D]">Remarks: {row.entered ? remarkFor(row.percent) : "No marks entered yet."}</p>
-        <div className="mt-8 flex flex-wrap justify-between gap-6 text-[14px] font-black text-[#14213D]">
-          <span>Class teacher: ____________________</span>
-          <span>Principal: ____________________</span>
-          <span>Parent: ____________________</span>
-        </div>
-      </div>
-    </section>
-  );
-}
-
-// Result Card: one student, or the whole class in one print (two cards per
-// A4 page). Published results print as the final card; anything not
-// published is watermarked DRAFT, so a draft can never pass as the result.
 export default async function ResultCardPage({ searchParams }: { searchParams: Promise<Search> }) {
   const me = await requireRole("principal", "owner");
   const sp = await searchParams;
@@ -133,16 +41,21 @@ export default async function ResultCardPage({ searchParams }: { searchParams: P
   const sheet = exam ? await loadSheet(supabase, exam, sp.section ?? "") : null;
   const section = sheet?.section;
   const all = sp.all === "1";
+  const per2 = sp.per === "2";
   const row = sheet?.rows.find((r) => r.student.id === sp.student) ?? sheet?.rows[0];
   const published = exam?.status === "results";
   const brand = await printSchool(me.campus_name);
 
-  // Attendance for this session, for every child on show, in one read.
+  let termName = "";
+  let sessionName = "";
   const attendance = new Map<string, string>();
   if (exam && section && sheet?.rows.length) {
     const { data: term } = await supabase.from("terms")
-      .select("academic_sessions(name, starts_on, ends_on)").eq("id", exam.term_id).maybeSingle();
-    const session = (term as unknown as { academic_sessions: { name: string; starts_on: string; ends_on: string } } | null)?.academic_sessions;
+      .select("name, academic_sessions(name, starts_on, ends_on)").eq("id", exam.term_id).maybeSingle();
+    const t = term as unknown as { name: string; academic_sessions: { name: string; starts_on: string; ends_on: string } } | null;
+    termName = t?.name ?? "";
+    sessionName = t?.academic_sessions?.name ?? "";
+    const session = t?.academic_sessions;
     if (session) {
       const att = await fetchAll<{ student_id: string; status: string }>((a, b) =>
         supabase.from("attendance").select("student_id, status").eq("section_id", section.id)
@@ -157,19 +70,24 @@ export default async function ResultCardPage({ searchParams }: { searchParams: P
     }
   }
   const shown = all ? sheet?.rows ?? [] : row ? [row] : [];
+  const base = exam && section ? `/principal/exams/result-card?exam=${exam.id}&section=${section.id}` : "";
 
   return (
     <>
       <style>{PRINT_AREA_CSS + BATCH_CSS}</style>
-      <PageHead kick="Examination" title="Result Card" sub="One student, or print the whole class at once — two cards on each A4 page.">
+      <PageHead kick="Examination" title="Result Card" sub="School Result Intimation Card with the student photo. Print one card per A4 page, or two cards per page for the whole class.">
         <Link href="/principal/exams" className="btn-ghost">Exam steps</Link>
         {exam && section && !all && (
-          <Link href={`/principal/exams/result-card?exam=${exam.id}&section=${section.id}&all=1`} className="btn-ghost">
-            Print all {sheet?.rows.length ?? 0} cards
-          </Link>
+          <>
+            <Link href={`${base}&all=1&per=1`} className="btn-ghost">Print all {sheet?.rows.length ?? 0} cards, 1 per page</Link>
+            <Link href={`${base}&all=1&per=2`} className="btn-ghost">Print all, 2 per page</Link>
+          </>
         )}
         {exam && section && all && (
-          <Link href={`/principal/exams/result-card?exam=${exam.id}&section=${section.id}`} className="btn-ghost">One student</Link>
+          <>
+            <Link href={`${base}&all=1&per=${per2 ? "1" : "2"}`} className="btn-ghost">{per2 ? "One card per page" : "Two cards per page"}</Link>
+            <Link href={base} className="btn-ghost">One student</Link>
+          </>
         )}
         {row && !all && <Link href={`/print/report-card/${row.student.id}`} target="_blank" className="btn-ghost">Full session report card</Link>}
         <span className="no-print"><PrintButton /></span>
@@ -191,20 +109,48 @@ export default async function ResultCardPage({ searchParams }: { searchParams: P
         )}
         {all && sheet && (
           <p className="text-[16px] font-black text-[#14213D]">
-            {sheet.rows.length} cards for {section?.className}-{section?.name}, two on each A4 page
-            ({Math.ceil(sheet.rows.length / 2)} pages). {published ? "Results are published." : "Not published yet — every card is marked DRAFT."}
-            {" "}Press Print, check the first page, then print the rest.
+            {sheet.rows.length} cards for {section?.className}-{section?.name}, {per2 ? `two on each A4 page (${Math.ceil(sheet.rows.length / 2)} pages)` : `one card on each A4 page (${sheet.rows.length} pages)`}.
+            {" "}{published ? "Results are published." : "Not published yet — every card is marked DRAFT."}
+            {" "}Press Print, choose A4 portrait, margins None, background graphics ON, check the first page, then print the rest.
           </p>
         )}
       </div>
       {exam && section && sheet && shown.length > 0 && (
-        <div id="print-area" className={`flex flex-col gap-4 ${all ? "batch" : ""}`}>
-          {shown.map((r) => (
-            <Card key={r.student.id} exam={exam} sectionLabel={`${section.className}-${section.name}`}
-              subjects={sheet.subjects} row={r} classSize={sheet.rows.length}
-              attendance={attendance.get(r.student.id) ?? ""}
-              school={brand.name} campus={brand.campus} logo={brand.logo ?? null} published={published} />
-          ))}
+        <div id="print-area" className={`flex flex-col gap-4 ${all ? (per2 ? "per2" : "per1") : ""}`}>
+          {shown.map((r) => {
+            const incomplete = r.entered < sheet.subjects.length;
+            const achievement = r.position
+              ? `${ordinal(r.position)} position in class of ${sheet.rows.length}${r.position <= 3 ? " — excellent achievement" : ""}`
+              : "–";
+            return (
+              <ResultIntimationCard key={r.student.id} compact={all && per2} d={{
+                school: brand.name || "Model Science School",
+                campus: brand.campus,
+                logo: brand.logo ?? null,
+                term: termName || exam.name,
+                session: sessionName,
+                studentName: r.student.full_name,
+                fatherName: r.student.father_name,
+                className: section.className,
+                sectionName: section.name,
+                rollNo: r.student.roll_no,
+                studentId: r.student.admission_no,
+                photoUrl: r.student.photo_url,
+                subjects: sheet.subjects.map((s, i) => ({ name: s.name, max: exam.total_marks, obtained: r.cells[i] })),
+                totalObtained: r.entered ? r.total : null,
+                totalMax: r.outOf,
+                percentText: r.entered ? pct(r.percent, 1) : "–",
+                grade: r.grade,
+                status: !r.entered ? "–" : incomplete ? "Incomplete" : r.percent >= 0.4 ? "Passed" : "Failed",
+                achievement,
+                attendance: attendance.get(r.student.id) ?? "–",
+                remarks: r.entered ? remarkFor(r.percent) : "No marks entered yet.",
+                incompleteNote: incomplete ? `Incomplete result: ${r.entered} of ${sheet.subjects.length} subject marks entered. Missing subjects count as 0.` : null,
+                draft: !published,
+                classIncharge: "",
+              }} />
+            );
+          })}
         </div>
       )}
       {exam && section && sheet && !shown.length && <Empty>No students in this section.</Empty>}
