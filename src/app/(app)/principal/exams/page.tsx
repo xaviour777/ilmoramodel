@@ -9,6 +9,7 @@ import { BoardTarget, ExamDayTab, ExamGapsTab, MarksLogTab } from "./day";
 import { ExamFlow } from "./flow";
 import { RoadTab } from "./road";
 import { PrintButton } from "@/app/print/paper-check/[id]/print-button";
+import { ExaminationCards } from "./examination";
 
 type Search = { tab?: string; term?: string; exam?: string; cls?: string; view?: string; show?: string; grade?: string; saved?: string; error?: string; session?: string; sec?: string; subj?: string; teacher?: string; date?: string; room?: string; q?: string; step?: string; tpl?: string; new?: string };
 export default async function ExamsPage({ searchParams }: { searchParams: Promise<Search> }) {
@@ -18,10 +19,11 @@ export default async function ExamsPage({ searchParams }: { searchParams: Promis
   const q = (o: Record<string, string | undefined>) => "/principal/exams?" + new URLSearchParams(Object.entries({ ...o }).filter(([, v]) => v) as [string, string][]);
   return (
     <>
-      <PageHead kick="School · Exams" title="Exams, results and board prep" sub="Plan every test, see who is slipping, and lift Class 9–12 board marks with a clear plan.">
+      <PageHead kick="School · Examination" title="Examination" sub="Marks sheet, test schedule, date sheet and result card — plus the full exam steps below.">
         <Link href={q({ tab: "plan" }) + "#report-cards"} className="btn-ghost">Report cards</Link>
         <Link href="/principal/exams?new=1#create" className="btn">New exam</Link>
       </PageHead>
+      <ExaminationCards />
       <UnderTabs current={tab} tabs={[
         { id: "plan", label: "Exam steps", href: q({ tab: "plan" }) },
         { id: "road", label: "Road to final", href: q({ tab: "road" }) },

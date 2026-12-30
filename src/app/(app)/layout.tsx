@@ -27,7 +27,7 @@ const NAV: Record<Role, NavItem[]> = {
   principal: [
     { href: "/principal", label: "Today", icon: "home" },
     { href: "/principal/classes", label: "Classes", icon: "classes", also: ["/principal/students"] },
-    { href: "/principal/exams", label: "Exams", icon: "star" },
+    { href: "/principal/exams", label: "Examination", icon: "star" },
     { href: "/principal/staff", label: "Staff & leave", icon: "people" },
     { href: "/principal/admissions", label: "Admissions", icon: "door" },
     { href: "/feedback", label: "Suggestions", icon: "chat" },

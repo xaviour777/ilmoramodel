@@ -14,7 +14,9 @@ export async function FamilyExams({ kids }: { kids: Kid[] }) {
     supabase.from("family_balances").select("balance_paisa"),
   ]);
   type P = { exam_id: string; class_id: string; paper_date: string; starts_at: string | null; ends_at: string | null; subjects: { name: string }; exams: { name: string; status: string } };
-  const P = (papers ?? []) as unknown as P[];
+  // A draft date sheet is not out yet: parents and students only see papers
+  // once the principal publishes the date sheet (or later steps).
+  const P = ((papers ?? []) as unknown as P[]).filter((p) => p.exams.status !== "draft");
   const owes = (bal ?? []).some((b) => Number(b.balance_paisa) > 0);
   if (!kids.length) return <p className="muted">No children linked to this account yet.</p>;
   return (

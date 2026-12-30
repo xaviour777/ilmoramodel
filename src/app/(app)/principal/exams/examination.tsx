@@ -1,0 +1,142 @@
+import Link from "next/link";
+import { createClient } from "@/lib/supabase/server";
+import { fetchAll } from "@/lib/fetch-all";
+import { DEFAULT_BANDS, gradeFor } from "@/lib/report-card";
+
+// Examination: the four things Shahid named — Marks Sheet, Test Schedule,
+// Date Sheet, Result Card — as clear solid cards on top of the existing exam
+// system (exams, exam_sections, exam_papers, marks). No new tables.
+
+export const EXAMINATION = [
+  { id: "marks-sheet", label: "Marks Sheet", href: "/principal/exams/marks-sheet", color: "#2563EB", sub: "Every student, every subject, totals, grade and position. Print it." },
+  { id: "test-schedule", label: "Test Schedule", href: "/principal/exams/test-schedule", color: "#F97316", sub: "Coming tests by class, subject and date. Add a test in one form." },
+  { id: "date-sheet", label: "Date Sheet", href: "/principal/exams/date-sheet", color: "#7C3AED", sub: "Paper dates for every class. Print for the notice board, send to parents." },
+  { id: "result-card", label: "Result Card", href: "/principal/exams/result-card", color: "#16A34A", sub: "One student card for one exam, ready to print and sign." },
+] as const;
+
+export function ExaminationCards({ current }: { current?: string }) {
+  return (
+    <section aria-label="Examination">
+      <div className="kick">Examination</div>
+      <div className="mt-2 grid gap-3" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))" }}>
+        {EXAMINATION.map((c) => (
+          <Link key={c.id} href={c.href} aria-current={c.id === current ? "page" : undefined}
+            className="block rounded-[16px] p-4 text-white shadow-[0_4px_0_#020617]"
+            style={{ background: c.color, outline: c.id === current ? "4px solid #14213D" : undefined }}>
+            <div className="text-[24px] leading-7 font-black">{c.label}</div>
+            <div className="mt-1 text-[14px] leading-5 font-bold">{c.sub}</div>
+          </Link>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+// Print only the sheet area, not the app menu around it.
+export const PRINT_AREA_CSS = `@media print { body * { visibility: hidden; } #print-area, #print-area * { visibility: visible; } #print-area { position: absolute; left: 0; top: 0; width: 100%; } .no-print { display: none !important; } }`;
+
+export const EXAM_STATUS: Record<string, string> = {
+  draft: "Draft", date_sheet: "Date sheet out", marks_entry: "Marks entry open", results: "Results published",
+};
+
+type Supabase = Awaited<ReturnType<typeof createClient>>;
+export type ExamRow = {
+  id: string; name: string; kind: string; status: string; total_marks: number;
+  starts_on: string | null; ends_on: string | null; term_id: string;
+  bands: { grade: string; min: number }[];
+  sections: { id: string; name: string; class_id: string; className: string; sort: number }[];
+};
+
+// Exams of the current session, newest first, with their sections.
+export async function loadExams(supabase: Supabase): Promise<ExamRow[]> {
+  const { data } = await supabase.from("exams")
+    .select("id, name, kind, status, total_marks, starts_on, ends_on, term_id, grading_scales(bands), terms!inner(academic_sessions!inner(is_current)), exam_sections(section_id, sections(id, name, class_id, classes(name, sort)))")
+    .eq("terms.academic_sessions.is_current", true)
+    .order("starts_on", { ascending: false, nullsFirst: false });
+  type Raw = {
+    id: string; name: string; kind: string; status: string; total_marks: number;
+    starts_on: string | null; ends_on: string | null; term_id: string;
+    grading_scales: { bands: { grade: string; min: number }[] } | null;
+    exam_sections: { sections: { id: string; name: string; class_id: string; classes: { name: string; sort: number } } }[];
+  };
+  return ((data ?? []) as unknown as Raw[]).map((e) => ({
+    id: e.id, name: e.name, kind: e.kind, status: e.status, total_marks: e.total_marks,
+    starts_on: e.starts_on, ends_on: e.ends_on, term_id: e.term_id,
+    bands: e.grading_scales?.bands?.length ? e.grading_scales.bands : DEFAULT_BANDS,
+    sections: (e.exam_sections ?? []).map((x) => ({
+      id: x.sections.id, name: x.sections.name, class_id: x.sections.class_id,
+      className: x.sections.classes.name, sort: x.sections.classes.sort,
+    })).sort((a, b) => a.sort - b.sort || a.name.localeCompare(b.name)),
+  }));
+}
+
+export type SheetRow = {
+  student: { id: string; full_name: string; roll_no: string | null; admission_no: string | null };
+  cells: (number | "A" | null)[];
+  entered: number; total: number; outOf: number; percent: number; grade: string; position: number;
+};
+
+// One section in one exam: subjects, students and the full marks grid.
+// Subjects come from subject teachers, else from the class date sheet —
+// the same rule as marks entry and the publish check, so screens agree.
+// Percentage is on all subjects: a missing subject counts as 0.
+export async function loadSheet(supabase: Supabase, exam: ExamRow, sectionId: string) {
+  const section = exam.sections.find((s) => s.id === sectionId) ?? exam.sections[0];
+  if (!section) return { section: undefined, subjects: [] as { id: string; name: string }[], rows: [] as SheetRow[] };
+  const [{ data: ss }, { data: papers }, { data: students }, marks] = await Promise.all([
+    supabase.from("section_subjects").select("subject_id, subjects(name)").eq("section_id", section.id),
+    supabase.from("exam_papers").select("subject_id, subjects(name)").eq("exam_id", exam.id).eq("class_id", section.class_id),
+    supabase.from("students").select("id, full_name, roll_no, admission_no").eq("section_id", section.id).eq("status", "enrolled").order("roll_no").order("full_name"),
+    fetchAll<{ student_id: string; subject_id: string; obtained: number | null; is_absent: boolean }>((a, b) =>
+      supabase.from("marks").select("student_id, subject_id, obtained, is_absent").eq("exam_id", exam.id).order("id").range(a, b) as unknown as PromiseLike<{ data: { student_id: string; subject_id: string; obtained: number | null; is_absent: boolean }[] | null; error: unknown }>),
+  ]);
+  type Sub = { subject_id: string; subjects: { name: string } };
+  const own = ((ss ?? []) as unknown as Sub[]).map((x) => ({ id: x.subject_id, name: x.subjects.name }));
+  const fromPapers = ((papers ?? []) as unknown as Sub[]).map((x) => ({ id: x.subject_id, name: x.subjects.name }));
+  const subjects = [...new Map((own.length ? own : fromPapers).map((s) => [s.id, s])).values()]
+    .sort((a, b) => a.name.localeCompare(b.name));
+  const byKey = new Map(marks.map((m) => [`${m.student_id}|${m.subject_id}`, m]));
+  const outOf = subjects.length * exam.total_marks;
+  const rows: SheetRow[] = (students ?? []).map((st) => {
+    let entered = 0, total = 0;
+    const cells = subjects.map((sub) => {
+      const m = byKey.get(`${st.id}|${sub.id}`);
+      if (!m) return null;
+      entered++;
+      if (m.is_absent) return "A" as const;
+      total += Number(m.obtained ?? 0);
+      return Number(m.obtained ?? 0);
+    });
+    const percent = outOf ? total / outOf : 0;
+    return { student: st, cells, entered, total, outOf, percent, grade: entered ? gradeFor(exam.bands, percent) : "", position: 0 };
+  });
+  const ranked = rows.filter((r) => r.entered > 0).sort((a, b) => b.total - a.total);
+  for (const r of rows) r.position = r.entered ? ranked.findIndex((x) => x.total === r.total) + 1 : 0;
+  return { section, subjects, rows };
+}
+
+export function ExamChips({ exams, current, base }: { exams: ExamRow[]; current?: string; base: string }) {
+  return (
+    <div className="flex flex-wrap gap-2" role="group" aria-label="Exam">
+      {exams.map((e) => (
+        <Link key={e.id} href={`${base}?exam=${e.id}`} scroll={false}
+          className={`inline-flex min-h-[50px] items-center rounded-[13px] border-2 px-4 text-[16px] font-black ${e.id === current ? "border-[#14213D] bg-[#14213D] text-white shadow-[0_3px_0_#020617]" : "border-[#94A3B8] bg-white text-[#14213D] shadow-[0_3px_0_#94A3B8]"}`}>
+          {e.name}
+        </Link>
+      ))}
+    </div>
+  );
+}
+
+export function SectionChips({ exam, current, base }: { exam: ExamRow; current?: string; base: string }) {
+  return (
+    <div className="flex flex-wrap gap-2" role="group" aria-label="Class and section">
+      {exam.sections.map((s) => (
+        <Link key={s.id} href={`${base}?exam=${exam.id}&section=${s.id}`} scroll={false}
+          className={`inline-flex min-h-[50px] items-center rounded-[13px] border-2 px-4 text-[16px] font-black ${s.id === current ? "border-[#2563EB] bg-[#2563EB] text-white shadow-[0_3px_0_#14213D]" : "border-[#94A3B8] bg-white text-[#14213D] shadow-[0_3px_0_#94A3B8]"}`}>
+          {s.className.replace("Class ", "")}-{s.name}
+        </Link>
+      ))}
+    </div>
+  );
+}

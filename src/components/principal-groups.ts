@@ -9,7 +9,7 @@ export const PRINCIPAL_GROUPS: PGroup[] = [
   ] },
   { label: "Academics", color: "#7C3AED", items: [
     { id: "classes", href: "/principal/classes", label: "Classes", tile: "t-b", icon: "classes" },
-    { id: "exams", href: "/principal/exams", label: "Exams", tile: "t-v", icon: "exams", also: ["/teacher/paper-check", "/teacher/tutor-report"] },
+    { id: "exams", href: "/principal/exams", label: "Examination", tile: "t-v", icon: "exams", also: ["/teacher/paper-check", "/teacher/tutor-report"] },
     { id: "ai", href: "/principal/ai", label: "AI assistant", tile: "t-v", icon: "ai" },
   ] },
   { label: "Students", color: "#0284C7", items: [

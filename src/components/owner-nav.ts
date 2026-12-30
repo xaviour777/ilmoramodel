@@ -12,7 +12,7 @@ export const OWNER_GROUPS: PGroup[] = [
   { label: "Academics", color: "#7C3AED", items: [
     { id: "o-syllabus", href: "/teacher/plans/syllabus", label: "Syllabus", tile: "t-v", icon: "classes", also: ["/teacher/plans"] },
     { id: "o-timetable", href: "/principal/classes?tab=timetable", label: "Timetable", tile: "t-v", icon: "att", also: ["/principal/classes"] },
-    { id: "o-academics", href: "/owner/academics", label: "Exams", tile: "t-v", icon: "exams", also: ["/principal/exams"] },
+    { id: "o-academics", href: "/owner/academics", label: "Examination", tile: "t-v", icon: "exams", also: ["/principal/exams"] },
     { id: "o-paper", href: "/teacher/paper-check", label: "AI Paper Checker", tile: "t-v", icon: "ai" },
     { id: "o-certs", href: "/principal/students/certificates", label: "Certificates", tile: "t-v", icon: "check2" },
   ] },
