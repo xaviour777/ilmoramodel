@@ -81,8 +81,8 @@ const NAV: Record<Role, NavItem[]> = {
 NAV.owner = NAV.principal;
 
 const ROLE_LABEL: Record<Role, string> = {
-  owner: "Owner", principal: "Principal", accountant: "Accountant",
-  teacher: "Teacher", parent: "Parent", student: "Student", driver: "Driver",
+  owner: "Owner", principal: "Principal", accountant: "Admin",
+  teacher: "Teaching Staff", parent: "Parent", student: "Student", driver: "Driver",
 };
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {

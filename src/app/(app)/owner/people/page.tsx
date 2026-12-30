@@ -2,7 +2,7 @@ import { requireRole } from "@/lib/me";
 import { loadGroup, pc, type OwnerSearch } from "@/lib/owner";
 import { Kpis, OwnerFilter, OwnerHead } from "@/components/owner-ui";
 
-const ROLE: Record<string, string> = { owner: "Owner", principal: "Principal", accountant: "Accounts", teacher: "Teacher" };
+const ROLE: Record<string, string> = { owner: "Owner", principal: "Principal", accountant: "Admin", teacher: "Teaching Staff" };
 
 export default async function People({ searchParams }: { searchParams: Promise<OwnerSearch> }) {
   await requireRole("owner");
@@ -32,7 +32,7 @@ export default async function People({ searchParams }: { searchParams: Promise<O
           <tbody>{g.sel.map((c) => <tr key={c.id}><td className="font-black">{c.principal ?? "—"}</td><td>{c.name}</td><td>{c.students}</td><td>{pc(c.att, 1)}</td><td>{pc(c.results)}</td><td>{pc(c.colRate)}</td><td>{pc(c.margin)}</td><td className="text-lg font-black">{c.score ?? "—"}</td></tr>)}</tbody></table></div>
         <p className="muted text-xs">A principal&apos;s score is their campus score.</p></section>
       <section className="card"><h2 className="h2">Staff by campus</h2>
-        <div className="overflow-x-auto"><table className="tbl min-w-[640px]"><thead><tr><th>Campus</th>{["principal", "accountant", "teacher"].map((r) => <th key={r}>{ROLE[r]}s</th>)}<th>Students per teacher</th></tr></thead>
+        <div className="overflow-x-auto"><table className="tbl min-w-[640px]"><thead><tr><th>Campus</th>{["principal", "accountant", "teacher"].map((r) => <th key={r}>{r === "teacher" ? "Teaching Staff" : ROLE[r] + "s"}</th>)}<th>Students per teacher</th></tr></thead>
           <tbody>{g.sel.map((c) => { const p = S.filter((x) => x.campus_id === c.id); const t = p.filter((x) => x.role === "teacher").length; return (
             <tr key={c.id}><td className="font-black">{c.name}</td>{["principal", "accountant", "teacher"].map((r) => <td key={r}>{p.filter((x) => x.role === r).length}</td>)}<td>{t ? (c.students / t).toFixed(1) : "—"}</td></tr>); })}</tbody></table></div></section>
       <section className="card"><h2 className="h2">Everyone</h2>

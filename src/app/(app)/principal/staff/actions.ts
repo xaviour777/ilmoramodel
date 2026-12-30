@@ -21,14 +21,21 @@ const office = () => requireRole("principal", "owner", "accountant");
 
 // ---------- Staff record ----------
 export async function saveStaffBasic(f: FormData) {
-  await requireRole("principal", "owner");
+  const me = await requireRole("principal", "owner");
   const supabase = await createClient();
   const id = str(f, "profile_id");
-  const role = ["teacher", "accountant"].includes(str(f, "role")) ? str(f, "role") : undefined;
+  const picked = str(f, "role");
+  const role = ["teacher", "non_teaching", "accountant", "principal"].includes(picked) ? (picked === "non_teaching" ? "teacher" : picked) : undefined;
   const { error } = await supabase.from("profiles").update({
     full_name: str(f, "full_name"), phone: str(f, "phone") || null, email: str(f, "email") || null,
     ...(role ? { role } : {}), is_active: f.get("is_active") === "on",
   }).eq("id", id);
+  if (!error && role) {
+    await supabase.from("staff_details").upsert(
+      { profile_id: id, campus_id: me.campus_id, staff_category: picked === "non_teaching" ? "non_teaching" : "teaching" },
+      { onConflict: "profile_id" },
+    );
+  }
   go(`/principal/staff/${id}`, error?.message, "basic");
 }
 

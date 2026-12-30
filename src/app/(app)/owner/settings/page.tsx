@@ -8,8 +8,9 @@ const KINDS: [string, string][] = [["expense", "Expense"], ["concession", "Fee c
 const ROLES: [string, string, string][] = [
   ["Owner", "Everything in every campus", "Approvals, group settings, all reports"],
   ["Principal", "Their own campus", "Students, staff, exams, fees, requests to the owner"],
-  ["Accounts", "Their own campus", "Fee desk, challans, expenses, salaries"],
-  ["Teacher", "Their classes", "Attendance, homework, marks, diary"],
+  ["Admin", "Their own campus", "Fee desk, challans, expenses, salaries. Discounts up to Rs. 5,000 alone, above that needs approval"],
+  ["Non-Teaching Staff", "No login", "Guards and support staff. Salary and attendance only"],
+  ["Teaching Staff", "Their classes", "Attendance, homework, marks, diary"],
   ["Parent / student", "Their own children", "Fees, results, homework, requests"],
 ];
 

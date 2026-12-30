@@ -10,7 +10,7 @@ import { giveAdvance, giveLogin, moveStaffCampus, saveCoordinator, saveStaffBasi
 import { LoginButton } from "@/components/login-button";
 import { showLogin } from "@/lib/temp-password";
 
-const ROLE: Record<string, string> = { principal: "Principal", teacher: "Teacher", accountant: "Accountant", owner: "Owner" };
+const ROLE: Record<string, string> = { principal: "Principal", teacher: "Teaching Staff", accountant: "Admin", owner: "Owner" };
 const rs = (p: number | null | undefined) => (p ? String(Math.round(Number(p) / 100)) : "");
 
 // One staff member's full record: personal, education, previous schools, bank, salary, advances, payslips.
@@ -164,7 +164,7 @@ export default async function StaffRecord({ params, searchParams }: { params: Pr
                 <label className="field">Email for login<input className="input" name="email" type="email" defaultValue={p.email ?? ""} /></label>
               </div>
               {p.role !== "principal" && p.role !== "owner" && (
-                <label className="field">Role<select className="input" name="role" defaultValue={p.role}><option value="teacher">Teacher</option><option value="accountant">Accountant</option></select></label>
+                <label className="field">Role<select className="input" name="role" defaultValue={p.role}><option value="teacher">Teaching Staff</option><option value="non_teaching">Non-Teaching Staff</option><option value="accountant">Admin</option><option value="principal">Principal</option></select></label>
               )}
               <label className="flex items-center gap-2.5 text-sm font-extrabold"><input type="checkbox" name="is_active" defaultChecked={p.is_active} className="h-5 w-5" /> Working here now</label>
               <button className="btn self-start" type="submit">Save</button>
