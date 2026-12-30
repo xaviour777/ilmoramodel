@@ -126,6 +126,7 @@ export default async function FeeDesk({ searchParams }: { searchParams: Promise<
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div><div className="kick">Money</div><h1 className="h1">Fee desk</h1><p className="muted text-base">{shortDate(today)}</p></div>
         <div className="flex items-center gap-3">
+          <Link href="/accounts/bulk-entry" className="btn-ghost">Bulk fee entry</Link>
           <FeesTabs current="desk" salaries={me.role === "accountant"} />
           <LiveRefresh tables={["payments"]} />
           {canSend && <AutoSend waiting={waiting ?? 0} />}
