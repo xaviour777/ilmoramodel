@@ -25,7 +25,7 @@ export default async function CertificatesPage({ searchParams }: { searchParams:
   return (
     <>
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
+        <div className="v7-head">
           <div className="kick"><Link href="/principal/students" className="hover:underline">Students</Link></div>
           <h1 className="h1">Certificates</h1>
           <p className="muted text-base">Parents ask from their app, class teachers add a conduct remark, the office issues and prints. Every certificate has a QR that anyone can scan to check it.</p>
@@ -60,7 +60,7 @@ async function Requests() {
       {rows.map((r) => {
         const due = owed.get(r.students?.family_id ?? "") ?? 0;
         return (
-          <div key={r.id} className="flex flex-col gap-2 border-t-2 border-[#f1f5f9] py-3 first:border-0">
+          <div key={r.id} className="flex flex-col gap-2 border-t-2 border-[#E2E8F0] py-3 first:border-0">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <Link href={`/principal/students/${r.student_id}?tab=certificates`} className="font-black hover:underline">{r.students?.full_name}{r.students?.sections ? ` · ${r.students.sections.classes.name} ${r.students.sections.name}` : ""}</Link>
               <span className="pill pill-orange">{CERT_LABEL[r.kind] ?? r.kind}{r.title ? `: ${r.title}` : ""}</span>
@@ -72,12 +72,12 @@ async function Requests() {
               <form action={issueCert}>
                 <input type="hidden" name="student_id" value={r.student_id} /><input type="hidden" name="kind" value={r.kind} /><input type="hidden" name="request_id" value={r.id} />
                 <input type="hidden" name="back" value={`/principal/students/${r.student_id}?tab=certificates`} />
-                <button className="btn" style={{ minHeight: 36 }} type="submit">Issue and print</button>
+                <button className="btn" style={{ minHeight: 48 }} type="submit">Issue and print</button>
               </form>
               <form action={refuseCertRequest} className="flex flex-1 gap-2">
                 <input type="hidden" name="request_id" value={r.id} /><input type="hidden" name="back" value={back} />
-                <input className="input flex-1" style={{ minHeight: 36 }} name="note" placeholder="Why refused (the parent sees it)" />
-                <button className="btn-ghost" style={{ minHeight: 36 }} type="submit">Refuse</button>
+                <input className="input flex-1" style={{ minHeight: 48 }} name="note" placeholder="Why refused (the parent sees it)" />
+                <button className="btn-ghost" style={{ minHeight: 48 }} type="submit">Refuse</button>
               </form>
             </div>
           </div>
@@ -129,9 +129,9 @@ async function Register({ sp }: { sp: Sp }) {
                 <td className="whitespace-nowrap">{shortDate(c.issued_on)}</td>
                 <td className="muted">{c.profiles?.full_name ?? ""}</td>
                 <td className="flex flex-wrap gap-1.5">
-                  <Link href={`/print/certificate/${c.student_id}?cert=${c.id}`} target="_blank" className="btn-ghost" style={{ minHeight: 32, fontSize: 12 }}>Print</Link>
+                  <Link href={`/print/certificate/${c.student_id}?cert=${c.id}`} target="_blank" className="btn-ghost" style={{ minHeight: 48, fontSize: 15 }}>Print</Link>
                   {phone && <SendButton channel="whatsapp" phone={phone} kind="notice" label="WhatsApp"
-                    body={`Assalam o Alaikum. ${c.students?.full_name} ka ${name}${c.title ? ` (${c.title})` : ""} tayyar hai, serial ${c.serial_no}. School office se le lein. Check karne ke liye: ${site}/verify/cert/${c.id}`} />}
+                    body={`Assalam o Alaikum. The ${name}${c.title ? ` (${c.title})` : ""} for ${c.students?.full_name} is ready, serial ${c.serial_no}. Please collect it from the school office. Verify it here: ${site}/verify/cert/${c.id}`} />}
                 </td>
               </tr>
             );
@@ -182,7 +182,7 @@ async function Achievements({ sp }: { sp: Sp }) {
                   <label key={k.id} className="row-box flex-wrap">
                     <input type="checkbox" name="pick" value={k.id} className="h-5 w-5" defaultChecked={exam ? k.pos <= 3 : false} />
                     <span className="min-w-40 flex-1 font-extrabold">{k.full_name} <span className="muted text-xs">{k.section}{exam ? ` · ${k.total} marks · ${ordinal(k.pos)}` : ""}</span></span>
-                    {exam && <input className="input min-h-10 flex-1 py-1 text-sm" name={`title:${k.id}`} defaultValue={k.pos <= 3 ? `${ordinal(k.pos)} Position in ${cls.name}, ${exam.name}` : ""} placeholder="Title" aria-label={`Title for ${k.full_name}`} />}
+                    {exam && <input className="input min-h-[48px] flex-1 py-1 text-sm" name={`title:${k.id}`} defaultValue={k.pos <= 3 ? `${ordinal(k.pos)} Position in ${cls.name}, ${exam.name}` : ""} placeholder="Title" aria-label={`Title for ${k.full_name}`} />}
                   </label>
                 ))}
               </div>

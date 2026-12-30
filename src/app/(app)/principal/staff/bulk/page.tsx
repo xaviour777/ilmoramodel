@@ -16,7 +16,7 @@ export default async function StaffBulkPage() {
   return (
     <>
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
+        <div className="v7-head">
           <div className="kick">Staff</div><h1 className="h1">Add many staff</h1>
           <p className="muted text-base">Add all your teachers in one go for {me.campus_name}. Class teachers get their class, and everyone gets a login slip.</p>
         </div>

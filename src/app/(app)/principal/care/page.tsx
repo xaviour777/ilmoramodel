@@ -47,7 +47,7 @@ export default async function Care({ searchParams }: { searchParams: Promise<Sea
   return (
     <>
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <div><h1 className="h1">Complaints &amp; transport</h1><p className="muted text-base">The complaints box, and transport: routes, vehicles, drivers, riders and live trips. Lesson observations are in Staff &amp; pay, the morning brief in Messages.</p></div>
+        <div className="v7-head"><h1 className="h1">Complaints &amp; transport</h1><p className="muted text-base">The complaints box, and transport: routes, vehicles, drivers, riders and live trips. Lesson observations are in Staff &amp; pay, the morning brief in Messages.</p></div>
         <Tabs current={tab} tabs={[["feedback", "Complaints"], ["transport", "Transport"]].map(([id, label]) => ({ id, label, href: `/principal/care?tab=${id}` }))} />
       </div>
       {sp.error && <div className="notice-bad">{sp.error}</div>}

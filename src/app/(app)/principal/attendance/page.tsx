@@ -229,14 +229,14 @@ export default async function PrincipalAttendance({ searchParams }: { searchPara
       </PageHead>
 
       {notMarked.length > 0 && (
-        <section className="card warm flex flex-row flex-wrap items-start gap-4" style={{ background: "#fffbeb", borderColor: "#fcd34d", boxShadow: "0 4px 0 #fcd34d" }}>
+        <section className="card warm flex flex-row flex-wrap items-start gap-4" style={{ background: "#ffffff", borderColor: "#F97316", boxShadow: "0 4px 0 #F97316" }}>
           <span className="ilm-tile t-o" style={{ width: 48, height: 48, borderRadius: 14 }}><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round"><path d="M12 8v5M12 17h.01M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z" /></svg></span>
           <div className="min-w-0 flex-[1_1_300px]">
             <div className="text-[17px] font-black">Today: {notMarked.length} section{notMarked.length === 1 ? "" : "s"} not marked yet</div>
             <div className="muted text-[13px]">{notMarked.slice(0, 8).map((s) => `${s.classes.name}-${s.name} (${s.profiles?.full_name ?? "no class teacher"})`).join(", ")}{notMarked.length > 8 ? ` and ${notMarked.length - 8} more` : ""}. {marked.size ? `${marked.size} of ${secs.length} sections have marked.` : `It is ${nowHM}.`}</div>
             {/* every section with its class teacher, a call and a WhatsApp reminder */}
             <details className="mt-2" open={notMarked.length <= 6}>
-              <summary className="btn cursor-pointer" style={{ minHeight: 34, padding: "0 14px", fontSize: 12, display: "inline-flex" }}>See all {notMarked.length} with teacher in charge</summary>
+              <summary className="btn cursor-pointer" style={{ minHeight: 48, padding: "0 14px", fontSize: 15, display: "inline-flex" }}>See all {notMarked.length} with teacher in charge</summary>
               <div className="mt-2 flex flex-col gap-1.5">
                 {notMarked.map((s) => {
                   const link = wa(s.profiles?.phone, remindText(s));
@@ -245,8 +245,8 @@ export default async function PrincipalAttendance({ searchParams }: { searchPara
                     <div key={s.id} className="flex flex-wrap items-center gap-2 rounded-xl border-2 bg-white px-3 py-2" style={{ borderColor: "#fde68a" }}>
                       <b className="min-w-[110px]">{s.classes.name}-{s.name}</b>
                       <span className="min-w-0 flex-1 text-[13px]">{s.profiles?.full_name ?? <span className="text-[#b91c1c]">No class teacher set</span>}{s.profiles?.phone ? <span className="muted"> · {s.profiles.phone}</span> : null}</span>
-                      {phone && <a href={`tel:${phone}`} className="btn-ghost" style={{ minHeight: 30, padding: "0 10px", fontSize: 11 }}>Call</a>}
-                      {link && <a href={link} target="_blank" rel="noreferrer" className="btn" style={{ minHeight: 30, padding: "0 10px", fontSize: 11 }}>Remind</a>}
+                      {phone && <a href={`tel:${phone}`} className="btn-ghost" style={{ minHeight: 48, padding: "0 10px", fontSize: 11 }}>Call</a>}
+                      {link && <a href={link} target="_blank" rel="noreferrer" className="btn" style={{ minHeight: 48, padding: "0 10px", fontSize: 11 }}>Remind</a>}
                     </div>
                   );
                 })}
@@ -269,11 +269,11 @@ export default async function PrincipalAttendance({ searchParams }: { searchPara
                   <Link href={`/principal/students/${id}`} className="font-black">{s?.full_name ?? "Student"}{sec ? ` · ${sec.classes.name.replace("Class ", "")}-${sec.name}` : ""}</Link>
                   <div className="muted text-[12px]">{pct(c.p / c.n)} · {c.absent} absent{c.mondays >= 2 ? ` (${c.mondays} Mondays)` : ""}{c.late ? ` · late ${c.late} time${c.late === 1 ? "" : "s"}` : ""}</div>
                 </div>
-                {phone ? <a href={`tel:${phone.replace(/[^\d+]/g, "")}`} className="btn-ghost" style={{ minHeight: 34, padding: "0 12px", fontSize: 12 }}>Call</a> : <span className="muted text-[12px]">no phone</span>}
+                {phone ? <a href={`tel:${phone.replace(/[^\d+]/g, "")}`} className="btn-ghost" style={{ minHeight: 48, padding: "0 12px", fontSize: 15 }}>Call</a> : <span className="muted text-[12px]">no phone</span>}
               </Row>
             );
           })}
-          {chronic.length > 12 && <Link href="/principal/students?f=absent" className="mt-2 inline-block text-[13px] font-black text-[#0369a1]">See all {chronic.length}</Link>}
+          {chronic.length > 12 && <Link href="/principal/students?f=absent" className="mt-2 inline-block text-[13px] font-black text-[#2563EB]">See all {chronic.length}</Link>}
         </div>
       )}
       <details className="card" open={Boolean(sp.period || sp.cls || sp.gender || sp.cmp || sp.sort)}>
@@ -326,7 +326,7 @@ export default async function PrincipalAttendance({ searchParams }: { searchPara
                   <span>- - 90% goal</span>
                 </span>
               </div>
-              <div className="relative mt-4 flex h-[200px] items-end gap-1.5 border-b-2 border-[#e5e7eb] sm:gap-3" role="img"
+              <div className="relative mt-4 flex h-[200px] items-end gap-1.5 border-b-2 border-[#CBD5E1] sm:gap-3" role="img"
                 aria-label={`Attendance for ${label}${cmp !== "goal" ? ` compared with ${cmpLabel}` : ""}, against a 90% goal: ${trend.map((t) => `${t.label} ${pct(t.v)}`).join(", ")}`}>
                 <div className="pointer-events-none absolute inset-x-0 border-t-2 border-dashed border-[#ef4444]/70" style={{ bottom: h(GOAL) }}><span className="absolute -top-5 right-0 text-[11px] font-black text-[#b91c1c]">90%</span></div>
                 {trend.map((t) => (
@@ -336,7 +336,7 @@ export default async function PrincipalAttendance({ searchParams }: { searchPara
                   </div>
                 ))}
               </div>
-              <div className="mt-1.5 flex gap-1.5 sm:gap-3">{trend.map((t) => <span key={t.label} className="flex-1 text-center text-[11px] font-extrabold text-[#6b7280]">{t.label}<br /><span className="text-[#1f2937]">{pct(t.v)}</span></span>)}</div>
+              <div className="mt-1.5 flex gap-1.5 sm:gap-3">{trend.map((t) => <span key={t.label} className="flex-1 text-center text-[11px] font-extrabold text-[#475569]">{t.label}<br /><span className="text-[#1f2937]">{pct(t.v)}</span></span>)}</div>
             </div>
 
             <div className="card">
@@ -349,14 +349,14 @@ export default async function PrincipalAttendance({ searchParams }: { searchPara
                 const d = c.pv == null ? null : Math.round((c.v! - c.pv) * 100);
                 const color = c.v! >= 0.95 ? "#16a34a" : c.v! >= GOAL ? "#86efac" : c.v! >= 0.85 ? "#f59e0b" : "#ef4444";
                 return (
-                  <div key={c.id} className="flex flex-wrap items-center gap-2.5 border-t-2 border-[#f1f5f9] py-2">
+                  <div key={c.id} className="flex flex-wrap items-center gap-2.5 border-t-2 border-[#E2E8F0] py-2">
                     <span className="w-24 truncate font-black">{c.n}</span>
                     <div className="relative h-3.5 min-w-[120px] flex-1 rounded-full bg-[#eef2f7]">
                       <div className="h-full rounded-full" style={{ width: pos(c.v!), background: color }} />
                       {c.pv != null && <div className="absolute -top-1 h-[22px] w-[3px] rounded bg-[#1f2937]" style={{ left: pos(c.pv) }} title={`${cmpLabel}: ${pct(c.pv)}`} />}
                     </div>
                     <span className="w-11 text-right font-black tabular-nums">{pct(c.v!)}</span>
-                    <span className={`w-9 text-right text-[13px] font-black tabular-nums ${d == null || d === 0 ? "text-[#6b7280]" : d < 0 ? "text-[#b91c1c]" : "text-[#15803d]"}`}>{d == null ? "—" : `${d > 0 ? "+" : ""}${d}`}</span>
+                    <span className={`w-9 text-right text-[13px] font-black tabular-nums ${d == null || d === 0 ? "text-[#475569]" : d < 0 ? "text-[#b91c1c]" : "text-[#15803d]"}`}>{d == null ? "—" : `${d > 0 ? "+" : ""}${d}`}</span>
                     <span className="muted hidden w-32 truncate text-[12px] sm:block">{c.teachers.join(", ")}</span>
                   </div>
                 );
@@ -395,7 +395,7 @@ export default async function PrincipalAttendance({ searchParams }: { searchPara
               <h2 className="h2">Boys vs girls</h2>
               {boys == null && girls == null ? <div className="mt-2"><Empty>Gender isn&apos;t recorded for these students.</Empty></div> : (
                 [["Boys", boys, "#0ea5e9"], ["Girls", girls, "#db2777"]].map(([l, v, c]) => (
-                  <div key={l as string} className="flex items-center gap-2.5 border-t-2 border-[#f1f5f9] py-2">
+                  <div key={l as string} className="flex items-center gap-2.5 border-t-2 border-[#E2E8F0] py-2">
                     <span className="w-14 font-black">{l as string}</span>
                     <div className="h-3.5 flex-1 rounded-full bg-[#eef2f7]"><div className="h-full rounded-full" style={{ width: v == null ? 0 : pos(v as number), background: c as string }} /></div>
                     <span className="w-12 text-right font-black tabular-nums">{v == null ? "—" : pct(v as number)}</span>

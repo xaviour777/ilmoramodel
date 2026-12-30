@@ -35,7 +35,7 @@ export default async function BoardReadinessPage({ searchParams }: { searchParam
   return (
     <>
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
+        <div className="v7-head">
           <div className="kick">Academics</div><h1 className="h1">Board registration</h1>
           <p className="muted text-base">Every student of the class on one page: who is ready for the board, what is missing, and the files to put on the board&apos;s portal.</p>
         </div>
@@ -48,7 +48,7 @@ export default async function BoardReadinessPage({ searchParams }: { searchParam
 
       <div className="flex flex-wrap gap-2">
         {classes.map((c) => (
-          <Link key={c.id} href={`/principal/students/board?class=${c.id}`} className="inline-flex min-h-10 items-center rounded-full border-2 px-3.5 text-sm font-extrabold"
+          <Link key={c.id} href={`/principal/students/board?class=${c.id}`} className="inline-flex min-h-[48px] items-center rounded-full border-2 px-3.5 text-sm font-extrabold"
             style={c.id === cls?.id ? { borderColor: "var(--blue-ring)", background: "var(--blue-soft)", color: "var(--blue-ink)" } : { borderColor: "var(--line)", background: "#fff" }}>{c.name}</Link>
         ))}
       </div>

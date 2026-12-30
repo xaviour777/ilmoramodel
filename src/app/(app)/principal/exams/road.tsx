@@ -63,8 +63,8 @@ export async function RoadTab({ cls }: { cls?: string }) {
       </section>
 
       <div className="flex flex-wrap gap-2">
-        <Link href="/principal/exams?tab=road" className={!cls ? "btn min-h-10 px-3 text-sm" : "btn-ghost min-h-10 px-3 text-sm"}>All classes</Link>
-        {(classes ?? []).filter((c) => rows.some((r) => r.cls === c.id)).map((c) => <Link key={c.id} href={`/principal/exams?tab=road&cls=${c.id}`} className={cls === c.id ? "btn min-h-10 px-3 text-sm" : "btn-ghost min-h-10 px-3 text-sm"}>{c.name}</Link>)}
+        <Link href="/principal/exams?tab=road" className={!cls ? "btn min-h-[48px] px-3 text-sm" : "btn-ghost min-h-[48px] px-3 text-sm"}>All classes</Link>
+        {(classes ?? []).filter((c) => rows.some((r) => r.cls === c.id)).map((c) => <Link key={c.id} href={`/principal/exams?tab=road&cls=${c.id}`} className={cls === c.id ? "btn min-h-[48px] px-3 text-sm" : "btn-ghost min-h-[48px] px-3 text-sm"}>{c.name}</Link>)}
       </div>
       {rows.length === 0 && <Empty>Assign subjects to classes first (Classes → Subjects). Then each teacher gives their book in Lesson plans → Whole-year syllabus.</Empty>}
       <div className="grid gap-4 xl:grid-cols-2">
@@ -72,7 +72,7 @@ export async function RoadTab({ cls }: { cls?: string }) {
           <section key={c.id} className="card">
             <h2 className="h2">{c.name}</h2>
             {rows.filter((r) => r.cls === c.id).sort((a, b) => a.subject.localeCompare(b.subject)).map((r) => (
-              <Link key={r.subj} href={`/teacher/plans/syllabus?cls=${r.cls}&subj=${r.subj}`} className="block border-t-2 border-[#f1f5f9] py-2">
+              <Link key={r.subj} href={`/teacher/plans/syllabus?cls=${r.cls}&subj=${r.subj}`} className="block border-t-2 border-[#E2E8F0] py-2">
                 <div className="flex flex-wrap items-center justify-between gap-2 text-sm font-extrabold">
                   <span>{r.subject}{r.status ? <span className="muted"> · Ch {r.at || 1} of {r.chapters}</span> : null}{r.teacher ? <span className="muted"> · {r.teacher}</span> : null}</span>
                   {r.status ? <span className={`tagx ${STATUS[r.status][1]}`}>{r.should - r.done >= 2 ? `${r.should - r.done} behind` : STATUS[r.status][0]}</span> : <span className="tagx">no plan yet</span>}

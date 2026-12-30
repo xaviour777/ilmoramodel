@@ -72,7 +72,7 @@ export default async function Campuses({ searchParams }: { searchParams: Promise
               <span className="min-w-40 flex-1 font-extrabold">{x.item}</span>
               <input className="input w-48" name="note" defaultValue={x.note ?? ""} placeholder="Note" />
               <select className="input w-auto" name="status" defaultValue={x.status}><option value="todo">To do</option><option value="doing">In progress</option><option value="done">Done</option></select>
-              <button className="btn-ghost min-h-10 px-3 text-sm" type="submit">Save</button>
+              <button className="btn-ghost min-h-[48px] px-3 text-sm" type="submit">Save</button>
             </form>
           ))}
         </section>

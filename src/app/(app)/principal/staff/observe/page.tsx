@@ -48,7 +48,7 @@ export default async function Observe({ searchParams }: { searchParams: Promise<
     return (
     <>
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <div><h1 className="h1">Lesson observation</h1><p className="muted text-base">Sit in a lesson, score it, and the teacher sees what went well and what to improve.</p></div>
+        <div className="v7-head"><h1 className="h1">Lesson observation</h1><p className="muted text-base">Sit in a lesson, score it, and the teacher sees what went well and what to improve.</p></div>
       </div>
       <StaffTabs current="observe" />
       {sp.error && <div className="notice-bad">{sp.error}</div>}

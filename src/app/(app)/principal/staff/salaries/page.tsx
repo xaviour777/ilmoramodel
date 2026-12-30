@@ -43,7 +43,7 @@ export default async function SalariesPage({ searchParams }: { searchParams: Pro
   return (
     <>
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
+        <div className="v7-head">
           <div className="kick">People</div><h1 className="h1">Salaries</h1>
           <p className="muted text-base">{monthName}: make the sheet, check it, pay, and send each person their payslip.</p>
         </div>
@@ -91,35 +91,35 @@ export default async function SalariesPage({ searchParams }: { searchParams: Pro
                   <>
                     <form action={updateSalary} className="grid items-end gap-2 md:grid-cols-[repeat(4,minmax(0,7rem))_1fr_auto]">
                       <input type="hidden" name="salary_id" value={r.id} /><input type="hidden" name="month" value={month} />
-                      <label className="field text-xs">Bonus<input className="input min-h-10 py-1 text-sm" name="bonus" inputMode="numeric" defaultValue={rs(r.bonus_paisa)} /></label>
-                      <label className="field text-xs">Late cut<input className="input min-h-10 py-1 text-sm" name="late_cut" inputMode="numeric" defaultValue={rs(r.late_cut_paisa ?? 0)} /></label>
-                      <label className="field text-xs">Advance cut<input className="input min-h-10 py-1 text-sm" name="advance_cut" inputMode="numeric" defaultValue={rs(r.advance_cut_paisa)} /></label>
-                      <label className="field text-xs">Other cut<input className="input min-h-10 py-1 text-sm" name="other_cut" inputMode="numeric" defaultValue={rs(r.other_cut_paisa)} /></label>
-                      <label className="field text-xs">Note<input className="input min-h-10 py-1 text-sm" name="note" defaultValue={r.note ?? ""} /></label>
+                      <label className="field text-xs">Bonus<input className="input min-h-[48px] py-1 text-sm" name="bonus" inputMode="numeric" defaultValue={rs(r.bonus_paisa)} /></label>
+                      <label className="field text-xs">Late cut<input className="input min-h-[48px] py-1 text-sm" name="late_cut" inputMode="numeric" defaultValue={rs(r.late_cut_paisa ?? 0)} /></label>
+                      <label className="field text-xs">Advance cut<input className="input min-h-[48px] py-1 text-sm" name="advance_cut" inputMode="numeric" defaultValue={rs(r.advance_cut_paisa)} /></label>
+                      <label className="field text-xs">Other cut<input className="input min-h-[48px] py-1 text-sm" name="other_cut" inputMode="numeric" defaultValue={rs(r.other_cut_paisa)} /></label>
+                      <label className="field text-xs">Note<input className="input min-h-[48px] py-1 text-sm" name="note" defaultValue={r.note ?? ""} /></label>
                       <div className="flex gap-2">
-                        <button className="btn-ghost min-h-10 px-3 text-sm" type="submit">Update</button>
+                        <button className="btn-ghost min-h-[48px] px-3 text-sm" type="submit">Update</button>
                         <button className="muted text-xs underline" type="submit" name="remove" value="1">Remove</button>
                       </div>
                     </form>
                     <form action={paySalary} className="flex flex-wrap items-end gap-2">
                       <input type="hidden" name="salary_id" value={r.id} /><input type="hidden" name="month" value={month} />
-                      <select className="input min-h-10 w-40 py-1 text-sm" name="pay_mode" defaultValue={r.pay_mode ?? "bank"} aria-label="Paid by">
+                      <select className="input min-h-[48px] w-40 py-1 text-sm" name="pay_mode" defaultValue={r.pay_mode ?? "bank"} aria-label="Paid by">
                         {Object.entries(PAY_MODE).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
                       </select>
-                      <input className="input min-h-10 flex-1 py-1 text-sm" name="reference" placeholder="Bank / wallet transaction ID" aria-label="Reference" />
-                      <input className="input min-h-10 w-40 py-1 text-sm" type="date" name="paid_on" defaultValue={todayPK()} aria-label="Paid on" />
-                      <button className="btn min-h-10 px-4 text-sm" type="submit">Mark paid</button>
+                      <input className="input min-h-[48px] flex-1 py-1 text-sm" name="reference" placeholder="Bank / wallet transaction ID" aria-label="Reference" />
+                      <input className="input min-h-[48px] w-40 py-1 text-sm" type="date" name="paid_on" defaultValue={todayPK()} aria-label="Paid on" />
+                      <button className="btn min-h-[48px] px-4 text-sm" type="submit">Mark paid</button>
                     </form>
                     <div className="flex flex-wrap items-center gap-2 text-sm font-bold">
                       <span className="muted flex-1 text-xs">Check the slip before paying:</span>
-                      <Link href={`/print/payslip/${r.id}`} target="_blank" className="btn-ghost min-h-10 px-3 text-sm">Print slip</Link>
+                      <Link href={`/print/payslip/${r.id}`} target="_blank" className="btn-ghost min-h-[48px] px-3 text-sm">Print slip</Link>
                       {phone && <SendButton channel="whatsapp" phone={phone} body={slip} kind="payslip" label="Slip on WhatsApp" />}
                     </div>
                   </>
                 ) : (
                   <div className="flex flex-wrap items-center gap-2 text-sm font-bold">
                     <span className="flex-1">Paid by {PAY_MODE[r.pay_mode ?? "cash"]}{r.reference ? ` · ${r.reference}` : ""}</span>
-                    <Link href={`/print/payslip/${r.id}`} target="_blank" className="btn-ghost min-h-10 px-3 text-sm">Print payslip</Link>
+                    <Link href={`/print/payslip/${r.id}`} target="_blank" className="btn-ghost min-h-[48px] px-3 text-sm">Print payslip</Link>
                     {phone && <SendButton channel="whatsapp" phone={phone} body={slip} kind="payslip" label="Payslip on WhatsApp" />}
                   </div>
                 )}

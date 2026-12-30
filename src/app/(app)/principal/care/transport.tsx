@@ -21,8 +21,8 @@ export async function TransportTab({ sp }: { sp: Search }) {
   return (
     <>
       <div className="flex flex-wrap items-center gap-2">
-        {SUB.map(([id, l]) => <Link key={id} href={`/principal/care?tab=transport&t=${id}`} className={`pill ${id === t ? "pill-blue" : "pill-gray"}`} style={{ minHeight: 36, paddingInline: 14 }}>{l}</Link>)}
-        <Link href="/principal/reports?cat=transport" className="pill pill-gray ml-auto" style={{ minHeight: 36, paddingInline: 14 }}>Transport reports</Link>
+        {SUB.map(([id, l]) => <Link key={id} href={`/principal/care?tab=transport&t=${id}`} className={`pill ${id === t ? "pill-blue" : "pill-gray"}`} style={{ minHeight: 48, paddingInline: 14 }}>{l}</Link>)}
+        <Link href="/principal/reports?cat=transport" className="pill pill-gray ml-auto" style={{ minHeight: 48, paddingInline: 14 }}>Transport reports</Link>
       </div>
       {t === "live" && <Live />}
       {t === "routes" && <Routes routeId={sp.route} />}
@@ -58,7 +58,7 @@ async function Live() {
             <span className="pill pill-red">SOS {s.status === "open" ? "· not answered" : "· answered"}</span>
             <b>{vanName.get(s.van_id) ?? "Vehicle"}</b><span className="muted">{hhmm(s.created_at)} ({ago(s.created_at)}) · {s.profiles?.full_name ?? "Driver"}</span>
           </div>
-          {s.lat != null && s.lng != null && <iframe title="Where the SOS was sent from" src={mapSrc(s.lat, s.lng)} className="h-56 w-full rounded-xl border-2 border-[#e5e7eb]" loading="lazy" />}
+          {s.lat != null && s.lng != null && <iframe title="Where the SOS was sent from" src={mapSrc(s.lat, s.lng)} className="h-56 w-full rounded-xl border-2 border-[#CBD5E1]" loading="lazy" />}
           <div className="flex flex-wrap gap-2">
             {s.profiles?.phone && <a href={`tel:${s.profiles.phone}`} className="btn">Call driver</a>}
             {s.lat != null && s.lng != null && <a href={mapLink(s.lat, s.lng)} target="_blank" rel="noreferrer" className="btn-ghost">Open in Google Maps</a>}
@@ -86,16 +86,16 @@ async function Live() {
                 <span className={`pill ${open ? "pill-green" : "pill-gray"}`}>{open ? `${open.leg} trip on the road` : cur ? `${cur.leg} trip ended ${hhmm(cur.ended_at)}` : "No trip yet today"}</span>
               </div>
               {cur && <div className="grid grid-cols-3 gap-2 text-center">
-                {[["On board", c("boarded")], ["Dropped", c("dropped")], ["Absent", c("absent") + (cur.missing?.length ?? 0)]].map(([l, n]) => <div key={l as string} className="rounded-xl border-2 border-[#e5e7eb] p-2"><div className="text-[20px] font-black tabular-nums">{n}</div><div className="muted text-[11px] font-black uppercase">{l}</div></div>)}
+                {[["On board", c("boarded")], ["Dropped", c("dropped")], ["Absent", c("absent") + (cur.missing?.length ?? 0)]].map(([l, n]) => <div key={l as string} className="rounded-xl border-2 border-[#CBD5E1] p-2"><div className="text-[20px] font-black tabular-nums">{n}</div><div className="muted text-[11px] font-black uppercase">{l}</div></div>)}
               </div>}
               {open && open.last_lat != null && open.last_lng != null ? (
                 <>
-                  <iframe title={`${v.name} location`} src={mapSrc(open.last_lat, open.last_lng)} className="h-52 w-full rounded-xl border-2 border-[#e5e7eb]" loading="lazy" />
+                  <iframe title={`${v.name} location`} src={mapSrc(open.last_lat, open.last_lng)} className="h-52 w-full rounded-xl border-2 border-[#CBD5E1]" loading="lazy" />
                   <p className="muted text-xs">Last location {ago(open.last_seen_at)}. <a className="underline" href={mapLink(open.last_lat, open.last_lng)} target="_blank" rel="noreferrer">Open in Google Maps</a></p>
                 </>
               ) : open ? <p className="muted text-sm">Trip started {hhmm(open.started_at)}; no location yet (the driver&apos;s phone must keep the trip board open).</p> : null}
               {c("boarded") > 0 && cur?.status === "closed" && <div className="notice-warn">{c("boarded")} child{c("boarded") === 1 ? "" : "ren"} picked up with no drop recorded. Call the driver.</div>}
-              <div className="flex flex-wrap gap-2">{phone && <a href={`tel:${phone}`} className="btn-ghost" style={{ minHeight: 36 }}>Call driver</a>}<Link href={`/principal/reports?r=trip-log&van=${v.id}`} className="btn-ghost" style={{ minHeight: 36 }}>Trip log</Link></div>
+              <div className="flex flex-wrap gap-2">{phone && <a href={`tel:${phone}`} className="btn-ghost" style={{ minHeight: 48 }}>Call driver</a>}<Link href={`/principal/reports?r=trip-log&van=${v.id}`} className="btn-ghost" style={{ minHeight: 48 }}>Trip log</Link></div>
             </section>
           );
         })}
@@ -135,13 +135,13 @@ async function Routes({ routeId }: { routeId?: string }) {
             <h2 className="h2">Stops on {route.name}</h2>
             {mine.length === 0 && <p className="muted">No stops yet. Add them in the order the van reaches them.</p>}
             {mine.map((s) => (
-              <form key={s.id} action={deleteStop} className="flex flex-wrap items-center gap-2 border-t-2 border-[#f1f5f9] py-2 first:border-0">
+              <form key={s.id} action={deleteStop} className="flex flex-wrap items-center gap-2 border-t-2 border-[#E2E8F0] py-2 first:border-0">
                 <input type="hidden" name="id" value={s.id} /><input type="hidden" name="route_id" value={route.id} />
                 <span className="tagx b">{s.sort}</span><span className="min-w-0 flex-1 font-black">{s.name}<span className="muted block text-xs font-bold">pick {s.pickup_time?.slice(0, 5) ?? "—"} · drop {s.drop_time?.slice(0, 5) ?? "—"}{s.lat != null ? ` · ${s.lat.toFixed(4)}, ${s.lng?.toFixed(4)}` : ""}</span></span>
-                <button className="btn-ghost" style={{ minHeight: 34 }} type="submit">Remove</button>
+                <button className="btn-ghost" style={{ minHeight: 48 }} type="submit">Remove</button>
               </form>
             ))}
-            <form action={addStop} className="flex flex-col gap-2 border-t-2 border-[#e5e7eb] pt-3">
+            <form action={addStop} className="flex flex-col gap-2 border-t-2 border-[#CBD5E1] pt-3">
               <input type="hidden" name="route_id" value={route.id} />
               <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
                 <label className="field col-span-2">Stop<input className="input" name="name" required placeholder="Faisal Town, Block A" /></label>
@@ -203,11 +203,11 @@ async function Vehicles({ vanId, login }: { vanId?: string; login?: string }) {
             <h2 className="h2">Drivers</h2>
             {(drivers ?? []).length === 0 && <p className="muted">No drivers yet.</p>}
             {(drivers ?? []).map((d) => (
-              <form key={d.id} action={setDriverLogin} className="flex flex-wrap items-end gap-2 border-t-2 border-[#f1f5f9] py-2 first:border-0">
+              <form key={d.id} action={setDriverLogin} className="flex flex-wrap items-end gap-2 border-t-2 border-[#E2E8F0] py-2 first:border-0">
                 <input type="hidden" name="profile_id" value={d.id} /><input type="hidden" name="phone" value={d.phone ?? ""} />
                 <div className="min-w-0 flex-1"><div className="font-black">{d.full_name}</div><div className="muted text-xs">{d.phone ?? "no mobile"} · {d.user_id ? "can sign in" : "no login yet"}</div></div>
                 <input className="input w-40" type="text" name="password" minLength={8} required placeholder={d.user_id ? "New password" : "Password"} aria-label={`Password for ${d.full_name}`} />
-                <button className="btn-ghost" style={{ minHeight: 40 }} type="submit">{d.user_id ? "Reset" : "Give login"}</button>
+                <button className="btn-ghost" style={{ minHeight: 48 }} type="submit">{d.user_id ? "Reset" : "Give login"}</button>
               </form>
             ))}
           </section>
@@ -267,10 +267,10 @@ async function Riders({ vanId }: { vanId?: string }) {
           <h2 className="h2">{van.name} · {riders.length}{van.seats ? `/${van.seats}` : ""} children{van.transport_routes ? ` · ${van.transport_routes.name}` : ""}</h2>
           {riders.length === 0 && <p className="muted">No children on this vehicle yet.</p>}
           {riders.map((r) => (
-            <form key={r.student_id} action={assignRider} className="flex flex-wrap items-center gap-2 border-t-2 border-[#f1f5f9] py-2 first:border-0">
+            <form key={r.student_id} action={assignRider} className="flex flex-wrap items-center gap-2 border-t-2 border-[#E2E8F0] py-2 first:border-0">
               <input type="hidden" name="student_id" value={r.student_id} /><input type="hidden" name="back_van" value={van.id} />
               <span className="min-w-0 flex-1 font-extrabold">{label(byId.get(r.student_id)!)}<span className="muted block text-xs">{(r.stop_id && stopName.get(r.stop_id)) || r.stop || "no stop"} · {r.legs === "both" ? "both ways" : r.legs === "pick" ? "morning only" : "afternoon only"}</span></span>
-              <button className="btn-ghost" style={{ minHeight: 34 }} type="submit">Remove</button>
+              <button className="btn-ghost" style={{ minHeight: 48 }} type="submit">Remove</button>
             </form>
           ))}
         </section>
@@ -308,10 +308,10 @@ async function Costs() {
         <button className="btn self-start" type="submit">Add cost</button>
       </form>
       <section className="card flex flex-col gap-1">
-        <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="h2">This month · {rupees(total)}</h2><Link href="/principal/reports?r=transport-cost-summary" className="btn-ghost" style={{ minHeight: 36 }}>Profit by vehicle</Link></div>
+        <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="h2">This month · {rupees(total)}</h2><Link href="/principal/reports?r=transport-cost-summary" className="btn-ghost" style={{ minHeight: 48 }}>Profit by vehicle</Link></div>
         {(costs ?? []).length === 0 && <p className="muted">Nothing entered this month.</p>}
         {(costs ?? []).map((c) => (
-          <div key={c.id} className="flex flex-wrap justify-between gap-2 border-t-2 border-[#f1f5f9] py-2 text-sm font-bold first:border-0">
+          <div key={c.id} className="flex flex-wrap justify-between gap-2 border-t-2 border-[#E2E8F0] py-2 text-sm font-bold first:border-0">
             <span>{c.spent_on} · {name.get(c.van_id)} · {COST[c.kind] ?? c.kind}{c.liters ? ` · ${c.liters} L` : ""}{c.odometer ? ` · ${c.odometer} km` : ""}{c.note ? ` · ${c.note}` : ""}</span>
             <span className="tabular-nums">{rupees(Number(c.amount_paisa))}</span>
           </div>

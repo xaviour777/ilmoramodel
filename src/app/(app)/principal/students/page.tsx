@@ -145,9 +145,9 @@ export default async function StudentsPage({ searchParams }: { searchParams: Pro
             const tag = r.status !== "enrolled" ? [STATUS[r.status][0], STATUS[r.status][1]] : (absentN.get(r.id) ?? 0) >= 3 ? ["Absent often", "r"] : a != null && a < 0.5 ? ["Low marks", "y"] : due ? ["Fee due", "y"] : ["Good", "g"];
             return (
               <Link key={r.id} href={link({ id: r.id })} scroll={false} aria-current={r.id === sel?.id ? "true" : undefined}
-                className={`grid grid-cols-[1fr_auto] items-center gap-2 rounded-[14px] border-2 px-2 py-2 sm:grid-cols-[1fr_70px_70px_90px] ${r.id === sel?.id ? "border-[#7dd3fc] bg-[#f0f9ff]" : "border-transparent hover:bg-[#f8fafc]"}`}>
+                className={`grid grid-cols-[1fr_auto] items-center gap-2 rounded-[14px] border-2 px-2 py-2 sm:grid-cols-[1fr_70px_70px_90px] ${r.id === sel?.id ? "border-[#2563EB] bg-white shadow-[0_3px_0_#2563EB]" : "border-transparent hover:bg-[#f8fafc]"}`}>
                 <span className="flex min-w-0 items-center gap-2.5">
-                  <span className="flex h-10 w-10 flex-none items-center justify-center rounded-full bg-[#ede9fe] text-[13px] font-black text-[#6d28d9]">{ini(r.full_name)}</span>
+                  <span className="flex h-10 w-10 flex-none items-center justify-center rounded-full bg-[#7C3AED] text-[14px] font-black text-white">{ini(r.full_name)}</span>
                   <span className="min-w-0"><span className="block truncate font-black">{r.full_name}</span>
                     <span className="muted block truncate text-[12px]">{r.admission_no ? `${r.admission_no} · ` : ""}{r.sections ? `${r.sections.classes.name}-${r.sections.name}` : "No class"}{r.roll_no ? ` · Roll ${r.roll_no}` : ""}</span></span>
                 </span>
@@ -161,23 +161,23 @@ export default async function StudentsPage({ searchParams }: { searchParams: Pro
           <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
             <span className="muted text-[12px]">Showing {list.length} of {total} · average of published marks this session, attendance last 30 days</span>
             <span className="flex gap-3">
-              {page > 0 && <Link href={link({ page: String(page - 1), id: undefined })} className="text-[13px] font-black text-[#0369a1]">‹ Previous</Link>}
-              {(page + 1) * PAGE < total && <Link href={link({ page: String(page + 1), id: undefined })} className="text-[13px] font-black text-[#0369a1]">Next ›</Link>}
+              {page > 0 && <Link href={link({ page: String(page - 1), id: undefined })} className="text-[13px] font-black text-[#2563EB]">‹ Previous</Link>}
+              {(page + 1) * PAGE < total && <Link href={link({ page: String(page + 1), id: undefined })} className="text-[13px] font-black text-[#2563EB]">Next ›</Link>}
             </span>
           </div>
-          {sp.section && <Link href={`/print/board-list?section=${sp.section}`} target="_blank" className="mt-1 inline-block text-[13px] font-black text-[#0369a1]">Board list for this section</Link>}
+          {sp.section && <Link href={`/print/board-list?section=${sp.section}`} target="_blank" className="mt-1 inline-block text-[13px] font-black text-[#2563EB]">Board list for this section</Link>}
         </div>
 
         {sel && (
           <aside className="card flex min-w-0 flex-[2_1_340px] flex-col gap-3.5">
             <div className="flex items-center gap-3">
-              <span className="flex h-14 w-14 flex-none items-center justify-center rounded-full bg-[#ede9fe] text-[18px] font-black text-[#6d28d9]">{ini(sel.full_name)}</span>
+              <span className="flex h-14 w-14 flex-none items-center justify-center rounded-full bg-[#7C3AED] text-[19px] font-black text-white">{ini(sel.full_name)}</span>
               <div className="min-w-0"><h2 className="h2 truncate">{sel.full_name}</h2>
                 <div className="muted text-[13px]">{sel.admission_no ? `${sel.admission_no} · ` : ""}{sel.sections ? `${sel.sections.classes.name}-${sel.sections.name}` : "No class"}{sel.roll_no ? ` · Roll ${sel.roll_no}` : ""}{sel.families?.name ? ` · ${sel.families.name}` : ""}</div></div>
             </div>
             <div className="grid grid-cols-3 gap-2">
               {[["Average", avg(sel.id) == null ? "—" : pct(avg(sel.id)!)], ["Attend.", attRate(sel.id) == null ? "—" : pct(attRate(sel.id)!)], ["Fee due", selDue ? rupees(selDue) : "Nil"]].map(([l, v]) => (
-                <div key={l} className="rounded-[14px] border-2 border-[#e5e7eb] p-2.5"><div className="kick" style={{ fontSize: 10 }}>{l}</div><div className="text-[17px] font-black tabular-nums">{v}</div></div>
+                <div key={l} className="rounded-[14px] border-2 border-[#CBD5E1] p-2.5"><div className="kick" style={{ fontSize: 10 }}>{l}</div><div className="text-[17px] font-black tabular-nums">{v}</div></div>
               ))}
             </div>
             <Insight>{[
@@ -193,10 +193,10 @@ export default async function StudentsPage({ searchParams }: { searchParams: Pro
               {!selSubjects.length && <p className="muted text-[13px]">Nothing yet.</p>}
             </div>
             <div className="grid grid-cols-2 gap-2">
-              {phone ? <a href={`tel:${phone.replace(/[^\d+]/g, "")}`} className="btn-ghost" style={{ minHeight: 38, fontSize: 12 }}>Call parent</a> : <span className="btn-ghost opacity-50" style={{ minHeight: 38, fontSize: 12 }}>No phone</span>}
-              <Link href={`/print/report-card/${sel.id}`} target="_blank" className="btn-ghost" style={{ minHeight: 38, fontSize: 12 }}>Report card</Link>
-              <Link href={`/principal/students/${sel.id}`} className="btn-ghost" style={{ minHeight: 38, fontSize: 12 }}>Fee history</Link>
-              <Link href={`/principal/students/${sel.id}`} className="btn" style={{ minHeight: 38, fontSize: 12 }}>Full profile</Link>
+              {phone ? <a href={`tel:${phone.replace(/[^\d+]/g, "")}`} className="btn-ghost" style={{ minHeight: 48, fontSize: 15 }}>Call parent</a> : <span className="btn-ghost opacity-50" style={{ minHeight: 48, fontSize: 15 }}>No phone</span>}
+              <Link href={`/print/report-card/${sel.id}`} target="_blank" className="btn-ghost" style={{ minHeight: 48, fontSize: 15 }}>Report card</Link>
+              <Link href={`/principal/students/${sel.id}`} className="btn-ghost" style={{ minHeight: 48, fontSize: 15 }}>Fee history</Link>
+              <Link href={`/principal/students/${sel.id}`} className="btn" style={{ minHeight: 48, fontSize: 15 }}>Full profile</Link>
             </div>
           </aside>
         )}
@@ -204,7 +204,7 @@ export default async function StudentsPage({ searchParams }: { searchParams: Pro
 
       <form id="add" action={addStudent} className="card flex scroll-mt-6 flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="h2">Add a student</h2>
-          <Link href="/principal/admissions" className="text-[13px] font-black text-[#0369a1]">New family? Use Admissions →</Link></div>
+          <Link href="/principal/admissions" className="text-[13px] font-black text-[#2563EB]">New family? Use Admissions →</Link></div>
         <p className="muted text-[13px]">For a child already admitted. Student ID will be <b>{nextId ?? "given automatically"}</b>.</p>
         <div className="grid gap-3" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))" }}>
           <label className="field">Student&apos;s name<input className="input" name="full_name" required /></label>

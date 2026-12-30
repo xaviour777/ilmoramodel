@@ -20,8 +20,8 @@ export default async function Reports({ searchParams }: { searchParams: Promise<
         {REPORTS.map((r) => (
           <div key={r.id} className="card flex-row flex-wrap items-center gap-3">
             <div className="min-w-48 flex-1"><div className="text-[16px] font-black">{r.title}</div><div className="muted text-sm">{r.sub}</div></div>
-            <Link className="btn-ghost min-h-10 px-3 text-sm" target="_blank" href={`/print/owner/${r.id}${q}`}>PDF</Link>
-            <a className="btn-ghost min-h-10 px-3 text-sm" href={`/api/owner/report/${r.id}${q}`}>Excel</a>
+            <Link className="btn-ghost min-h-[48px] px-3 text-sm" target="_blank" href={`/print/owner/${r.id}${q}`}>PDF</Link>
+            <a className="btn-ghost min-h-[48px] px-3 text-sm" href={`/api/owner/report/${r.id}${q}`}>Excel</a>
           </div>
         ))}
       </div>

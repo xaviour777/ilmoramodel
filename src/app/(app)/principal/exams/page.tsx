@@ -146,7 +146,7 @@ async function ResultsTab({ sp }: { sp: Search }) {
       </form>
       <div className="flex flex-wrap items-center justify-between gap-2.5">
         <Chips label="Report view" current={view} items={[{ id: "class", label: "By class" }, { id: "student", label: "By student" }, { id: "teacher", label: "By teacher" }, { id: "subject", label: "By subject" }].map((v) => ({ ...v, href: q({ view: v.id }) }))} />
-        <div className="flex gap-2"><PrintButton /><Link href="/principal/exams#report-cards" className="btn-ghost" style={{ minHeight: 36, fontSize: 12 }}>Report cards</Link></div>
+        <div className="flex gap-2"><PrintButton /><Link href="/principal/exams#report-cards" className="btn-ghost" style={{ minHeight: 48, fontSize: 15 }}>Report cards</Link></div>
       </div>
       {!exams.length ? <Empty>No results published in this session yet. Publish an exam&apos;s results on the Plan tab and they show here.</Empty> : (
         <>
@@ -174,7 +174,7 @@ async function ResultsTab({ sp }: { sp: Search }) {
             <div className="tbl mt-2 overflow-x-auto"><table className="w-full">
               <thead><tr>{head.map((h) => <th key={h} className="text-left">{h}</th>)}</tr></thead>
               <tbody>{rows.map((r) => (
-                <tr key={r.a + r.b}><td>{r.href ? <Link href={r.href} className="font-black text-[#0369a1]">{r.a}</Link> : <b>{r.a}</b>}</td><td className="text-[13px]">{r.b}</td><td className="tabular-nums">{r.c}</td><td className="tabular-nums">{r.d}</td><td><span className={`tagx ${r.ec}`}>{r.e}</span></td></tr>
+                <tr key={r.a + r.b}><td>{r.href ? <Link href={r.href} className="font-black text-[#2563EB]">{r.a}</Link> : <b>{r.a}</b>}</td><td className="text-[13px]">{r.b}</td><td className="tabular-nums">{r.c}</td><td className="tabular-nums">{r.d}</td><td><span className={`tagx ${r.ec}`}>{r.e}</span></td></tr>
               ))}</tbody>
             </table></div>
             {rows.length === 0 && <Empty>No marks match.</Empty>}
@@ -216,7 +216,7 @@ async function BoardTab({ sp }: { sp: Search }) {
       <Stats>
         <Stat label="Predicted board avg" value={pred != null ? pct(pred) : "—"} sub={`from ${exams.length} school tests`} />
         <Stat label="Target" value={target ? `${target}%` : "—"} sub={target && pred != null ? `${pred * 100 >= target ? "on track" : `${Math.round(target - pred * 100)} pts to go`}` : "set it below"} />
-        <Stat label="Students" value={boardReady ?? 0} sub={<Link href="/principal/students/board" className="text-[#0369a1]">Board registration →</Link>} />
+        <Stat label="Students" value={boardReady ?? 0} sub={<Link href="/principal/students/board" className="text-[#2563EB]">Board registration →</Link>} />
         <Stat label="Past papers made" value={pastPapers ?? 0} sub="question papers for this class" />
         <Stat label="On track for A+" value={perStudent.filter((s) => s.r >= 0.8).length} sub="80%+ average" tone="#15803d" />
         <Stat label="Might fail a paper" value={risk.length} sub="below 33% in a subject" tone={risk.length ? "#b91c1c" : undefined} />
@@ -245,7 +245,7 @@ async function BoardTab({ sp }: { sp: Search }) {
                   <div className="min-w-[140px] flex-1"><div className="font-black">{s.n}</div><div className="muted text-[12px]">{s.low} below 40%</div></div>
                   <div className="min-w-[100px] flex-1"><Bar value={s.r} color={s.r < 0.5 ? "#ef4444" : s.r < 0.7 ? "#f59e0b" : "#16a34a"} /></div>
                   <span className="w-12 text-right font-black tabular-nums">{pct(s.r)}</span>
-                  <Link href="/teacher/paper-check/papers" className="btn-ghost" style={{ minHeight: 34, padding: "0 12px", fontSize: 12 }}>Practice paper</Link>
+                  <Link href="/teacher/paper-check/papers" className="btn-ghost" style={{ minHeight: 48, padding: "0 12px", fontSize: 15 }}>Practice paper</Link>
                 </Row>
               ))}
             </div>

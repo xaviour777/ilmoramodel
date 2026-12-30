@@ -104,9 +104,9 @@ export default async function NoticesPage({ searchParams }: { searchParams: Prom
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="h2">{title}</h2>
             <div className="flex gap-2">
-              <Link href={`/principal/notices?month=${shiftMonth(month, -1)}`} className="btn-ghost" style={{ minHeight: 36, padding: "0 12px" }} aria-label="Previous month">‹</Link>
-              <Link href={`/principal/notices?month=${today.slice(0, 7)}`} className="btn-ghost" style={{ minHeight: 36, padding: "0 12px", fontSize: 12 }}>Today</Link>
-              <Link href={`/principal/notices?month=${shiftMonth(month, 1)}`} className="btn-ghost" style={{ minHeight: 36, padding: "0 12px" }} aria-label="Next month">›</Link>
+              <Link href={`/principal/notices?month=${shiftMonth(month, -1)}`} className="btn-ghost" style={{ minHeight: 48, padding: "0 12px" }} aria-label="Previous month">‹</Link>
+              <Link href={`/principal/notices?month=${today.slice(0, 7)}`} className="btn-ghost" style={{ minHeight: 48, padding: "0 12px", fontSize: 15 }}>Today</Link>
+              <Link href={`/principal/notices?month=${shiftMonth(month, 1)}`} className="btn-ghost" style={{ minHeight: 48, padding: "0 12px" }} aria-label="Next month">›</Link>
             </div>
           </div>
           <div className="grid grid-cols-7 gap-1 text-center">

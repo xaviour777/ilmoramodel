@@ -19,10 +19,10 @@ export function ClassesTabs({ current }: { current: string }) {
 
 export function UnderTabs({ tabs, current }: { tabs: { id: string; label: string; href: string }[]; current: string }) {
   return (
-    <nav className="flex flex-wrap gap-1 border-b-2 border-[#e5e7eb]" aria-label="Sections of this page">
+    <nav className="flex flex-wrap gap-2" aria-label="Sections of this page">
       {tabs.map((t) => (
         <Link key={t.id} href={t.href} aria-current={t.id === current ? "page" : undefined}
-          className={`-mb-0.5 inline-flex min-h-11 items-center border-b-4 px-4 text-[15px] font-black ${t.id === current ? "border-[#38bdf8] text-[#0369a1]" : "border-transparent text-[#6b7280] hover:text-[#1f2937]"}`}>
+          className={`inline-flex min-h-[50px] items-center rounded-[13px] border-2 px-5 text-[16px] font-black ${t.id === current ? "border-[#14213D] bg-[#14213D] text-white shadow-[0_3px_0_#020617]" : "border-[#94A3B8] bg-white text-[#14213D] shadow-[0_3px_0_#94A3B8]"}`}>
           {t.label}
         </Link>
       ))}

@@ -28,11 +28,11 @@ export function NoticeWriter() {
         <input className="input" value={idea} onChange={(e) => setIdea(e.target.value)} placeholder="school closed Monday due to smog, online homework" />
       </label>
       <div className="flex gap-2">
-        <select className="input min-h-10 w-36 py-1 text-sm" value={lang} onChange={(e) => setLang(e.target.value)} aria-label="Language">
+        <select className="input min-h-[48px] w-36 py-1 text-sm" value={lang} onChange={(e) => setLang(e.target.value)} aria-label="Language">
           <option value="en">English</option>
           <option value="roman_urdu">Roman Urdu</option>
         </select>
-        <button className="btn-ghost min-h-10 px-3 text-sm" type="button" onClick={write} disabled={pending}>{pending ? "Writing..." : "Write notice"}</button>
+        <button className="btn-ghost min-h-[48px] px-3 text-sm" type="button" onClick={write} disabled={pending}>{pending ? "Writing..." : "Write notice"}</button>
       </div>
       {note && <p className="muted text-xs" aria-live="polite">{note}</p>}
     </div>
