@@ -28,6 +28,21 @@ export function ExaminationCards({ current }: { current?: string }) {
           </Link>
         ))}
       </div>
+      <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label="Result work">
+        {[
+          ["Import marks", "/principal/exams/import", "#2563EB"],
+          ["Tally check", "/principal/exams/tally", "#DC2626"],
+          ["Print all result cards", "/principal/exams/result-card?all=1", "#16A34A"],
+          ["WhatsApp result", "/principal/exams/whatsapp", "#0284C7"],
+          ["Promotion", "/principal/exams/promote", "#DB2777"],
+        ].map(([label, href, color]) => (
+          <Link key={href} href={href}
+            className="inline-flex min-h-[50px] items-center rounded-[13px] border-2 bg-white px-4 text-[16px] font-black text-[#14213D]"
+            style={{ borderColor: color, boxShadow: `0 3px 0 ${color}` }}>
+            {label}
+          </Link>
+        ))}
+      </div>
     </section>
   );
 }

@@ -222,7 +222,7 @@ export async function saveBellSchedule(f: FormData) {
     : { start_time: start, period_minutes: len, periods_per_day: count, break_after: after, break_minutes: brk, assembly_minutes: asm,
         active_from: str(f, "active_from") || null, active_to: str(f, "active_to") || null };
   if (!prof) {
-    const ins = await supabase.from("timing_profiles").insert({ campus_id: me.campus_id, name: names[kind] ?? "Timing", kind, ...fields }).select("id").single();
+    const ins = await supabase.from("timing_profiles").insert({ campus_id: me.campus_id, name: names[kind] ?? "Timing", kind, ...fields }).select("id, break_after, break_minutes, assembly_minutes, active_from, active_to").single();
     if (ins.error) back(path, ins.error.message);
     prof = ins.data;
   } else {

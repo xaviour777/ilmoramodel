@@ -87,7 +87,7 @@ export async function saveMessaging(f: FormData) {
         sms_enabled: f.get("enabled") === "on", sms_method: str(f, "method") === "POST" ? "POST" : "GET",
         sms_url: smsUrl || null, sms_body: str(f, "body") || null, sms_sender: str(f, "sender") || null,
       };
-  const row = { campus_id: me.campus_id, ...settings, updated_by: me.id, updated_at: new Date().toISOString() };
+  const row: Record<string, unknown> = { campus_id: me.campus_id, ...settings, updated_by: me.id, updated_at: new Date().toISOString() };
   const { error } = await supabase.from("campus_settings").upsert(row, { onConflict: "campus_id" });
   if (error) back(`error=${encodeURIComponent(error.message)}`);
 
