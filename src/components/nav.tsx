@@ -6,7 +6,7 @@ import { usePathname } from "next/navigation";
 import { Icon, type IconName } from "./icons";
 
 // also: other pages that belong under this entry, so it stays lit there
-export type NavItem = { href: string; label: string; icon: IconName; also?: string[] };
+export type NavItem = { href: string; label: string; icon: IconName; also?: string[]; color?: string };
 
 // the longest matching link is the current page
 function currentOf(items: NavItem[], path: string) {
@@ -27,8 +27,8 @@ export function Nav({ items, bar = false }: { items: NavItem[]; bar?: boolean })
       {items.map((i) => {
         const I = Icon[i.icon];
         return (
-          <Link key={i.href} href={i.href} className="nav-item" aria-current={i.href === current ? "page" : undefined}>
-            <I />
+          <Link key={i.href} href={i.href} className="nav-item" aria-current={i.href === current ? "page" : undefined} style={i.color ? { fontSize: 16, fontWeight: 800, whiteSpace: "nowrap" } : undefined}>
+            {i.color ? <span className="flex h-[38px] w-[38px] flex-none items-center justify-center rounded-[10px] text-white" style={{ background: i.color }}><I /></span> : <I />}
             <span>{i.label}</span>
           </Link>
         );
@@ -50,7 +50,7 @@ function BottomBar({ items, current, path }: { items: NavItem[]; current?: strin
           <div className="kick mt-1 mb-2">More</div>
           <div className="flex flex-col gap-1.5">
             {rest.map((i) => { const I = Icon[i.icon]; return (
-              <Link key={i.href} href={i.href} className="nav-item" aria-current={i.href === current ? "page" : undefined} onClick={() => setMore(false)}><I /><span>{i.label}</span></Link>
+              <Link key={i.href} href={i.href} className="nav-item" aria-current={i.href === current ? "page" : undefined} onClick={() => setMore(false)} style={i.color ? { fontSize: 16, fontWeight: 800, whiteSpace: "nowrap" } : undefined}>{i.color ? <span className="flex h-[38px] w-[38px] flex-none items-center justify-center rounded-[10px] text-white" style={{ background: i.color }}><I /></span> : <I />}<span>{i.label}</span></Link>
             ); })}
           </div>
         </div>

@@ -47,16 +47,16 @@ const NAV: Record<Role, NavItem[]> = {
   ],
   teacher: [
     // first four are the phone's bottom bar; the rest sit under "More"
-    { href: "/teacher", label: "Attendance", icon: "check", also: ["/teacher/scan"] },
-    { href: "/teacher/class/students", label: "Students", icon: "people", also: ["/teacher/class"] },
-    { href: "/teacher/homework", label: "Homework", icon: "book" },
-    { href: "/teacher/marks", label: "Marks", icon: "star" },
-    { href: "/teacher/coordinator", label: "My classes (coordinator)", icon: "people" },
-    { href: "/teacher/plans", label: "Lesson plans", icon: "book", also: ["/teacher/diary"] },
-    { href: "/teacher/paper-check", label: "AI paper checking", icon: "pencil", also: ["/teacher/tutor-report"] },
-    { href: "/teacher/leave", label: "Leave & pay", icon: "clock" },
-    { href: "/teacher/requests", label: "Parents' requests", icon: "people" },
-    { href: "/feedback", label: "Suggestions", icon: "chat" },
+    { href: "/teacher", label: "Attendance", icon: "check", also: ["/teacher/scan"] , color: "#2563EB" },
+    { href: "/teacher/class/students", label: "Students", icon: "people", also: ["/teacher/class"] , color: "#0284C7" },
+    { href: "/teacher/homework", label: "Homework", icon: "book" , color: "#16A34A" },
+    { href: "/teacher/marks", label: "Marks", icon: "star" , color: "#F97316" },
+    { href: "/teacher/coordinator", label: "My classes (coordinator)", icon: "people" , color: "#7C3AED" },
+    { href: "/teacher/plans", label: "Lesson plans", icon: "book", also: ["/teacher/diary"] , color: "#7C3AED" },
+    { href: "/teacher/paper-check", label: "AI paper checking", icon: "pencil", also: ["/teacher/tutor-report"] , color: "#DB2777" },
+    { href: "/teacher/leave", label: "Leave & pay", icon: "clock" , color: "#DB2777" },
+    { href: "/teacher/requests", label: "Parents' requests", icon: "people" , color: "#0F766E" },
+    { href: "/feedback", label: "Suggestions", icon: "chat" , color: "#475569" },
   ],
   parent: [
     { href: "/parent", label: "My Child Today", icon: "home", also: ["/parent/details", "/parent/passport"] },
@@ -89,7 +89,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   if (me.role === "principal" || me.role === "owner") return <PrincipalShell me={me}>{children}</PrincipalShell>;
   return (
     <div className="mx-auto flex max-w-[1440px] flex-col gap-6 p-4 lg:flex-row lg:items-start lg:p-6">
-      <aside className="flex flex-col gap-2 lg:sticky lg:top-6 lg:w-56 lg:shrink-0">
+      <aside className={`flex flex-col gap-2 lg:sticky lg:top-6 lg:shrink-0 ${me.role === "teacher" ? "lg:w-72" : "lg:w-56"}`}>
         <div className="flex items-center justify-between lg:block">
           <SchoolMark />
           <div className="flex items-center gap-1 lg:hidden">
