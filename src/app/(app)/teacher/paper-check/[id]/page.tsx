@@ -68,6 +68,8 @@ export default async function PaperTestPage({ params, searchParams }: { params: 
         <div className="flex flex-wrap gap-2">
           <Link href={`/print/paper-check/${id}`} target="_blank" className="btn btn-ghost">Print answer sheets</Link>
           {(test.mcq_questions.length > 0 || test.questions.length > 0) && <Link href={`/print/paper-check/${id}/questions`} target="_blank" className="btn btn-ghost">Print question paper</Link>}
+          {test.maker?.versions && <Link href={`/print/paper-check/${id}/questions?v=B`} target="_blank" className="btn btn-ghost">Question paper B</Link>}
+          {test.maker && <Link href={`/print/paper-check/${id}/questions?key=1`} target="_blank" className="btn btn-ghost">Answer key</Link>}
           {open && <Link href={`${base}/scan`} className="btn">Scan papers</Link>}
           {open && (
             <form action={submitTest}>

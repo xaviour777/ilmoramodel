@@ -5,6 +5,7 @@ import { stateOf, type Plan } from "@/lib/super";
 import { rupees, shortDate, todayPK } from "@/lib/format";
 import { PageHead, Stats, Stat, Row, Empty } from "@/components/ilm";
 import { setModule, setOwnerMode, setPassword, setStatus, updateSchool } from "../actions";
+import { PREMIUM_MODULES } from "@/lib/modules";
 
 type Detail = {
   school: { id: string; name: string; city: string | null; custom_domain: string | null; logo_url: string | null; primary_color: string | null; support_email: string | null;
@@ -102,12 +103,12 @@ export default async function SuperSchool({ params, searchParams }: { params: Pr
 
           <div className="card flex flex-col gap-2.5">
             <h2 className="h2">Premium modules</h2>
-            {(() => { const on = ((s as unknown as { modules?: string[] }).modules ?? []).includes("whatsapp"); return (
-              <form action={setModule} className="flex flex-wrap items-center justify-between gap-2">
-                <input type="hidden" name="school_id" value={s.id} /><input type="hidden" name="module" value="whatsapp" /><input type="hidden" name="on" value={on ? "0" : "1"} />
-                <div><b>WhatsApp automation</b><div className="muted text-[13px]">QR-linked numbers with rotation, and drag-and-drop auto flows.</div></div>
+            {PREMIUM_MODULES.map((m) => { const on = ((s as unknown as { modules?: string[] }).modules ?? []).includes(m.id); return (
+              <form key={m.id} action={setModule} className="flex flex-wrap items-center justify-between gap-2">
+                <input type="hidden" name="school_id" value={s.id} /><input type="hidden" name="module" value={m.id} /><input type="hidden" name="on" value={on ? "0" : "1"} />
+                <div><b>{m.name}</b><div className="muted text-[13px]">{m.what}</div></div>
                 <button className={on ? "btn-ghost" : "btn"} style={btn} type="submit">{on ? "On · switch off" : "Switch on"}</button>
-              </form>); })()}
+              </form>); })}
           </div>
 
           <div className="card">

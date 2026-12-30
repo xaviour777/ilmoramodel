@@ -4,6 +4,7 @@ import { getLearningAi } from "@/lib/ai";
 import { scoreMcq, sheetFlags, type McqAnswer } from "@/lib/paper-check/omr";
 import type { AiSuggestion, WrittenAnswer } from "@/lib/paper-check/rubric";
 import { loadTest, settleSheet } from "@/lib/paper-check/data";
+import { isVersionB, versionBToA } from "@/lib/paper-check/versions";
 
 type Body = {
   testId: string;
@@ -28,13 +29,16 @@ export async function POST(req: Request) {
 
   const { data: sheet } = await supabase
     .from("paper_sheets")
-    .select("id")
+    .select("id, version")
     .eq("test_id", test.id)
     .eq("student_id", body.studentId)
     .maybeSingle();
   if (!sheet) return NextResponse.json({ error: "This student is not in the test's section" }, { status: 404 });
 
-  const answers = (body.mcqAnswers ?? []).slice(0, test.mcq_key.length);
+  let answers = (body.mcqAnswers ?? []).slice(0, test.mcq_key.length);
+  // a version B paper (AI test maker) has its MCQs and options shuffled: turn them back into A order
+  const b = test.maker?.b;
+  if (sheet.version === "B" && isVersionB(b)) answers = versionBToA(answers, b, test.mcq_key.length);
   const mcq = scoreMcq(test.mcq_key, answers, Number(test.mcq_marks_each));
   const flags = sheetFlags(mcq, { qrMissing: !body.qrRead, blurry: body.blurry });
 
