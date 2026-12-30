@@ -57,7 +57,7 @@ export function OwnerHead({ group, title, sub, children }: { group: string; titl
 
 export function Notes({ title = "AI · what needs you", items }: { title?: string; items: string[] }) {
   return (
-    <section className="card" style={{ background: "#1f2937", borderColor: "#1f2937", color: "#f9fafb" }}>
+    <section className="card" style={{ background: "#14213D", borderColor: "#14213D", color: "#ffffff" }}>
       <h2 className="h2" style={{ color: "#fcd34d" }}>{title}</h2>
       {items.length ? <ul className="flex list-disc flex-col gap-1.5 pl-5 text-[14px] font-bold">{items.map((x) => <li key={x}>{x}</li>)}</ul> : <p className="text-sm font-bold opacity-80">Nothing stands out yet. Notes appear as records build up.</p>}
     </section>

@@ -149,6 +149,8 @@ async function PrincipalShell({ me, children }: { me: Awaited<ReturnType<typeof 
   const director = me.combined && (await cookies()).get("prinqo_mode")?.value === "director";
   const owner = me.role === "owner" || director;
   if (owner) badges["o-approvals"] = (await supabase.from("approvals").select("id", { count: "exact", head: true }).eq("status", "pending")).count ?? 0;
+  // director menu ids for the same real counts (badges were dead on id mismatch)
+  badges["o-admissions"] = badges.adm; badges["o-revenue"] = badges.fees; badges["o-people"] = badges.staff;
   // "Ask the owner" only where the owner is someone other than the principal
   const { data: hasOwner, error: ownerErr } = owner ? { data: true, error: null } : await supabase.rpc("school_has_owner");
   const groups = director ? OWNER_GROUPS.map((g) => ({ ...g, items: g.items.filter((i) => i.id !== "o-campus") }))

@@ -1,9 +1,9 @@
 import { createClient } from "@/lib/supabase/server";
 import { todayPK } from "@/lib/format";
 
-export type Period = "week" | "month" | "term" | "year";
+export type Period = "today" | "week" | "month" | "term" | "year";
 export const PERIODS: { id: Period; label: string }[] = [
-  { id: "week", label: "This week" }, { id: "month", label: "This month" }, { id: "term", label: "This term" }, { id: "year", label: "This year" },
+  { id: "today", label: "Today" }, { id: "week", label: "This week" }, { id: "month", label: "This month" }, { id: "term", label: "This term" }, { id: "year", label: "This year" },
 ];
 export type OwnerSearch = { c?: string; p?: string };
 
@@ -13,7 +13,8 @@ export function range(p: Period) {
   const to = todayPK();
   const t = new Date(to + "T00:00:00Z");
   let from: Date;
-  if (p === "week") { from = new Date(t); from.setUTCDate(t.getUTCDate() - ((t.getUTCDay() + 6) % 7)); }
+  if (p === "today") from = new Date(t);
+  else if (p === "week") { from = new Date(t); from.setUTCDate(t.getUTCDate() - ((t.getUTCDay() + 6) % 7)); }
   else if (p === "month") from = new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth(), 1));
   else if (p === "term") from = new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth() - 2, 1));
   else from = new Date(Date.UTC(t.getUTCMonth() >= 3 ? t.getUTCFullYear() : t.getUTCFullYear() - 1, 3, 1));
