@@ -337,3 +337,121 @@ body {
 
 /* Director V7 sidebar: solid navy, no gradient */
 .dir-side { position: fixed; inset: 0 auto 0 0; z-index: 40; width: 302px; box-sizing: border-box; background: #14213D; padding: 18px 14px; display: flex; flex-direction: column; gap: 4px; overflow-y: auto; }
+
+/* ===========================================================================
+   Prinqo V7 inner pages (principal + owner/director, batch 1).
+   Solid multicolour, no gradients, no pastel wash, 16px+ body text.
+   Scoped to .ilm (principal/owner shell only) so other roles are untouched.
+   Unlayered on purpose: these rules win over Tailwind utilities where the
+   old pages hard-code small text or washed colours.
+=========================================================================== */
+.ilm { background: #EEF2F7; color: #14213D; font-size: 16px; }
+.ilm main { font-size: 16px; line-height: 1.5; }
+.ilm .h1 { font-size: 40px; line-height: 1.08; font-weight: 900; letter-spacing: -0.02em; color: #14213D; }
+.ilm .h2 { font-size: 23px; line-height: 1.2; font-weight: 900; color: #14213D; }
+.ilm .kick, .ilm .eyebrow { color: #2563EB; font-size: 13px; font-weight: 900; letter-spacing: .12em; text-transform: uppercase; }
+.ilm .muted { color: #475569; font-size: 15px; font-weight: 700; }
+/* readable floor for the small hard-coded sizes on old inner pages */
+.ilm .text-xs, .ilm .text-\[11px\] { font-size: 13px; }
+.ilm .text-\[12px\] { font-size: 14px; }
+.ilm .text-\[13px\] { font-size: 15px; }
+.ilm .text-sm { font-size: 15.5px; }
+.ilm .text-\[14px\] { font-size: 16px; }
+.ilm .text-\[15px\] { font-size: 16.5px; }
+
+/* Cards: white, solid multicolour top border, clean slate outline */
+.ilm .card { background: #fff; border: 2px solid #CBD5E1; border-top: 7px solid #14213D; border-radius: 16px; box-shadow: 0 3px 0 #CBD5E1; padding: 20px; gap: 14px; }
+.ilm section.card:nth-of-type(9n+2), .ilm div.card:nth-of-type(9n+2), .ilm form.card:nth-of-type(9n+2) { border-top-color: #2563EB; }
+.ilm section.card:nth-of-type(9n+3), .ilm div.card:nth-of-type(9n+3), .ilm form.card:nth-of-type(9n+3) { border-top-color: #7C3AED; }
+.ilm section.card:nth-of-type(9n+4), .ilm div.card:nth-of-type(9n+4), .ilm form.card:nth-of-type(9n+4) { border-top-color: #0284C7; }
+.ilm section.card:nth-of-type(9n+5), .ilm div.card:nth-of-type(9n+5), .ilm form.card:nth-of-type(9n+5) { border-top-color: #16A34A; }
+.ilm section.card:nth-of-type(9n+6), .ilm div.card:nth-of-type(9n+6), .ilm form.card:nth-of-type(9n+6) { border-top-color: #F97316; }
+.ilm section.card:nth-of-type(9n+7), .ilm div.card:nth-of-type(9n+7), .ilm form.card:nth-of-type(9n+7) { border-top-color: #0F766E; }
+.ilm section.card:nth-of-type(9n+8), .ilm div.card:nth-of-type(9n+8), .ilm form.card:nth-of-type(9n+8) { border-top-color: #DB2777; }
+.ilm section.card:nth-of-type(9n+0), .ilm div.card:nth-of-type(9n+0), .ilm form.card:nth-of-type(9n+0) { border-top-color: #475569; }
+/* KPI / stat grids: colour rotates by position, always solid */
+.ilm .v7-stats > .card, .ilm .tile { border-top: 7px solid #2563EB; }
+.ilm .v7-stats > :nth-child(9n+2), .ilm .grid > .tile:nth-child(9n+2) { border-top-color: #16A34A; }
+.ilm .v7-stats > :nth-child(9n+3), .ilm .grid > .tile:nth-child(9n+3) { border-top-color: #F97316; }
+.ilm .v7-stats > :nth-child(9n+4), .ilm .grid > .tile:nth-child(9n+4) { border-top-color: #7C3AED; }
+.ilm .v7-stats > :nth-child(9n+5), .ilm .grid > .tile:nth-child(9n+5) { border-top-color: #0284C7; }
+.ilm .v7-stats > :nth-child(9n+6), .ilm .grid > .tile:nth-child(9n+6) { border-top-color: #DB2777; }
+.ilm .v7-stats > :nth-child(9n+7), .ilm .grid > .tile:nth-child(9n+7) { border-top-color: #0F766E; }
+.ilm .v7-stats > :nth-child(9n+8), .ilm .grid > .tile:nth-child(9n+8) { border-top-color: #14213D; }
+.ilm .v7-stats > :nth-child(9n+0), .ilm .grid > .tile:nth-child(9n+0) { border-top-color: #475569; }
+.ilm .tile { background: #fff; border: 2px solid #CBD5E1; border-radius: 16px; box-shadow: 0 3px 0 #CBD5E1; padding: 16px; }
+.ilm .tile b { font-size: 30px; color: #14213D; }
+
+/* Solid buttons, big tap targets */
+.ilm .btn { min-height: 52px; padding: 0 22px; border-radius: 14px; background: #16A34A; color: #fff; box-shadow: 0 4px 0 #14532D; font-size: 16px; font-weight: 900; letter-spacing: .02em; text-transform: none; }
+.ilm .btn:hover { background: #15803D; }
+.ilm .btn-ghost { min-height: 52px; padding: 0 20px; border-radius: 14px; background: #fff; color: #14213D; border: 2px solid #475569; box-shadow: 0 4px 0 #475569; font-size: 16px; font-weight: 900; letter-spacing: .02em; text-transform: none; }
+.ilm .btn-ghost:hover { background: #14213D; color: #fff; }
+.ilm .btn-blue { background: #2563EB; box-shadow: 0 4px 0 #1E3A8A; } .ilm .btn-blue:hover { background: #1D4ED8; }
+.ilm .btn-navy { background: #14213D; box-shadow: 0 4px 0 #020617; } .ilm .btn-navy:hover { background: #1E3A5F; }
+.ilm .btn-red { background: #DC2626; box-shadow: 0 4px 0 #7F1D1D; } .ilm .btn-red:hover { background: #B91C1C; }
+.ilm .btn-orange { background: #F97316; box-shadow: 0 4px 0 #9A3412; } .ilm .btn-orange:hover { background: #EA580C; }
+.ilm .btn-purple { background: #7C3AED; box-shadow: 0 4px 0 #4C1D95; } .ilm .btn-purple:hover { background: #6D28D9; }
+.ilm .btn-pink { background: #DB2777; box-shadow: 0 4px 0 #831843; }
+.ilm .btn-teal { background: #0F766E; box-shadow: 0 4px 0 #134E4A; }
+
+/* Solid badges — no pastel */
+.ilm .pill, .ilm .tagx { font-size: 13.5px; font-weight: 900; padding: 6px 13px; border-radius: 999px; background: #475569; color: #fff; letter-spacing: .01em; text-transform: none; }
+.ilm .pill-green, .ilm .tagx.g { background: #16A34A; color: #fff; }
+.ilm .pill-blue, .ilm .tagx.b { background: #2563EB; color: #fff; }
+.ilm .pill-orange, .ilm .tagx.y { background: #F97316; color: #fff; }
+.ilm .pill-red, .ilm .tagx.r { background: #DC2626; color: #fff; }
+.ilm .pill-purple, .ilm .tagx.v { background: #7C3AED; color: #fff; }
+.ilm .pill-gray { background: #475569; color: #fff; }
+.ilm .pill-yellow { background: #D97706; color: #fff; }
+.ilm .tagx.p { background: #DB2777; color: #fff; }
+.ilm a.pill { min-height: 44px; display: inline-flex; align-items: center; }
+.ilm a.pill-gray { background: #fff; color: #14213D; border: 2px solid #94A3B8; }
+
+/* Clear forms */
+.ilm .field { font-size: 15px; font-weight: 900; color: #14213D; gap: 7px; }
+.ilm .input { min-height: 52px; border-radius: 12px; background: #fff; border: 2px solid #94A3B8; color: #14213D; font-size: 16px; font-weight: 700; padding: 0 14px; }
+.ilm textarea.input { padding: 12px 14px; }
+.ilm .input:focus { border-color: #2563EB; outline: 3px solid #BFDBFE; outline-offset: 0; background: #fff; }
+.ilm .chip { min-height: 48px; border-radius: 12px; border: 2px solid #94A3B8; background: #fff; color: #14213D; font-size: 16px; box-shadow: 0 3px 0 #94A3B8; }
+
+/* Clean tables: solid navy header, zebra rows */
+.ilm .tbl { font-size: 15.5px; border-collapse: collapse; }
+.ilm .tbl th { background: #14213D; color: #fff; font-size: 13px; font-weight: 900; letter-spacing: .08em; text-transform: uppercase; padding: 13px 12px; text-align: left; }
+.ilm .tbl th:first-child { border-radius: 12px 0 0 0; } .ilm .tbl th:last-child { border-radius: 0 12px 0 0; }
+.ilm .tbl td { background: #fff; border-top: 2px solid #E2E8F0; padding: 13px 12px; font-weight: 700; color: #14213D; }
+.ilm .tbl tbody tr:nth-child(even) td { background: #F1F5F9; }
+.ilm .row-box { border: 2px solid #CBD5E1; border-left: 7px solid #2563EB; border-radius: 14px; background: #fff; padding: 13px 15px; }
+
+/* Notices: white with thick solid colour edge, dark readable text */
+.ilm .notice-ok, .ilm .notice-warn, .ilm .notice-bad { background: #fff; color: #14213D; border: 2px solid; border-left: 9px solid; border-radius: 14px; padding: 15px 18px; font-size: 16px; font-weight: 800; }
+.ilm .notice-ok { border-color: #16A34A; } .ilm .notice-warn { border-color: #F97316; } .ilm .notice-bad { border-color: #DC2626; }
+.ilm .track { height: 14px; background: #E2E8F0; }
+.ilm .track > i { background: #16A34A; }
+
+/* Tabs / filter chips: solid navy when selected */
+.ilm [role="tablist"] > a { min-height: 50px; border-radius: 13px; border: 2px solid #94A3B8; background: #fff; color: #14213D; font-size: 16px; font-weight: 900; box-shadow: 0 3px 0 #94A3B8; }
+.ilm [role="tablist"] > a[aria-selected="true"] { background: #14213D; border-color: #14213D; color: #fff; box-shadow: 0 3px 0 #020617; }
+.ilm .v7-chip { min-height: 50px; }
+.ilm .v7-chip[aria-current="true"] { background: #14213D; border-color: #14213D; color: #fff; box-shadow: 0 3px 0 #020617; }
+
+/* P / L / A / Lv — big solid tap targets.
+   P green, L orange, A red, Lv purple. Unchecked keeps its colour outline. */
+.ilm .seg span { height: 56px; min-width: 56px; padding: 0 14px; border-radius: 14px; border: 3px solid #94A3B8; background: #fff; color: #475569; font-size: 19px; font-weight: 900; }
+.ilm .seg.p span { border-color: #16A34A; color: #15803D; }
+.ilm .seg.l span { border-color: #F97316; color: #C2410C; }
+.ilm .seg.a span { border-color: #DC2626; color: #B91C1C; }
+.ilm .seg.v span { border-color: #7C3AED; color: #6D28D9; }
+.ilm .seg.p input:checked + span { background: #16A34A; border-color: #14532D; color: #fff; box-shadow: 0 4px 0 #14532D; }
+.ilm .seg.l input:checked + span { background: #F97316; border-color: #9A3412; color: #fff; box-shadow: 0 4px 0 #9A3412; }
+.ilm .seg.a input:checked + span { background: #DC2626; border-color: #7F1D1D; color: #fff; box-shadow: 0 4px 0 #7F1D1D; }
+.ilm .seg.v input:checked + span { background: #7C3AED; border-color: #4C1D95; color: #fff; box-shadow: 0 4px 0 #4C1D95; }
+.ilm .seg input:focus-visible + span { outline: 3px solid #2563EB; outline-offset: 2px; }
+.v7-legend { display: inline-flex; align-items: center; gap: 7px; font-weight: 900; font-size: 15px; color: #14213D; }
+.v7-legend i { display: inline-grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; color: #fff; font-style: normal; font-size: 15px; font-weight: 900; }
+
+/* Page header band + solid icon tiles */
+.v7-head { border-left: 9px solid #2563EB; padding-left: 18px; }
+.ilm .t-g { background: #16A34A; } .ilm .t-o { background: #F97316; } .ilm .t-p { background: #DB2777; }
+.ilm .t-b { background: #2563EB; } .ilm .t-v { background: #7C3AED; } .ilm .t-y { background: #D97706; } .ilm .t-n { background: #475569; }
+@media (max-width: 640px) { .ilm .h1 { font-size: 32px; } .ilm .card { padding: 16px; } .ilm .seg span { min-width: 50px; height: 54px; } }

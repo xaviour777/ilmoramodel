@@ -59,7 +59,7 @@ export function StaffBulk({ school, site, staff }: { school: string; site: strin
                   {r.password
                     ? <><div>Login <b className="font-mono">{r.login}</b> · password <b className="font-mono">{r.password}</b></div>
                         <div className="muted text-[12px]">Sign in at {site}. Change the password in My profile.</div>
-                        <a className="no-print btn-ghost self-start" style={{ minHeight: 34, fontSize: 12, padding: "0 10px" }} target="_blank" rel="noreferrer"
+                        <a className="no-print btn-ghost self-start" style={{ minHeight: 48, fontSize: 15, padding: "0 10px" }} target="_blank" rel="noreferrer"
                           href={`https://wa.me/92${wa}?text=${encodeURIComponent(msg)}`}>Send on WhatsApp</a></>
                     : <div className="muted text-[12px]">No login made. Use Create login on the Today tab.</div>}
                 </div>

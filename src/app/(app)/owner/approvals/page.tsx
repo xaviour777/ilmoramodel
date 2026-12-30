@@ -45,8 +45,8 @@ export default async function Approvals({ searchParams }: { searchParams: Promis
             <div className="min-w-48 flex-1"><div className="font-black">{a.title}</div><div className="muted text-xs">{KIND[a.kind]} · {a.campus_id ? name.get(a.campus_id) : "All campuses"} · {a.req?.full_name ?? ""} · {new Date(a.created_at).toLocaleDateString("en-GB")}{a.detail ? ` · ${a.detail}` : ""}</div></div>
             {a.amount_paisa != null && <b>{rs(a.amount_paisa)}{a.monthly ? "/mo" : ""}</b>}
             <input className="input w-40" name="note" placeholder="Note (optional)" />
-            <button className="btn-ghost min-h-10 px-3 text-sm" name="decision" value="decline" type="submit">Decline</button>
-            <button className="btn min-h-10 px-3 text-sm" name="decision" value="approve" type="submit">Approve</button>
+            <button className="btn-ghost min-h-[48px] px-3 text-sm" name="decision" value="decline" type="submit">Decline</button>
+            <button className="btn min-h-[48px] px-3 text-sm" name="decision" value="approve" type="submit">Approve</button>
           </form>
         ))}
       </section>

@@ -18,7 +18,7 @@ export default async function AskOwner({ searchParams }: { searchParams: Promise
   const mine = (limits ?? []).filter((l) => l.role === (me.role === "accountant" ? "accountant" : "principal"));
   return (
     <>
-      <div><h1 className="h1">Ask the owner</h1><p className="muted text-base">Anything above your limit goes to the owner for a yes or no.</p></div>
+      <div className="v7-head"><h1 className="h1">Ask the owner</h1><p className="muted text-base">Anything above your limit goes to the owner for a yes or no.</p></div>
       {sp.error && <div className="notice-bad">{sp.error}</div>}{sp.saved && <div className="notice-ok">Sent to the owner.</div>}
       <div className="grid gap-5 xl:grid-cols-2 xl:items-start">
         <form action={askApproval} className="card">

@@ -26,7 +26,7 @@ const STEPS = [
   { id: "marks", n: 4, label: "Marks" },
   { id: "result", n: 5, label: "Result" },
 ] as const;
-const sm = { minHeight: 36, padding: "0 12px", fontSize: 12 };
+const sm = { minHeight: 48, padding: "0 12px", fontSize: 15 };
 const NONE = ["00000000-0000-0000-0000-000000000000"];
 const addDays = (d: string, n: number) => { const x = new Date(d + "T00:00:00Z"); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
 
@@ -75,13 +75,13 @@ export async function ExamFlow({ sp }: { sp: FlowSearch }) {
         <nav className="flex gap-2 overflow-x-auto pb-1" aria-label="Exams in this term">
           {list.map((e) => (
             <Link key={e.id} href={base({ exam: e.id })} aria-current={e.id === exam?.id ? "true" : undefined}
-              className={`card flex min-w-[170px] flex-col gap-1 !p-3 ${e.id === exam?.id ? "!border-[#7dd3fc] !bg-[#f0f9ff] !shadow-[0_4px_0_#7dd3fc]" : ""}`}>
+              className={`card flex min-w-[170px] flex-col gap-1 !p-3 ${e.id === exam?.id ? "!border-[#2563EB] !bg-white !shadow-[0_4px_0_#2563EB]" : ""}`}>
               <span className={`tagx ${STATUS[e.status][1]} self-start`}>{STATUS[e.status][0]}</span>
               <span className="font-black leading-tight">{e.name}</span>
               <span className="muted text-[12px]">{e.starts_on ? `${shortDate(e.starts_on)}${e.ends_on && e.ends_on !== e.starts_on ? ` – ${shortDate(e.ends_on)}` : ""}` : "No dates yet"}</span>
             </Link>
           ))}
-          <Link href={base({ new: "1" }) + "#create"} className={`card flex min-w-[150px] flex-col items-center justify-center gap-1 !p-3 text-center ${creating ? "!border-[#86efac] !bg-[#f0fdf4]" : ""}`}>
+          <Link href={base({ new: "1" }) + "#create"} className={`card flex min-w-[150px] flex-col items-center justify-center gap-1 !p-3 text-center ${creating ? "!border-[#16A34A] !bg-white" : ""}`}>
             <span className="text-[26px] leading-none font-black text-[#16a34a]">+</span>
             <span className="font-black">New exam</span>
           </Link>
@@ -126,7 +126,7 @@ function CreateCard({ termId, tpl, classes, scales, base, today }: {
       <div className="flex flex-wrap gap-2">
         {TEMPLATES.map((x) => (
           <Link key={x.id} href={base({ new: "1", tpl: x.id }) + "#create"} scroll={false}
-            className={`inline-flex min-h-10 items-center rounded-xl border-2 px-4 text-[14px] font-extrabold ${x.id === t.id ? "border-[#7dd3fc] bg-[#e0f2fe] text-[#0369a1]" : "border-[#e5e7eb] bg-white"}`}>
+            className={`inline-flex min-h-[48px] items-center rounded-xl border-2 px-4 text-[14px] font-extrabold ${x.id === t.id ? "border-[#14213D] bg-[#14213D] text-white" : "border-[#CBD5E1] bg-white"}`}>
             {x.label} · {x.total}
           </Link>
         ))}
@@ -143,7 +143,7 @@ function CreateCard({ termId, tpl, classes, scales, base, today }: {
         <legend className="mb-1.5">Classes</legend>
         <div className="flex flex-wrap gap-2">
           {classes.map((c) => (
-            <label key={c.id} className="flex items-center gap-1.5 rounded-xl border-2 border-[#e5e7eb] bg-white px-3 py-1.5 text-sm font-bold">
+            <label key={c.id} className="flex items-center gap-1.5 rounded-xl border-2 border-[#CBD5E1] bg-white px-3 py-1.5 text-sm font-bold">
               <input type="checkbox" name="class_id" value={c.id} defaultChecked={t.id !== "sendup" || /(9|10)\b/.test(c.name)} /> {c.name}
             </label>
           ))}
@@ -220,7 +220,7 @@ async function Steps({ exam, termId, step, base, today }: { exam: Exam; termId: 
     <form action={setExamStatus} className="flex flex-col gap-2">
       {hidden}<input type="hidden" name="status" value="results" />
       {missing > 0 && (
-        <label className="flex max-w-[560px] items-start gap-2 rounded-[12px] border-2 border-[#fde68a] bg-[#fffbeb] p-3 text-[13px] font-bold">
+        <label className="flex max-w-[560px] items-start gap-2 rounded-[12px] border-2 border-[#F97316] bg-white p-3 text-[13px] font-bold">
           <input type="checkbox" name="confirm_incomplete" value="1" required className="mt-0.5" />
           <span>{missing} of {need} marks are still missing. Publish incomplete results anyway — missing subjects count as 0 in percentages and positions, and report cards are flagged incomplete.</span>
         </label>
@@ -251,7 +251,7 @@ async function Steps({ exam, termId, step, base, today }: { exam: Exam; termId: 
             <li key={s.id}>
               <Link href={href(s.id)} scroll={false} aria-current={on ? "step" : undefined}
                 className="flex h-full items-center gap-2.5 rounded-[14px] border-2 p-2.5"
-                style={on ? { borderColor: "#0284c7", background: "#f0f9ff", boxShadow: "0 3px 0 #7dd3fc" } : ok ? { borderColor: "#bbf7d0", background: "#f0fdf4" } : { borderColor: "#e5e7eb" }}>
+                style={on ? { borderColor: "#0284c7", background: "#ffffff", boxShadow: "0 3px 0 #7dd3fc" } : ok ? { borderColor: "#bbf7d0", background: "#ffffff" } : { borderColor: "#e5e7eb" }}>
                 <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-[14px] font-black text-white" style={{ background: ok ? "#16a34a" : on ? "#0284c7" : "#cbd5e1" }}>{ok ? "✓" : s.n}</span>
                 <span className="min-w-0"><span className="block text-[13px] leading-tight font-black">{s.label}</span><span className="muted block text-[11px]">{sub}</span></span>
               </Link>
@@ -270,7 +270,7 @@ async function Steps({ exam, termId, step, base, today }: { exam: Exam; termId: 
       {current === "sheet" && (
         <div className="flex flex-col gap-3">
           {papers.length > 0 ? <DateGrid papers={papers} classes={classes} /> : <Empty>No papers yet. Make the whole date sheet in one tap below.</Empty>}
-          <form action={autoDateSheet} className="rounded-[14px] border-2 border-[#e0f2fe] bg-[#f8fcff] p-3">
+          <form action={autoDateSheet} className="rounded-[14px] border-2 border-[#2563EB] bg-white p-3">
             {hidden}
             <div className="font-black">{papers.length ? "Make it again automatically" : "Make the date sheet automatically"}</div>
             <p className="muted text-[12px]">One paper a day for every class, from each section&apos;s subjects. Sundays and holidays are skipped; the same subject falls on the same day where it can.{papers.length ? " This replaces the papers above." : ""}</p>
@@ -279,7 +279,7 @@ async function Steps({ exam, termId, step, base, today }: { exam: Exam; termId: 
               <label className="field">Starts<input className="input" type="time" name="starts_at" defaultValue="08:30" /></label>
               <label className="field">Ends<input className="input" type="time" name="ends_at" defaultValue="11:00" /></label>
               <label className="field">Gap between papers<select className="input" name="gap"><option value="0">None</option><option value="1">1 day</option><option value="2">2 days</option></select></label>
-              <label className="flex min-h-11 items-center gap-2 text-[13px] font-bold"><input type="checkbox" name="saturday" value="1" defaultChecked /> Saturday is a school day</label>
+              <label className="flex min-h-[50px] items-center gap-2 text-[13px] font-bold"><input type="checkbox" name="saturday" value="1" defaultChecked /> Saturday is a school day</label>
               <button className="btn" type="submit">{papers.length ? "Make again" : "Make date sheet"}</button>
             </div>
           </form>
@@ -312,7 +312,7 @@ async function Steps({ exam, termId, step, base, today }: { exam: Exam; termId: 
           <p className="font-bold">{exam.starts_on && exam.starts_on > today ? `Exams start ${dayLabel(exam.starts_on)}. Print these a day before.` : "Everything for the exam hall."}</p>
           <div className="grid gap-2" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))" }}>
             {[["admit", "Admit cards", `Fee defaulters (${owing ?? 0} families) are held back`], ["admit&allow=1", "Admit cards for all", "Ignores fees"], ["slips", "Roll number slips", "For desks"], ["attendance", "Attendance sheets", "Students sign per paper"], ["labels", "Answer-sheet labels", "Name and roll no"]].map(([t, l, d]) => (
-              <Link key={t} href={`/print/exam-day?exam=${exam.id}&type=${t}`} target="_blank" className="rounded-[14px] border-2 border-[#e5e7eb] p-3 hover:border-[#7dd3fc]">
+              <Link key={t} href={`/print/exam-day?exam=${exam.id}&type=${t}`} target="_blank" className="rounded-[14px] border-2 border-[#CBD5E1] p-3 hover:border-[#2563EB]">
                 <div className="font-black">{l}</div><div className="muted text-[12px]">{d}</div>
               </Link>
             ))}
@@ -334,7 +334,7 @@ async function Steps({ exam, termId, step, base, today }: { exam: Exam; termId: 
           {(() => {
             const lateT = [...new Map(cells.filter((c) => c.have < c.need && c.sub.teacherId).map((c) => [c.sub.teacherId!, c.sub])).values()];
             return lateT.length > 0 && (
-              <form action={remindLateTeachers} className="rounded-[14px] border-2 border-[#fde68a] bg-[#fffbeb] p-3">
+              <form action={remindLateTeachers} className="rounded-[14px] border-2 border-[#F97316] bg-white p-3">
                 {hidden}<input type="hidden" name="exam_name" value={exam.name} />
                 <div className="font-black">{late ? "Late" : "Still to enter"}: {lateT.map((t) => t.teacher).join(", ")}</div>
                 {lateT.map((t) => <input key={t.teacherId} type="hidden" name="teacher_id" value={t.teacherId!} />)}
@@ -383,7 +383,7 @@ function DateGrid({ papers, classes }: { papers: { class_id: string; paper_date:
             <tr key={d}>
               <td className="pr-2 text-[12px] font-black whitespace-nowrap">{dayLabel(d)}</td>
               {cols.map((c) => { const p = at.get(`${d}|${c.id}`);
-                return <td key={c.id} className="rounded-lg p-1.5 text-center text-[12px] font-extrabold" style={p ? { background: "#e0f2fe", color: "#075985" } : { border: "2px dashed #eef2f7", color: "#cbd5e1" }}>{p ? p.subjects.name : "–"}</td>; })}
+                return <td key={c.id} className="rounded-lg p-1.5 text-center text-[12px] font-extrabold" style={p ? { background: "#2563EB", color: "#ffffff" } : { border: "2px dashed #eef2f7", color: "#cbd5e1" }}>{p ? p.subjects.name : "–"}</td>; })}
             </tr>
           ))}
         </tbody>
@@ -454,18 +454,18 @@ async function ResultPanel({ exam, secs, kids, marks, hidden, expectedBySection 
   return (
     <div className="flex flex-col gap-3">
       <div className="grid gap-2" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))" }}>
-        <div className="rounded-[14px] bg-[#f0fdf4] p-3"><div className="kick">Passed all papers</div><div className="text-[24px] font-black text-[#15803d]">{withMarks.length ? pct(passed / withMarks.length) : "—"}</div><div className="muted text-[12px]">{passed} of {withMarks.length}</div></div>
-        <div className="rounded-[14px] bg-[#fef2f2] p-3"><div className="kick">Failed 1+ paper</div><div className="text-[24px] font-black text-[#b91c1c]">{withMarks.length - passed}</div><div className="muted text-[12px]">below 33% or absent</div></div>
-        <div className="rounded-[14px] bg-[#eff6ff] p-3"><div className="kick">School average</div><div className="text-[24px] font-black text-[#1d4ed8]">{withMarks.length ? pct(withMarks.reduce((t, k) => t + k.r, 0) / withMarks.length) : "—"}</div><div className="muted text-[12px]">missing subjects count as 0</div></div>
+        <div className="rounded-[16px] border-2 border-[#CBD5E1] border-t-[7px] border-t-[#16A34A] bg-white p-5"><div className="kick">Passed all papers</div><div className="text-[24px] font-black text-[#15803d]">{withMarks.length ? pct(passed / withMarks.length) : "—"}</div><div className="muted text-[12px]">{passed} of {withMarks.length}</div></div>
+        <div className="rounded-[16px] border-2 border-[#CBD5E1] border-t-[7px] border-t-[#DC2626] bg-white p-5"><div className="kick">Failed 1+ paper</div><div className="text-[24px] font-black text-[#b91c1c]">{withMarks.length - passed}</div><div className="muted text-[12px]">below 33% or absent</div></div>
+        <div className="rounded-[16px] border-2 border-[#CBD5E1] border-t-[7px] border-t-[#2563EB] bg-white p-5"><div className="kick">School average</div><div className="text-[24px] font-black text-[#1d4ed8]">{withMarks.length ? pct(withMarks.reduce((t, k) => t + k.r, 0) / withMarks.length) : "—"}</div><div className="muted text-[12px]">missing subjects count as 0</div></div>
       </div>
-      {incompleteKids > 0 && <p className="rounded-[12px] border-2 border-[#fde68a] bg-[#fffbeb] p-3 text-[13px] font-bold">Incomplete results: {incompleteKids} student{incompleteKids === 1 ? " has" : "s have"} missing subject marks. Percentages and positions count missing subjects as 0, and their report cards are flagged incomplete.</p>}
+      {incompleteKids > 0 && <p className="rounded-[12px] border-2 border-[#F97316] bg-white p-3 text-[13px] font-bold">Incomplete results: {incompleteKids} student{incompleteKids === 1 ? " has" : "s have"} missing subject marks. Percentages and positions count missing subjects as 0, and their report cards are flagged incomplete.</p>}
       <div>
         <div className="kick mb-1">Position holders</div>
         <div className="grid gap-2" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))" }}>
           {classes.map(([cid, cname]) => {
             const top = positions(withMarks.filter((k) => sec.get(k.section_id)?.class_id === cid).map((k) => ({ ...k, total: k.r }))).filter((k) => k.pos <= 3);
             return (
-              <div key={cid} className="rounded-[14px] border-2 border-[#fde68a] bg-[#fffdf5] p-3">
+              <div key={cid} className="rounded-[14px] border-2 border-[#F97316] bg-white p-3">
                 <div className="font-black">{cname}</div>
                 {top.length === 0 && <div className="muted text-[12px]">No marks.</div>}
                 {top.map((k) => (
@@ -487,7 +487,7 @@ async function ResultPanel({ exam, secs, kids, marks, hidden, expectedBySection 
         <Link href={`/principal/exams?tab=results&exam=${exam.id}`} className="btn-ghost">Full analysis</Link>
         <Link href="#report-cards" className="btn-ghost">Report cards</Link>
       </div>
-      <form action={unlockExamMarks} className="flex flex-col gap-2 rounded-[14px] border-2 border-[#fecaca] bg-[#fef2f2] p-3">
+      <form action={unlockExamMarks} className="flex flex-col gap-2 rounded-[14px] border-2 border-[#DC2626] bg-white p-3">
         {hidden}
         <div className="font-black">Unlock marks for a correction</div>
         <p className="muted text-[12.5px]">This is the only way to change locked marks. It unpublishes the results and moves the exam back to marks entry at the same time, so parents never see marks changing under a published result. Every mark you then edit is recorded in the marks log (who, when, old to new). Publish again to re-lock.</p>
@@ -511,7 +511,7 @@ function QuestionPapers({ papers, made, classes, examName }: {
   const done = papers.filter((p) => ready.has(`${p.class_id}|${p.subject_id}`)).length;
   const cname = new Map(classes.map((c) => [c.id, c.name]));
   return (
-    <div className="rounded-[14px] border-2 border-[#ddd6fe] bg-[#faf5ff] p-3">
+    <div className="rounded-[14px] border-2 border-[#7C3AED] bg-white p-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="font-black">Question papers · {done} of {papers.length} ready</div>
         <span className="muted text-[12px]">✨ AI writes a board-style paper in about a minute; the teacher checks it.</span>
@@ -541,7 +541,7 @@ function TimeSaved(n: { papers: number; students: number; sheets: number; famili
   const t = timeSaved(n);
   if (!n.students) return null;
   return (
-    <details className="rounded-[14px] border-2 border-[#bbf7d0] bg-[#f0fdf4] p-3">
+    <details className="rounded-[14px] border-2 border-[#16A34A] bg-white p-3">
       <summary className="cursor-pointer list-none">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
           <span className="text-[22px] font-black text-[#15803d]">⏱ {hours(t.saved)} saved</span>

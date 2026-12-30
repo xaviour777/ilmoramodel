@@ -16,7 +16,7 @@ export function SendButton({ channel, phone, body, kind, familyId, messageId, pr
       href={sendLink(channel, phone, body)}
       target={channel === "whatsapp" ? "_blank" : undefined}
       rel="noreferrer"
-      className={`${primary ? "btn" : "btn-ghost"} min-h-10 px-3 text-sm`}
+      className={`${primary ? "btn" : "btn-ghost"} min-h-[48px] px-3 text-sm`}
       onClick={() => {
         setDone(true);
         void noteSent({ message_id: messageId, family_id: familyId, channel, to_phone: phone, body, kind });

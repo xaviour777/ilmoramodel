@@ -66,7 +66,7 @@ export default async function AdmissionsPage({ searchParams }: { searchParams: P
               <div className="flex items-center justify-between"><h2 className="h2">{c.label}</h2><span className="tagx">{list.length}</span></div>
               {list.length === 0 && <p className="muted text-[13px]">Nobody here.</p>}
               {list.map((a) => (
-                <div key={a.id} className="flex flex-col gap-2 rounded-[14px] border-2 border-[#e5e7eb] bg-white p-3 shadow-[0_3px_0_#e5e7eb]">
+                <div key={a.id} className="flex flex-col gap-2 rounded-[14px] border-2 border-[#CBD5E1] bg-white p-3 shadow-[0_3px_0_#e5e7eb]">
                   <div className="flex items-center gap-2">{a.photo_url && (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img src={a.photo_url} alt="" className="h-10 w-[30px] rounded-md object-cover" />)}<div className="font-black">{a.child_name}</div></div>
@@ -80,8 +80,8 @@ export default async function AdmissionsPage({ searchParams }: { searchParams: P
                     <form action={moveAdmission} className="flex flex-wrap items-center gap-2">
                       <input type="hidden" name="admission_id" value={a.id} />
                       <input type="hidden" name="status" value={c.next[0]} />
-                      {c.id === "inquiry" && <input className="input min-h-10 flex-1 py-1 text-sm" type="date" name="test_on" aria-label="Test date" />}
-                      <button className="btn-ghost min-h-10 px-3 text-xs" type="submit">{c.next[1]}</button>
+                      {c.id === "inquiry" && <input className="input min-h-[48px] flex-1 py-1 text-sm" type="date" name="test_on" aria-label="Test date" />}
+                      <button className="btn-ghost min-h-[48px] px-3 text-xs" type="submit">{c.next[1]}</button>
                     </form>
                   )}
                   {c.id !== "admitted" && (
@@ -90,16 +90,16 @@ export default async function AdmissionsPage({ searchParams }: { searchParams: P
                       <form action={admitStudent} className="mt-2 flex flex-col gap-2">
                       <input type="hidden" name="admission_id" value={a.id} />
                       <div className="flex flex-wrap gap-2">
-                        <select className="input min-h-10 flex-1 py-1 text-sm" name="section_id" required aria-label="Section">
+                        <select className="input min-h-[48px] flex-1 py-1 text-sm" name="section_id" required aria-label="Section">
                           {secs.filter((s) => !a.applying_class_id || s.class_id === a.applying_class_id).map((s) => <option key={s.id} value={s.id}>{s.classes.name}-{s.name}</option>)}
                         </select>
-                        <input className="input min-h-10 w-20 py-1 text-sm" name="roll_no" placeholder="Roll" aria-label="Roll number" />
-                        <input className="input min-h-10 w-24 py-1 text-sm" name="monthly_fee" inputMode="numeric" placeholder="Fee Rs" aria-label="Monthly fee in rupees" />
-                        <input className="input min-h-10 w-32 py-1 text-sm" name="guardian_occupation" placeholder="Father's job" aria-label="Father's occupation" />
+                        <input className="input min-h-[48px] w-20 py-1 text-sm" name="roll_no" placeholder="Roll" aria-label="Roll number" />
+                        <input className="input min-h-[48px] w-24 py-1 text-sm" name="monthly_fee" inputMode="numeric" placeholder="Fee Rs" aria-label="Monthly fee in rupees" />
+                        <input className="input min-h-[48px] w-32 py-1 text-sm" name="guardian_occupation" placeholder="Father's job" aria-label="Father's occupation" />
                       </div>
                       <p className="muted text-xs">Student ID will be <b>{nextId ?? "given automatically"}</b>.</p>
                       <label className="flex items-center gap-2 text-xs font-extrabold"><input type="checkbox" name="first_challan" defaultChecked className="h-4 w-4" /> Make the first challan (admission + this month)</label>
-                      <button className="btn min-h-10 text-sm" type="submit">Admit</button>
+                      <button className="btn min-h-[48px] text-sm" type="submit">Admit</button>
                       </form>
                     </details>
                   )}
@@ -132,7 +132,7 @@ export default async function AdmissionsPage({ searchParams }: { searchParams: P
       <form id="inquiry" action={addInquiry} className="card flex min-w-0 flex-[3_1_480px] scroll-mt-6 flex-col gap-3">
         <h2 className="h2">New inquiry</h2>
         <PhotoField campusId={me.campus_id} />
-        <div className="rounded-[12px] bg-[#f0fdf4] px-3 py-2 text-[14px] font-extrabold text-[#15803d]">Student ID will be <span className="font-black">{nextId ?? "given automatically"}</span> · given when admitted</div>
+        <div className="rounded-[12px] bg-white px-3 py-2 text-[14px] font-extrabold text-[#15803d]">Student ID will be <span className="font-black">{nextId ?? "given automatically"}</span> · given when admitted</div>
         <div className="grid gap-3 md:grid-cols-2">
           <label className="field">Child&apos;s name<input className="input" name="child_name" required /></label>
           <label className="field">Parent or guardian<input className="input" name="guardian_name" required /></label>

@@ -48,7 +48,7 @@ function Catalog({ cat, q }: { cat?: string; q?: string }) {
           const n = REPORTS.filter((r) => r.cat === id).length;
           return (
             <Link key={id} href={`${BASE}?cat=${id}`} scroll={false} aria-current={id === current ? "true" : undefined}
-              className={`flex min-h-10 shrink-0 items-center justify-between gap-3 rounded-xl px-3 text-[14px] font-extrabold whitespace-nowrap ${id === current ? "bg-[#e0f2fe] text-[#0369a1]" : "text-[#374151] hover:bg-[#f8fafc]"}`}>
+              className={`flex min-h-[48px] shrink-0 items-center justify-between gap-3 rounded-xl px-3 text-[14px] font-extrabold whitespace-nowrap ${id === current ? "bg-[#14213D] text-white" : "text-[#374151] hover:bg-[#f8fafc]"}`}>
               <span>{label}</span><span className="text-[12px] text-[#9ca3af]">{n}</span>
             </Link>
           );
@@ -62,7 +62,7 @@ function Catalog({ cat, q }: { cat?: string; q?: string }) {
         {term && <p className="muted text-sm">{list.length} report{list.length === 1 ? "" : "s"} match &quot;{q}&quot;.</p>}
         <section className="grid gap-3" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(250px, 1fr))" }}>
           {list.map((r) => (
-            <Link key={r.id} href={r.link ?? `${BASE}?r=${r.id}`} className="card flex flex-col gap-1.5 hover:border-[#7dd3fc]">
+            <Link key={r.id} href={r.link ?? `${BASE}?r=${r.id}`} className="card flex flex-col gap-1.5 hover:border-[#2563EB]">
               <span className="flex items-center gap-2 font-black"><DocIcon />{r.name}</span>
               <span className="muted text-[13px]">{r.desc}</span>
             </Link>
@@ -107,7 +107,7 @@ async function ReportView({ r, sp }: { r: Report; sp: Search }) {
           <h2 className="h2">{out.rows.length.toLocaleString("en-IN")} row{out.rows.length === 1 ? "" : "s"}{out.rows.length >= 5000 ? " (first 5,000; narrow the filters)" : ""}</h2>
           <form action={saveView} className="flex flex-wrap items-center gap-2">
             <input type="hidden" name="report_id" value={r.id} /><input type="hidden" name="filters" value={JSON.stringify(f)} />
-            <input className="input" style={{ minHeight: 38 }} name="name" required maxLength={80} placeholder="Name this view" aria-label="Name for this saved view" />
+            <input className="input" style={{ minHeight: 48 }} name="name" required maxLength={80} placeholder="Name this view" aria-label="Name for this saved view" />
             <button className="btn-ghost" type="submit">Save view</button>
           </form>
         </div>
@@ -116,7 +116,7 @@ async function ReportView({ r, sp }: { r: Report; sp: Search }) {
             <thead><tr>{cols.map((c) => <th key={c.k} className={num(c.t) ? "text-right" : ""}>{c.l}</th>)}</tr></thead>
             <tbody>
               {out.rows.slice(0, 1000).map((row, i) => <tr key={i}>{cols.map((c) => <td key={c.k} className={num(c.t) ? "text-right tabular-nums" : ""}>{cell(c, row[c.k])}</td>)}</tr>)}
-              {sum && <tr>{sum.map((v, i) => <td key={i} className={`font-black ${i && num(cols[i].t) ? "text-right tabular-nums" : ""}`} style={{ background: "#e0f2fe" }}>{v}</td>)}</tr>}
+              {sum && <tr>{sum.map((v, i) => <td key={i} className={`font-black ${i && num(cols[i].t) ? "text-right tabular-nums" : ""}`} style={{ background: "#DBEAFE" }}>{v}</td>)}</tr>}
             </tbody>
           </table></div>
         )}
@@ -180,13 +180,13 @@ async function Ask({ run, error }: { run?: string; error?: string }) {
           <div className="flex flex-wrap gap-2">
             <button className="btn" type="submit">Ask</button>
             {["Who are the top 10 in the last exam?", "How much fee came in this month, cash and JazzCash?", "Which sections have not marked attendance?", "Which students left the school this year?"].map((s) => (
-              <button key={s} className="btn-ghost" name="suggest" value={s} type="submit" style={{ minHeight: 36, fontSize: 13 }}>{s}</button>
+              <button key={s} className="btn-ghost" name="suggest" value={s} type="submit" style={{ minHeight: 48, fontSize: 15 }}>{s}</button>
             ))}
           </div>
         </form>
         {error && <div className="notice-warn">{error}</div>}
         {cur && (
-          <div className="flex flex-col gap-2 rounded-[14px] border-2 border-[#7dd3fc] bg-[#f0f9ff] p-4">
+          <div className="flex flex-col gap-2 rounded-[14px] border-2 border-[#2563EB] bg-white shadow-[0_3px_0_#2563EB] p-4">
             <div className="kick">Answer</div>
             <div className="text-[15px] font-bold whitespace-pre-line">{cur.answer}</div>
             {rr && <Link href={`${BASE}?${filterQuery(rr, cur.filters as Filters)}`} className="btn self-start">Open “{rr.name}” ({cur.row_count ?? 0} rows)</Link>}
@@ -197,7 +197,7 @@ async function Ask({ run, error }: { run?: string; error?: string }) {
         <h2 className="h2">Recent questions</h2>
         {(past ?? []).length === 0 && <p className="muted">Nothing asked yet.</p>}
         {(past ?? []).map((p) => (
-          <Link key={p.id} href={`${BASE}?tab=ask&run=${p.id}`} className="rounded-xl border-2 border-[#f1f5f9] p-2.5 font-bold hover:border-[#7dd3fc]">
+          <Link key={p.id} href={`${BASE}?tab=ask&run=${p.id}`} className="rounded-xl border-2 border-[#E2E8F0] p-2.5 font-bold hover:border-[#2563EB]">
             {p.question}<span className="muted block text-xs">{REPORT.get(p.report_id)?.name ?? ""} · {new Date(p.created_at).toLocaleString("en-GB", { timeZone: "Asia/Karachi", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</span>
           </Link>
         ))}
@@ -216,10 +216,10 @@ async function Saved() {
         const r = REPORT.get(s.report_id);
         if (!r) return null;
         return (
-          <div key={s.id} className="flex flex-wrap items-center gap-2.5 border-t-2 border-[#f1f5f9] py-2.5 first:border-0">
+          <div key={s.id} className="flex flex-wrap items-center gap-2.5 border-t-2 border-[#E2E8F0] py-2.5 first:border-0">
             <Link href={`${BASE}?${filterQuery(r, s.filters as Filters)}`} className="min-w-0 flex-1 font-black underline-offset-2 hover:underline">{s.name}<span className="muted block text-xs font-bold">{r.name}</span></Link>
-            <a href={`/api/reports/csv?${filterQuery(r, s.filters as Filters)}`} className="btn-ghost" style={{ minHeight: 36 }}>CSV</a>
-            <form action={deleteSaved}><input type="hidden" name="id" value={s.id} /><button className="btn-ghost" style={{ minHeight: 36 }} type="submit">Remove</button></form>
+            <a href={`/api/reports/csv?${filterQuery(r, s.filters as Filters)}`} className="btn-ghost" style={{ minHeight: 48 }}>CSV</a>
+            <form action={deleteSaved}><input type="hidden" name="id" value={s.id} /><button className="btn-ghost" style={{ minHeight: 48 }} type="submit">Remove</button></form>
           </div>
         );
       })}

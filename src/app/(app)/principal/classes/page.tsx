@@ -76,18 +76,18 @@ async function TimingsTab({ profileId }: { profileId?: string }) {
               <span className="muted text-[13px]">{profile.active_from ? `${shortDate(profile.active_from)} to ${profile.active_to ? shortDate(profile.active_to) : "—"}` : "No dates set"} · {profile.is_active ? "in use now" : "not in use"}
                 {classMins.length ? ` · ${classMins.length} periods` : ""}</span>
               {!profile.is_active && (
-                <form action={activateTiming}><input type="hidden" name="timing_profile_id" value={profile.id} /><button className="btn" style={{ minHeight: 36, fontSize: 12 }} type="submit">Use these timings now</button></form>
+                <form action={activateTiming}><input type="hidden" name="timing_profile_id" value={profile.id} /><button className="btn" style={{ minHeight: 48, fontSize: 15 }} type="submit">Use these timings now</button></form>
               )}
             </div>
             <div className="mt-2">
               {(periods ?? []).map((p) => (
                 <form key={p.id} action={deletePeriod}>
-                  <Line className={p.kind === "break" ? "rounded-xl bg-[#fff7ed] px-2" : p.kind === "assembly" ? "rounded-xl bg-[#f5f3ff] px-2" : ""}>
+                  <Line className={p.kind === "break" ? "rounded-xl bg-white px-3 shadow-[inset_7px_0_0_#F97316]" : p.kind === "assembly" ? "rounded-xl bg-white px-3 shadow-[inset_7px_0_0_#7C3AED]" : ""}>
                     <input type="hidden" name="period_id" value={p.id} /><input type="hidden" name="timing_profile_id" value={profile.id} />
                     <span className="w-32 font-black tabular-nums">{time(p.starts_at)} – {time(p.ends_at)}</span>
                     <span className={`flex-1 ${p.kind === "class" ? "font-bold" : "font-black"}`}>{p.name}</span>
                     <span className="kick">{mins(p.starts_at, p.ends_at)} min</span>
-                    <button className="text-[12px] font-extrabold text-[#6b7280] underline" type="submit" aria-label={`Remove ${p.name}`}>Remove</button>
+                    <button className="text-[12px] font-extrabold text-[#475569] underline" type="submit" aria-label={`Remove ${p.name}`}>Remove</button>
                   </Line>
                 </form>
               ))}
@@ -153,7 +153,7 @@ async function TimetableViews({ sp }: { sp: Search }) {
       <div className="flex flex-wrap gap-2">
         {VIEWS.map((v) => (
           <Link key={v.id} href={`/principal/classes?tab=timetable&view=${v.id}`}
-            className="inline-flex min-h-10 items-center rounded-xl border-2 px-3.5 text-sm font-extrabold"
+            className="inline-flex min-h-[48px] items-center rounded-xl border-2 px-3.5 text-sm font-extrabold"
             style={v.id === view ? { borderColor: "var(--blue-ring)", background: "var(--blue-soft)", color: "var(--blue-ink)" } : { borderColor: "var(--line)", background: "#fff" }}>
             {v.label}
           </Link>
@@ -315,14 +315,14 @@ async function TimetableTab({ sectionId }: { sectionId?: string }) {
           <form className="flex flex-wrap items-center gap-2.5">
             <input type="hidden" name="tab" value="timetable" />
             <h2 className="h2">Weekly timetable</h2>
-            <select className="input" style={{ minHeight: 40 }} name="section" defaultValue={section.id} aria-label="Section">
+            <select className="input" style={{ minHeight: 48 }} name="section" defaultValue={section.id} aria-label="Section">
               {list.map((s) => <option key={s.id} value={s.id}>{s.classes.name}-{s.name}</option>)}
             </select>
-            <button className="btn-ghost" style={{ minHeight: 36, fontSize: 12 }} type="submit">Show</button>
+            <button className="btn-ghost" style={{ minHeight: 48, fontSize: 15 }} type="submit">Show</button>
             {freeCount > 0 ? <span className="tagx y">{freeCount} free period{freeCount === 1 ? "" : "s"}</span> : (periods ?? []).length > 0 && <span className="tagx g">Every period filled</span>}
             {noTeacherCount > 0 && <span className="tagx r">{noTeacherCount} without a teacher</span>}
           </form>
-          <Link href="/principal/classes?tab=timetable&view=school" className="btn-ghost" style={{ minHeight: 36, fontSize: 12 }}>Whole school</Link>
+          <Link href="/principal/classes?tab=timetable&view=school" className="btn-ghost" style={{ minHeight: 48, fontSize: 15 }}>Whole school</Link>
         </div>
         <p className="muted text-[13px]">Fill free periods fills the week from this section&apos;s subject teachers and never double-books a teacher.</p>
         <div className="overflow-x-auto">

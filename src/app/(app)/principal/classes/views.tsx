@@ -7,7 +7,7 @@ import { addSection, editClass, editSection, setClassTeacher, addStandardClasses
 import { addProgram, moveStudents, promoteSection, saveRules, setLevel, undoMoves } from "./actions";
 import { LEVELS, PROGRAMS, classTitle, levelLabel, loadSchool, type School } from "./data";
 
-const sm = { minHeight: 36, padding: "0 12px", fontSize: 12 } as const;
+const sm = { minHeight: 48, padding: "0 12px", fontSize: 15 } as const;
 const tone = (v: number | null, good = 0.9, ok = 0.75) => (v == null ? "" : v >= good ? "g" : v >= ok ? "y" : "r");
 const p = (v: number | null) => (v == null ? "—" : pct(v));
 
@@ -86,7 +86,7 @@ export async function ClassesOverview({ classId, level }: { classId?: string; le
               <div className="grid gap-3" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(220px, 1fr))" }}>
                 {shown.filter((g) => g.c.lvl === l.id).map((g) => (
                   <Link key={g.c.id} href={href({ class: g.c.id })} scroll={false} aria-current={g.c.id === sel?.c.id ? "true" : undefined}
-                    className={`card flex flex-col gap-2 ${!g.started ? "!border-dashed !bg-[#f8fafc] !shadow-none" : ""} ${g.c.id === sel?.c.id ? "!border-[#7dd3fc] !bg-[#f0f9ff] !shadow-[0_4px_0_#7dd3fc]" : ""}`}>
+                    className={`card flex flex-col gap-2 ${!g.started ? "!border-dashed !bg-[#f8fafc] !shadow-none" : ""} ${g.c.id === sel?.c.id ? "!border-[#2563EB] !bg-white !shadow-[0_4px_0_#2563EB]" : ""}`}>
                     <div className="flex items-center justify-between gap-2"><span className="font-black">{classTitle(g.c)}</span><span className={`tagx ${g.tag[1]}`}>{g.tag[0]}</span></div>
                     <div className="muted text-[12px]">{g.started ? `${g.secs.length} section${g.secs.length === 1 ? "" : "s"} · ${g.students}/${g.seats || "—"}` : "Not started"}{g.c.board ? ` · ${g.c.board}` : ""}</div>
                     <Bar value={g.seats ? g.students / g.seats : 0} color={g.seats && g.students >= g.seats ? "#ef4444" : "#16a34a"} />
@@ -115,7 +115,7 @@ export async function ClassesOverview({ classId, level }: { classId?: string; le
                     <input type="hidden" name="section_id" value={x.id} />
                     <span className="tagx b">{x.name}</span>
                     <div className="min-w-[120px] flex-1">
-                      <select className="input w-full" style={{ minHeight: 38 }} name="teacher_id" defaultValue={x.class_teacher_id ?? ""} aria-label={`Class teacher for ${x.name}`}>
+                      <select className="input w-full" style={{ minHeight: 48 }} name="teacher_id" defaultValue={x.class_teacher_id ?? ""} aria-label={`Class teacher for ${x.name}`}>
                         <option value="">No class teacher</option>{s.staff.map((t) => <option key={t.id} value={t.id}>{t.full_name}</option>)}
                       </select>
                       <div className="muted mt-0.5 text-[12px]">{x.students}/{x.capacity ?? "—"} students{x.att != null ? ` · ${pct(x.att)} attendance` : ""}</div>
@@ -128,8 +128,8 @@ export async function ClassesOverview({ classId, level }: { classId?: string; le
             </div>
             <form action={addSection} className="flex flex-wrap items-center gap-2">
               <input type="hidden" name="class_id" value={sel.c.id} />
-              <input className="input w-20" style={{ minHeight: 38 }} name="name" placeholder="A" required aria-label="New section name" />
-              <input className="input w-24" style={{ minHeight: 38 }} name="capacity" type="number" placeholder="Seats" aria-label="Seats" />
+              <input className="input w-20" style={{ minHeight: 48 }} name="name" placeholder="A" required aria-label="New section name" />
+              <input className="input w-24" style={{ minHeight: 48 }} name="capacity" type="number" placeholder="Seats" aria-label="Seats" />
               <button className="btn-ghost flex-1" style={sm} type="submit">Add section</button>
             </form>
             <div className="grid grid-cols-2 gap-2">
@@ -143,23 +143,23 @@ export async function ClassesOverview({ classId, level }: { classId?: string; le
               <div className="mt-2 flex flex-col gap-2">
                 <form action={setLevel} className="flex flex-wrap items-center gap-2">
                   <input type="hidden" name="class_id" value={sel.c.id} />
-                  <select className="input" style={{ minHeight: 38 }} name="level" defaultValue={sel.c.lvl} aria-label="Level">{LEVELS.map((l) => <option key={l.id} value={l.id}>{l.label}</option>)}</select>
-                  <input className="input flex-1" style={{ minHeight: 38 }} name="program" defaultValue={sel.c.program ?? ""} placeholder="Group / program (e.g. ICS)" aria-label="Group or program" />
+                  <select className="input" style={{ minHeight: 48 }} name="level" defaultValue={sel.c.lvl} aria-label="Level">{LEVELS.map((l) => <option key={l.id} value={l.id}>{l.label}</option>)}</select>
+                  <input className="input flex-1" style={{ minHeight: 48 }} name="program" defaultValue={sel.c.program ?? ""} placeholder="Group / program (e.g. ICS)" aria-label="Group or program" />
                   <button className="eyebrow" type="submit">Save</button>
                 </form>
                 <form action={editClass} className="flex flex-wrap items-center gap-2">
                   <input type="hidden" name="class_id" value={sel.c.id} />
-                  <input className="input min-h-10 flex-1 py-1 text-sm" name="name" defaultValue={sel.c.name} required aria-label="Class name" />
-                  <input className="input min-h-10 w-28 py-1 text-sm" name="board" defaultValue={sel.c.board ?? ""} placeholder="Board" aria-label="Board" />
-                  <input className="input min-h-10 w-16 py-1 text-sm" name="sort" type="number" defaultValue={sel.c.sort} aria-label="Order on lists" />
+                  <input className="input min-h-[48px] flex-1 py-1 text-sm" name="name" defaultValue={sel.c.name} required aria-label="Class name" />
+                  <input className="input min-h-[48px] w-28 py-1 text-sm" name="board" defaultValue={sel.c.board ?? ""} placeholder="Board" aria-label="Board" />
+                  <input className="input min-h-[48px] w-16 py-1 text-sm" name="sort" type="number" defaultValue={sel.c.sort} aria-label="Order on lists" />
                   <button className="eyebrow" type="submit">Save</button>
                   <button className="muted text-xs underline" type="submit" name="remove" value="1">Remove</button>
                 </form>
                 {sel.secs.map((x) => (
                   <form key={x.id} action={editSection} className="flex flex-wrap items-center gap-2">
                     <input type="hidden" name="section_id" value={x.id} />
-                    <input className="input min-h-10 w-20 py-1 text-sm" name="name" defaultValue={x.name} required aria-label="Section name" />
-                    <input className="input min-h-10 w-20 py-1 text-sm" name="capacity" type="number" defaultValue={x.capacity ?? ""} aria-label="Seats" />
+                    <input className="input min-h-[48px] w-20 py-1 text-sm" name="name" defaultValue={x.name} required aria-label="Section name" />
+                    <input className="input min-h-[48px] w-20 py-1 text-sm" name="capacity" type="number" defaultValue={x.capacity ?? ""} aria-label="Seats" />
                     <button className="eyebrow" type="submit">Save</button>
                     <button className="muted text-xs underline" type="submit" name="remove" value="1">Remove {x.name}</button>
                   </form>
@@ -256,7 +256,7 @@ export async function PromotionTab({ sectionId, batch, all }: { sectionId?: stri
       <section className="card flex flex-row flex-wrap gap-3">
         {[["1 · Results", annual.length ? `${annual.map((e) => e.name).join(", ")} published` : "No annual result published yet", annual.length > 0],
           ["2 · Decide", "Promote, conditional, detain or leaving", true], ["3 · Place", "New class, section and rolls", true], ["4 · Confirm", "Fees stay, parents told", true]].map(([l, t, ok]) => (
-          <div key={l as string} className={`min-w-[160px] flex-1 rounded-[14px] border-2 p-3 ${ok ? "border-[#e5e7eb]" : "border-[#fcd34d] bg-[#fffbeb]"}`}><div className="kick">{l as string}</div><div className="font-black">{t as string}</div></div>
+          <div key={l as string} className={`min-w-[160px] flex-1 rounded-[14px] border-2 p-3 ${ok ? "border-[#CBD5E1]" : "border-[#F97316] bg-white"}`}><div className="kick">{l as string}</div><div className="font-black">{t as string}</div></div>
         ))}
       </section>
       <form className="flex flex-wrap items-end gap-2.5">
@@ -289,9 +289,9 @@ export async function PromotionTab({ sectionId, batch, all }: { sectionId?: stri
           {rows.map((r) => (
             <Row key={r.id}>
               <input type="hidden" name="student_id" value={r.id} /><input type="hidden" name={`score:${r.id}`} value={r.overall ?? 0} /><input type="hidden" name={`name:${r.id}`} value={r.full_name} />
-              <div className="min-w-[160px] flex-1"><div className="font-black">{r.roll_no ? `${r.roll_no}. ` : ""}{r.full_name}</div><div className={`text-[12px] font-bold ${r.failed.length ? "text-[#b91c1c]" : "text-[#6b7280]"}`}>{r.why}</div></div>
+              <div className="min-w-[160px] flex-1"><div className="font-black">{r.roll_no ? `${r.roll_no}. ` : ""}{r.full_name}</div><div className={`text-[12px] font-bold ${r.failed.length ? "text-[#b91c1c]" : "text-[#475569]"}`}>{r.why}</div></div>
               {toMatric && (
-                <select className="input" style={{ minHeight: 36 }} name={`prog:${r.id}`} defaultValue={programs[0]?.program ?? ""} aria-label={`Class 11 group for ${r.full_name}`}>
+                <select className="input" style={{ minHeight: 48 }} name={`prog:${r.id}`} defaultValue={programs[0]?.program ?? ""} aria-label={`Class 11 group for ${r.full_name}`}>
                   {programs.map((c) => <option key={c.id} value={c.program!}>{c.program}</option>)}
                 </select>
               )}
@@ -368,7 +368,7 @@ export async function MoveTab({ q, fromSection }: { q?: string; fromSection?: st
           <form action={moveStudents} className="flex flex-col gap-3">
             <div className="max-h-[360px] overflow-y-auto rounded-[14px] border-2 border-[#eef2f7] px-2">
               {(found ?? []).map((k) => (
-                <label key={k.id} className="flex items-center gap-2.5 border-t-2 border-[#f1f5f9] py-2 first:border-t-0">
+                <label key={k.id} className="flex items-center gap-2.5 border-t-2 border-[#E2E8F0] py-2 first:border-t-0">
                   <input type="checkbox" name="student_id" value={k.id} defaultChecked={(found ?? []).length === 1} className="h-5 w-5" />
                   <span className="flex-1 font-black">{k.full_name}</span><span className="muted text-[12px]">{k.section_id ? secName.get(k.section_id) : "no class"}{k.roll_no ? ` · Roll ${k.roll_no}` : ""}</span>
                 </label>
@@ -384,7 +384,7 @@ export async function MoveTab({ q, fromSection }: { q?: string; fromSection?: st
               <label className="field">From date<input className="input" type="date" name="effective_on" defaultValue={todayPK()} /></label>
               <label className="field">Note for the record<input className="input" name="note" placeholder="Optional" /></label>
             </div>
-            <div className="rounded-[14px] border-2 border-[#e5e7eb] bg-[#f8fafc] p-3"><div className="font-black">What moves with them</div>
+            <div className="rounded-[14px] border-2 border-[#CBD5E1] bg-[#f8fafc] p-3"><div className="font-black">What moves with them</div>
               <div className="muted text-[13px]">Attendance, marks and fee history stay with each student. Subject teachers and timetable switch to the new section.</div></div>
             <button className="btn self-start" type="submit">Move students</button>
           </form>
@@ -486,7 +486,7 @@ export async function PerformanceTab({ sort }: { sort?: string }) {
             <thead><tr>{["Section", "Class teacher", "Seats", "Attendance", "Avg result", "Pass", "Fees", "Homework", "Per teacher", "Overall"].map((h) => <th key={h} className="text-left">{h}</th>)}</tr></thead>
             <tbody>{rows.map((r) => (
               <tr key={r.id}>
-                <td><Link href={`/principal/classes?sec=${r.id}`} className="font-black text-[#0369a1]">{classTitle(r.cls)}-{r.name}</Link></td>
+                <td><Link href={`/principal/classes?sec=${r.id}`} className="font-black text-[#2563EB]">{classTitle(r.cls)}-{r.name}</Link></td>
                 <td className="text-[13px]">{r.class_teacher_id ? s.teacherName.get(r.class_teacher_id) ?? "—" : <span className="text-[#b91c1c]">none</span>}</td>
                 <td className="tabular-nums">{r.students}/{r.capacity ?? "—"}</td>
                 <td className="tabular-nums">{p(r.att)}</td><td className="tabular-nums">{p(r.result)}</td><td className="tabular-nums">{p(r.pass)}</td>

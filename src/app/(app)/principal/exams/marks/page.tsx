@@ -38,7 +38,7 @@ export default async function OfficeMarks({ searchParams }: { searchParams: Prom
   const nextSubject = subjects[at + 1];
   const filled = (students ?? []).filter((s) => m.has(s.id)).length;
   const locked = exam.status === "results";
-  const chip = (on: boolean) => `inline-flex min-h-9 items-center rounded-xl border-2 px-3 text-[13px] font-extrabold ${on ? "border-[#7dd3fc] bg-[#e0f2fe] text-[#0369a1]" : "border-[#e5e7eb] bg-white"}`;
+  const chip = (on: boolean) => `inline-flex min-h-[48px] items-center rounded-xl border-2 px-3 text-[13px] font-extrabold ${on ? "border-[#14213D] bg-[#14213D] text-white" : "border-[#CBD5E1] bg-white"}`;
 
   return (
     <>
@@ -66,11 +66,11 @@ export default async function OfficeMarks({ searchParams }: { searchParams: Prom
             {(students ?? []).map((s, i) => {
               const r = m.get(s.id);
               return (
-                <label key={s.id} className="flex items-center gap-2 border-t-2 border-[#f1f5f9] py-1.5">
+                <label key={s.id} className="flex items-center gap-2 border-t-2 border-[#E2E8F0] py-1.5">
                   <span className="w-8 text-right text-[12px] font-black text-[#94a3b8] tabular-nums">{s.roll_no ?? i + 1}</span>
                   <span className="min-w-0 flex-1 truncate text-[14px] font-bold">{s.full_name}</span>
                   <input type="hidden" name="student_id" value={s.id} />
-                  <input className="input !min-h-10 w-20 text-center font-black" name={`m_${s.id}`} inputMode="decimal" autoComplete="off" disabled={locked || r?.locked}
+                  <input className="input !min-h-[48px] w-20 text-center font-black" name={`m_${s.id}`} inputMode="decimal" autoComplete="off" disabled={locked || r?.locked}
                     defaultValue={r ? (r.is_absent ? "A" : String(r.obtained ?? "")) : ""} aria-label={`${s.full_name} marks`} />
                 </label>
               );

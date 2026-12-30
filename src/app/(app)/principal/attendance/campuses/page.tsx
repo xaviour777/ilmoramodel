@@ -65,8 +65,8 @@ export default async function AllCampusesAttendance({ searchParams }: { searchPa
                     <td className="text-right tabular-nums" style={{ color: tone(week) }}>{week == null ? "—" : pct(week)}</td>
                     <td className="text-right">
                       {me.combined && r.campus_id !== me.campus_id
-                        ? <form action={switchCampus}><input type="hidden" name="campus" value={r.campus_id} /><button className="btn-ghost min-h-9 px-3 text-sm" type="submit">Open</button></form>
-                        : r.campus_id === me.campus_id ? <Link href="/principal/attendance" className="btn-ghost min-h-9 px-3 text-sm">Open</Link> : null}
+                        ? <form action={switchCampus}><input type="hidden" name="campus" value={r.campus_id} /><button className="btn-ghost min-h-[48px] px-3 text-sm" type="submit">Open</button></form>
+                        : r.campus_id === me.campus_id ? <Link href="/principal/attendance" className="btn-ghost min-h-[48px] px-3 text-sm">Open</Link> : null}
                     </td>
                   </tr>
                 );

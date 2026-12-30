@@ -123,8 +123,8 @@ export default async function StaffPage({ searchParams }: { searchParams: Promis
                       <div className="font-black">{name(l.profiles)}</div>
                       <div className="muted text-[12px]">{shortDate(l.from_on)}{l.to_on !== l.from_on ? ` – ${shortDate(l.to_on)}` : ""}{l.reason ? ` · ${l.reason}` : ""} · {leaveDaysUsed.get(l.profile_id) ?? 0} leave days used this year</div>
                     </div>
-                    <button className="btn-ghost" style={{ minHeight: 36, padding: "0 12px", fontSize: 12 }} name="status" value="rejected" type="submit">Decline</button>
-                    <button className="btn" style={{ minHeight: 36, padding: "0 12px", fontSize: 12 }} name="status" value="approved" type="submit">Approve</button>
+                    <button className="btn btn-red" style={{ minHeight: 52, padding: "0 20px", fontSize: 16 }} name="status" value="rejected" type="submit">Decline</button>
+                    <button className="btn" style={{ minHeight: 52, padding: "0 22px", fontSize: 16 }} name="status" value="approved" type="submit">Approve leave</button>
                   </Row>
                 </form>
               ))}
@@ -150,11 +150,11 @@ export default async function StaffPage({ searchParams }: { searchParams: Promis
                         <div className="font-black">{s.sections.classes.name}-{s.sections.name} {s.subjects.name}</div>
                         <div className="muted text-[12px]">{s.periods.name} · {nameOf.get(s.teacher_id!) ?? ""} · {current ? "covered" : "needs cover"}</div>
                       </div>
-                      <select className="input w-40" style={{ minHeight: 36 }} name="substitute_id" defaultValue={current ?? ""} aria-label="Substitute teacher">
+                      <select className="input w-40" style={{ minHeight: 48 }} name="substitute_id" defaultValue={current ?? ""} aria-label="Substitute teacher">
                         <option value="">Pick a free teacher</option>
                         {free.map((t) => <option key={t.id} value={t.id}>{t.full_name}</option>)}
                       </select>
-                      <button className="btn" style={{ minHeight: 36, padding: "0 12px", fontSize: 12 }} type="submit">Assign</button>
+                      <button className="btn" style={{ minHeight: 48, padding: "0 12px", fontSize: 15 }} type="submit">Assign</button>
                     </Row>
                   </form>
                 );
@@ -166,11 +166,12 @@ export default async function StaffPage({ searchParams }: { searchParams: Promis
             <div className="flex flex-wrap items-end justify-between gap-2.5">
               <div>
                 <h2 className="h2">Mark attendance · {shortDate(day)}</h2>
-                <p className="muted text-[13px]">P present · L late · A absent · Lv leave. Approved leave fills in by itself. {onDay.size ? `${onDay.size} of ${(staff ?? []).length} marked.` : "Not marked yet."}</p>
+                <p className="mt-2 flex flex-wrap gap-x-5 gap-y-2"><span className="v7-legend"><i style={{ background: "#16A34A" }}>P</i> Present</span><span className="v7-legend"><i style={{ background: "#F97316" }}>L</i> Late</span><span className="v7-legend"><i style={{ background: "#DC2626" }}>A</i> Absent</span><span className="v7-legend"><i style={{ background: "#7C3AED" }}>Lv</i> Leave</span></p>
+                <p className="muted mt-2 text-[15px]">Approved leave fills in by itself. {onDay.size ? `${onDay.size} of ${(staff ?? []).length} marked.` : "Not marked yet."}</p>
               </div>
               <form className="flex items-end gap-2">
-                <input className="input" style={{ minHeight: 38 }} type="date" name="date" defaultValue={day} max={today} aria-label="Day" />
-                <button className="btn-ghost" style={{ minHeight: 38, fontSize: 12 }} type="submit">Show day</button>
+                <input className="input" style={{ minHeight: 48 }} type="date" name="date" defaultValue={day} max={today} aria-label="Day" />
+                <button className="btn-ghost" style={{ minHeight: 48, fontSize: 15 }} type="submit">Show day</button>
               </form>
             </div>
             <form action={saveStaffAttendance} className="mt-2 flex flex-col gap-3">
@@ -186,7 +187,7 @@ export default async function StaffPage({ searchParams }: { searchParams: Promis
                           <div className="font-black">{s.full_name}</div>
                           <div className="muted text-[12px]">{ROLE[s.role] ?? s.role}{scanOnDay.get(s.id) ? ` · ${scanOnDay.get(s.id)}` : ""}{absentDays.get(s.id) ? ` · absent ${absentDays.get(s.id)} day${absentDays.get(s.id) === 1 ? "" : "s"} this month` : ""}</div>
                         </div>
-                        <div className="flex gap-1.5">
+                        <div className="flex gap-2">
                           {([["present", "P", "p"], ["late", "L", "l"], ["absent", "A", "a"], ["leave", "Lv", "v"]] as const).map(([v, l, c]) => (
                             <label key={v} className={`seg ${c}`} title={v}><input type="radio" name={`st:${s.id}`} value={v} defaultChecked={cur === v} /><span>{l}</span></label>
                           ))}
@@ -198,7 +199,7 @@ export default async function StaffPage({ searchParams }: { searchParams: Promis
               </div>
               <div className="flex flex-wrap items-center justify-between gap-2.5">
                 <span className="muted text-[13px]">{[...onDay.values()].filter((v) => v === "present" || v === "late").length} present · {[...onDay.values()].filter((v) => v === "absent").length} absent · {(staff ?? []).length - onDay.size} not marked</span>
-                <button className="btn" type="submit">Save attendance</button>
+                <button className="btn btn-blue" style={{ minHeight: 56, padding: "0 30px", fontSize: 17 }} type="submit">Save attendance</button>
               </div>
             </form>
           </section>
@@ -275,7 +276,7 @@ async function Reports({ staff, rows, from, to, rangeLabel }: { staff: { id: str
           </div>
           {bars.length === 0 ? <div className="mt-3"><Empty>No staff attendance marked in this period.</Empty></div> : (
             <>
-              <div className="mt-4 flex h-[200px] items-end gap-2 border-b-2 border-[#e5e7eb] sm:gap-3.5" role="img"
+              <div className="mt-4 flex h-[200px] items-end gap-2 border-b-2 border-[#CBD5E1] sm:gap-3.5" role="img"
                 aria-label={bars.map(([d, b]) => `${shortDate(d)}: ${b.p} present, ${b.l} leave, ${b.a} absent`).join("; ")}>
                 {bars.map(([d, b]) => (
                   <div key={d} className="flex h-full flex-1 flex-col justify-end" title={`${b.p} present · ${b.l} leave · ${b.a} absent`}>
@@ -304,13 +305,13 @@ async function Reports({ staff, rows, from, to, rangeLabel }: { staff: { id: str
       </section>
       <section className="card">
         <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="h2">Per staff member · {rangeLabel}</h2>
-          <Link href="/print/payslip/sheet" target="_blank" className="btn-ghost" style={{ minHeight: 36, fontSize: 12 }}>Print salary sheet</Link></div>
+          <Link href="/print/payslip/sheet" target="_blank" className="btn-ghost" style={{ minHeight: 48, fontSize: 15 }}>Print salary sheet</Link></div>
         <div className="tbl mt-2 overflow-x-auto"><table className="w-full min-w-[640px]">
           <thead><tr>{["Staff", "Present", "Leave", "Absent", "Late", "Extra periods", "Attendance"].map((h) => <th key={h} className="text-left">{h}</th>)}</tr></thead>
           <tbody>{per.map((p) => {
             const r = p.total ? (p.present + p.late) / p.total : null;
             return (
-              <tr key={p.id}><td><Link href={`/principal/staff/${p.id}`} className="font-black text-[#0369a1]">{p.full_name}</Link></td>
+              <tr key={p.id}><td><Link href={`/principal/staff/${p.id}`} className="font-black text-[#2563EB]">{p.full_name}</Link></td>
                 <td className="tabular-nums">{p.present + p.late}</td><td className="tabular-nums">{p.leave}</td><td className="tabular-nums">{p.absent}</td><td className="tabular-nums">{p.late}</td><td className="tabular-nums">{p.extra}</td>
                 <td>{r == null ? <span className="tagx">Not marked</span> : <span className={`tagx ${r >= 0.95 ? "g" : r >= 0.85 ? "y" : "r"}`}>{pct(r)}</span>}</td></tr>
             );

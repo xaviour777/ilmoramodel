@@ -29,7 +29,7 @@ export default async function StaffGate() {
   return (
     <>
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
+        <div className="v7-head">
           <div className="kick">People</div><h1 className="h1">Gate scan</h1>
           <p className="muted text-base">{shortDate(today)}: scan each staff card when they come in and when they leave.</p>
         </div>

@@ -30,7 +30,7 @@ export default async function GroupSettings({ searchParams }: { searchParams: Pr
       {sp.error && <div className="notice-bad">{sp.error}</div>}{sp.saved && <div className="notice-ok">Saved.</div>}
       <div className="grid gap-5 xl:grid-cols-2 xl:items-start">
         <section className="card">
-          <div className="flex items-center justify-between"><h2 className="h2">Campuses</h2><Link className="btn-ghost min-h-10 px-3 text-sm" href="/owner/campuses?new=1">Add a campus</Link></div>
+          <div className="flex items-center justify-between"><h2 className="h2">Campuses</h2><Link className="btn-ghost min-h-[48px] px-3 text-sm" href="/owner/campuses?new=1">Add a campus</Link></div>
           {g.all.map((c) => (
             <div key={c.id} className="flex items-center justify-between gap-2 border-t-2 py-2 text-sm font-bold" style={{ borderColor: "#f1f5f9" }}>
               <span>{c.name} · {c.principal ?? "no principal"}</span>
@@ -84,7 +84,7 @@ export default async function GroupSettings({ searchParams }: { searchParams: Pr
           <section className="card">
             <h2 className="h2">Payments</h2>
             <p className="muted text-sm">Wallet accounts parents pay into (JazzCash, Easypaisa, bank) are set per campus.</p>
-            <div className="flex flex-wrap gap-2"><Link className="btn-ghost min-h-10 px-3 text-sm" href="/accounts/online">Online payments</Link><Link className="btn-ghost min-h-10 px-3 text-sm" href="/settings">WhatsApp and SMS</Link></div>
+            <div className="flex flex-wrap gap-2"><Link className="btn-ghost min-h-[48px] px-3 text-sm" href="/accounts/online">Online payments</Link><Link className="btn-ghost min-h-[48px] px-3 text-sm" href="/settings">WhatsApp and SMS</Link></div>
           </section>
           <section className="card">
             <h2 className="h2">Roles</h2>

@@ -127,13 +127,13 @@ function Overview({ s, fam, contacts, exams, id }: { s: Stu; fam: Fam; contacts:
         </dl>
       </section>
       <section className="card">
-        <div className="flex items-center justify-between"><h2 className="h2">Guardians & emergency</h2><Link href={`/principal/students/${id}?tab=contacts`} className="btn-ghost" style={{ minHeight: 36 }}>Manage</Link></div>
+        <div className="flex items-center justify-between"><h2 className="h2">Guardians & emergency</h2><Link href={`/principal/students/${id}?tab=contacts`} className="btn-ghost" style={{ minHeight: 48 }}>Manage</Link></div>
         <div className="flex justify-between font-extrabold"><span>{fam.name} (family)</span><span className="tabular-nums">{fam.phone ?? "no phone"}</span></div>
         {contacts.map((c) => <div key={c.id} className="flex justify-between text-sm font-bold"><span>{c.name} · {c.relation}{c.is_emergency ? " · emergency" : ""}{c.can_pick_up ? " · may pick up" : ""}</span><span className="tabular-nums">{c.phone ?? ""}</span></div>)}
         {contacts.length === 0 && <p className="muted text-sm">No emergency contact yet. Add one so the school can always reach someone.</p>}
       </section>
       <section className="card xl:col-span-2">
-        <div className="flex items-center justify-between"><h2 className="h2">Results</h2><Link href={`/print/report-card/${id}`} className="btn-ghost" style={{ minHeight: 36 }}>Report card</Link></div>
+        <div className="flex items-center justify-between"><h2 className="h2">Results</h2><Link href={`/print/report-card/${id}`} className="btn-ghost" style={{ minHeight: 48 }}>Report card</Link></div>
         {exams.length === 0 && <p className="muted">No published results yet.</p>}
         {exams.map((e) => <div key={e.name} className="flex justify-between font-extrabold tabular-nums"><span>{e.name}</span><span>{e.got} / {e.out} · {e.out ? pct(e.got / e.out) : ""}</span></div>)}
       </section>
@@ -149,14 +149,14 @@ function Contacts({ id, fam, contacts }: { id: string; fam: Fam; contacts: Conta
         <p className="muted text-sm">The family&apos;s login and fee contact is {fam.name}, {fam.phone ?? "no phone"}. Add others the school may call, and who may collect the child.</p>
         {contacts.length === 0 && <Empty>No contacts added yet.</Empty>}
         {contacts.map((c) => (
-          <form key={c.id} action={deleteContact} className="flex flex-wrap items-center gap-2 border-t-2 border-[#f1f5f9] py-2">
+          <form key={c.id} action={deleteContact} className="flex flex-wrap items-center gap-2 border-t-2 border-[#E2E8F0] py-2">
             <input type="hidden" name="id" value={c.id} /><input type="hidden" name="student_id" value={id} />
             <div className="min-w-0 flex-1"><div className="font-black">{c.name} <span className="muted font-bold">· {c.relation}</span></div>
               <div className="text-sm font-bold tabular-nums">{c.phone ?? "no phone"}{c.cnic ? ` · CNIC ${c.cnic}` : ""}</div>
               <div className="flex gap-1.5">{c.is_emergency && <span className="pill pill-orange">Emergency</span>}{c.can_pick_up && <span className="pill pill-green">May pick up</span>}</div>
               {c.note && <div className="muted text-xs">{c.note}</div>}</div>
-            {c.phone && <a href={`tel:${c.phone}`} className="btn-ghost" style={{ minHeight: 36 }}>Call</a>}
-            <button className="btn-ghost" style={{ minHeight: 36 }} type="submit">Remove</button>
+            {c.phone && <a href={`tel:${c.phone}`} className="btn-ghost" style={{ minHeight: 48 }}>Call</a>}
+            <button className="btn-ghost" style={{ minHeight: 48 }} type="submit">Remove</button>
           </form>
         ))}
       </section>
@@ -194,7 +194,7 @@ async function History({ id, admitted }: { id: string; admitted: string }) {
   return (
     <section className="card flex flex-col gap-0">
       <h2 className="h2 mb-2">Enrolment history</h2>
-      <ol className="relative ml-2 border-l-2 border-[#e5e7eb]">
+      <ol className="relative ml-2 border-l-2 border-[#CBD5E1]">
         <li className="mb-4 ml-4"><span className="absolute -left-[7px] mt-1.5 h-3 w-3 rounded-full bg-[var(--green)]" />
           <div className="font-black">Admitted{first ? ` to ${first}` : ""}</div><div className="muted text-sm">{d(admitted)}{sessionOf(admitted) ? ` · session ${sessionOf(admitted)}` : ""}</div></li>
         {list.map((m) => (
@@ -221,7 +221,7 @@ async function Fees({ familyId, famName, id }: { familyId: string; famName: stri
     <section className="card flex flex-col gap-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="h2">Fee ledger · {famName}</h2>
-        <div className="flex gap-2"><Link href={`/accounts?family=${familyId}`} className="btn-ghost" style={{ minHeight: 36 }}>Open fee desk</Link><Link href={`/print/certificate/${id}?type=fee`} target="_blank" className="btn-ghost" style={{ minHeight: 36 }}>Fee clearance</Link></div>
+        <div className="flex gap-2"><Link href={`/accounts?family=${familyId}`} className="btn-ghost" style={{ minHeight: 48 }}>Open fee desk</Link><Link href={`/print/certificate/${id}?type=fee`} target="_blank" className="btn-ghost" style={{ minHeight: 48 }}>Fee clearance</Link></div>
       </div>
       <p className="muted text-sm">Fees are kept per family, so this shows every child in the family. Plus is money owed, minus is money paid or forgiven.</p>
       {rows.length === 0 ? <Empty>No fee entries yet.</Empty> : (
@@ -268,10 +268,10 @@ function Attendance({ rows, since }: { rows: { date: string; status: string }[];
 function Results({ exams, id }: { exams: Exam[]; id: string }) {
   return (
     <section className="card flex flex-col gap-3">
-      <div className="flex items-center justify-between"><h2 className="h2">Published results</h2><Link href={`/print/report-card/${id}`} className="btn-ghost" style={{ minHeight: 36 }}>Print report card</Link></div>
+      <div className="flex items-center justify-between"><h2 className="h2">Published results</h2><Link href={`/print/report-card/${id}`} className="btn-ghost" style={{ minHeight: 48 }}>Print report card</Link></div>
       {exams.length === 0 && <Empty>No published results yet. Marks show here once the exam&apos;s results are published.</Empty>}
       {exams.map((e) => (
-        <div key={e.name} className="rounded-[14px] border-2 border-[#f1f5f9] p-3">
+        <div key={e.name} className="rounded-[14px] border-2 border-[#E2E8F0] p-3">
           <div className="flex justify-between font-black tabular-nums"><span>{e.name}</span><span>{e.got} / {e.out} · {e.out ? pct(e.got / e.out) : ""}</span></div>
           <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-sm font-bold">{e.subjects.map((x) => <span key={x.n}>{x.n}: <span className="tabular-nums">{x.v}</span></span>)}</div>
         </div>
@@ -289,13 +289,13 @@ function Documents({ id, docs, today }: { id: string; docs: Doc[]; today: string
         <h2 className="h2">Documents on file</h2>
         {docs.length === 0 && <Empty>No documents yet. Add the B-form, birth certificate and a guardian CNIC.</Empty>}
         {docs.map((x) => (
-          <div key={x.id} className="flex flex-wrap items-center gap-2 border-t-2 border-[#f1f5f9] py-2.5 first:border-0">
+          <div key={x.id} className="flex flex-wrap items-center gap-2 border-t-2 border-[#E2E8F0] py-2.5 first:border-0">
             <div className="min-w-0 flex-1">
               <div className="font-black">{DOC_KINDS[x.kind] ?? x.kind}{x.title ? ` · ${x.title}` : ""}{x.verified && <span className="pill pill-green ml-2">Checked</span>}</div>
               <div className="muted text-sm">{x.number ? `No. ${x.number} · ` : ""}{x.issued_on ? `issued ${d(x.issued_on)} · ` : ""}{x.expires_on ? <span style={x.expires_on < today ? { color: "var(--red-ink)" } : x.expires_on <= soon ? { color: "var(--orange-ink)" } : undefined}>{x.expires_on < today ? "expired" : "expires"} {d(x.expires_on)}</span> : "no expiry"}</div>
             </div>
-            {x.file_path && <form action={openDocument}><input type="hidden" name="path" value={x.file_path} /><input type="hidden" name="student_id" value={id} /><button className="btn-ghost" style={{ minHeight: 36 }} type="submit">View</button></form>}
-            <form action={deleteDocument}><input type="hidden" name="id" value={x.id} /><input type="hidden" name="student_id" value={id} /><button className="btn-ghost" style={{ minHeight: 36 }} type="submit">Remove</button></form>
+            {x.file_path && <form action={openDocument}><input type="hidden" name="path" value={x.file_path} /><input type="hidden" name="student_id" value={id} /><button className="btn-ghost" style={{ minHeight: 48 }} type="submit">View</button></form>}
+            <form action={deleteDocument}><input type="hidden" name="id" value={x.id} /><input type="hidden" name="student_id" value={id} /><button className="btn-ghost" style={{ minHeight: 48 }} type="submit">Remove</button></form>
           </div>
         ))}
       </section>
@@ -350,14 +350,14 @@ async function Certificates({ id, sp, isAdmin, studying }: { id: string; sp: Sea
           <section className="card flex flex-col gap-2">
             <h2 className="h2">Asked for ({pending.length})</h2>
             {pending.map((r) => (
-              <div key={r.id} className="flex flex-col gap-2 border-t-2 border-[#f1f5f9] pt-2 first:border-0 first:pt-0">
+              <div key={r.id} className="flex flex-col gap-2 border-t-2 border-[#E2E8F0] pt-2 first:border-0 first:pt-0">
                 <div className="font-black">{CERT_LABEL[r.kind] ?? r.kind}{r.title ? `: ${r.title}` : ""}</div>
                 <div className="muted text-sm">By {r.profiles?.full_name ?? "—"} ({r.requested_role}) · {d(r.created_at.slice(0, 10))}{r.reason ? ` · ${r.reason}` : ""}</div>
                 {r.kind === "character" && <div className="text-sm">{r.teacher_remark ? <>Class teacher: <i>&ldquo;{r.teacher_remark}&rdquo;</i></> : <span className="muted">No remark from the class teacher yet.</span>}</div>}
                 <div className="flex flex-wrap gap-2">
-                  <form action={issueCert}>{hidden(r.kind, <input type="hidden" name="request_id" value={r.id} />)}<button className="btn" style={{ minHeight: 36 }} type="submit">Issue and print</button></form>
+                  <form action={issueCert}>{hidden(r.kind, <input type="hidden" name="request_id" value={r.id} />)}<button className="btn" style={{ minHeight: 48 }} type="submit">Issue and print</button></form>
                   <form action={refuseCertRequest} className="flex gap-2"><input type="hidden" name="request_id" value={r.id} /><input type="hidden" name="back" value={back} />
-                    <input className="input" style={{ minHeight: 36 }} name="note" placeholder="Why refused (parent sees it)" /><button className="btn-ghost" style={{ minHeight: 36 }} type="submit">Refuse</button></form>
+                    <input className="input" style={{ minHeight: 48 }} name="note" placeholder="Why refused (parent sees it)" /><button className="btn-ghost" style={{ minHeight: 48 }} type="submit">Refuse</button></form>
                 </div>
               </div>
             ))}
@@ -371,12 +371,12 @@ async function Certificates({ id, sp, isAdmin, studying }: { id: string; sp: Sea
               <form key={k} action={issueCert}>{hidden(k)}<button className={sp.left && k === "leaving" ? "btn" : "btn-ghost"} type="submit">{CERT_LABEL[k]}</button></form>
             ))}
           </div>
-          <form action={issueCert} className="flex flex-col gap-2 border-t-2 border-[#f1f5f9] pt-2">
+          <form action={issueCert} className="flex flex-col gap-2 border-t-2 border-[#E2E8F0] pt-2">
             {hidden("character")}
             <label className="field text-sm">Character certificate with a conduct remark<input className="input" name="remark" placeholder="e.g. Punctual, helpful and respectful" /></label>
             <button className="btn-ghost self-start" type="submit">Issue with remark</button>
           </form>
-          <form action={issueCert} className="flex flex-col gap-2 border-t-2 border-[#f1f5f9] pt-2">
+          <form action={issueCert} className="flex flex-col gap-2 border-t-2 border-[#E2E8F0] pt-2">
             {hidden("achievement")}
             <label className="field text-sm">Achievement<input className="input" name="title" required placeholder="e.g. 1st Position, Annual Exam 2026" /></label>
             <button className="btn-ghost self-start" type="submit">Issue achievement</button>
@@ -391,12 +391,12 @@ async function Certificates({ id, sp, isAdmin, studying }: { id: string; sp: Sea
         <h2 className="h2">Issued</h2>
         {rows.length === 0 && <p className="muted">None yet.</p>}
         {rows.map((c) => (
-          <div key={c.id} className="flex flex-wrap items-center justify-between gap-2 border-t-2 border-[#f1f5f9] py-2 first:border-0">
+          <div key={c.id} className="flex flex-wrap items-center justify-between gap-2 border-t-2 border-[#E2E8F0] py-2 first:border-0">
             <div><div className="font-black">{CERT_LABEL[c.kind] ?? c.kind}{c.title ? `: ${c.title}` : ""} · {c.serial_no}</div>
               <div className="muted text-sm">{d(c.issued_on)}{c.profiles ? ` · by ${c.profiles.full_name}` : ""}{c.override_by ? ` · issued with ${rupees(Number(c.dues_paisa))} due` : ""}</div></div>
             <div className="flex gap-2">
-              <Link href={`/print/certificate/${id}?cert=${c.id}`} target="_blank" className="btn-ghost" style={{ minHeight: 36 }}>Print</Link>
-              <Link href={`/print/certificate/${id}?cert=${c.id}&lang=ur`} target="_blank" className="btn-ghost" style={{ minHeight: 36 }}>اردو</Link>
+              <Link href={`/print/certificate/${id}?cert=${c.id}`} target="_blank" className="btn-ghost" style={{ minHeight: 48 }}>Print</Link>
+              <Link href={`/print/certificate/${id}?cert=${c.id}&lang=ur`} target="_blank" className="btn-ghost" style={{ minHeight: 48 }}>اردو</Link>
             </div>
           </div>
         ))}

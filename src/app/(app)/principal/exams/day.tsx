@@ -5,7 +5,7 @@ import { pct, shortDate, time, todayPK } from "@/lib/format";
 import { Stats, Stat, Empty, Row, Chips, Bar } from "@/components/ilm";
 import { saveBoardResult, saveBoardTarget, setInvigilator } from "./actions";
 
-const sm = { minHeight: 36, padding: "0 12px", fontSize: 12 } as const;
+const sm = { minHeight: 48, padding: "0 12px", fontSize: 15 } as const;
 type Paper = { id: string; exam_id: string; class_id: string; subject_id: string; paper_date: string; starts_at: string | null; ends_at: string | null; invigilator_id: string | null; classes: { name: string }; subjects: { name: string }; exams: { name: string } };
 
 // ================= Exam day =================
@@ -85,7 +85,7 @@ export async function ExamDayTab({ date, roomId }: { date?: string; roomId?: str
                 <div className="mt-3 grid gap-1.5" style={{ gridTemplateColumns: "repeat(8, minmax(0, 1fr))" }}>
                   {seats.map((st, i) => <div key={i} className="rounded-[8px] py-2 text-center text-[11px] font-black" style={{ background: st.absent ? "#fee2e2" : COL[st.cls % COL.length], color: st.absent ? "#b91c1c" : "#1f2937" }}>{st.absent ? "Absent" : st.label}</div>)}
                 </div>
-                <div className="mt-2 flex flex-wrap gap-3 text-[12px] font-extrabold">{classIds.map((c, i) => <span key={c} className="flex items-center gap-1.5"><span className="h-3 w-3 rounded" style={{ background: COL[i % COL.length] }} />{P.find((p) => p.class_id === c)?.classes.name}</span>)}<span className="flex items-center gap-1.5"><span className="h-3 w-3 rounded bg-[#fee2e2]" />Absent</span></div>
+                <div className="mt-2 flex flex-wrap gap-3 text-[12px] font-extrabold">{classIds.map((c, i) => <span key={c} className="flex items-center gap-1.5"><span className="h-3 w-3 rounded" style={{ background: COL[i % COL.length] }} />{P.find((p) => p.class_id === c)?.classes.name}</span>)}<span className="flex items-center gap-1.5"><span className="h-3 w-3 rounded bg-[#DC2626]" />Absent</span></div>
                 {kids.length > hall.capacity! && <p className="muted mt-1 text-[12px]">{kids.length - hall.capacity!} more students need another hall.</p>}
               </>
             )}
@@ -99,7 +99,7 @@ export async function ExamDayTab({ date, roomId }: { date?: string; roomId?: str
                 <form key={p.id} action={setInvigilator}><Row>
                   <input type="hidden" name="paper_id" value={p.id} /><input type="hidden" name="back" value={back} />
                   <span className="min-w-[180px] flex-1 font-bold">{p.subjects.name} · {p.classes.name}<span className="muted block text-[12px]">{time(p.starts_at)}{p.ends_at ? `–${time(p.ends_at)}` : ""}</span></span>
-                  <select className="input w-48" style={{ minHeight: 36 }} name="invigilator_id" defaultValue={inv ?? ""} aria-label="Invigilator">
+                  <select className="input w-48" style={{ minHeight: 48 }} name="invigilator_id" defaultValue={inv ?? ""} aria-label="Invigilator">
                     <option value="">Choose</option>{(staff ?? []).map((s) => <option key={s.id} value={s.id}>{s.full_name}{leaveSet.has(s.id) ? " (on leave)" : teachesPaper(s.id, p) ? " (teaches it)" : ""}</option>)}
                   </select>
                   <span className={`tagx ${bad[1]}`}>{bad[0]}</span>

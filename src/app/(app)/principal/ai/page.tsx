@@ -82,7 +82,7 @@ export default async function PrincipalAiTools({ searchParams }: { searchParams:
         <div className="grid flex-[1_1_320px] grid-cols-2 gap-2.5">
           {[[checked ? `${Math.round((checked * 8) / 60)} hrs` : "0 hrs", "teacher time saved this month"], [`${onCount} on`, `of ${AI_FEATURES.length} features`],
             [`$${cost.toFixed(2)}`, "AI cost this month"], [budget ? `$${spent.toFixed(2)} / $${budget}` : "No limit set", "spent today / daily limit"]].map(([v, l]) => (
-            <div key={l} className="rounded-[14px] border-2 border-[#e5e7eb] p-3"><div className="text-[20px] font-black">{v}</div><div className="muted text-[12px]">{l}</div></div>
+            <div key={l} className="rounded-[14px] border-2 border-[#CBD5E1] p-3"><div className="text-[20px] font-black">{v}</div><div className="muted text-[12px]">{l}</div></div>
           ))}
         </div>
       </section>
@@ -94,7 +94,7 @@ export default async function PrincipalAiTools({ searchParams }: { searchParams:
         <div className="grid min-w-0 flex-[3_1_520px] gap-3" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(210px, 1fr))" }}>
           {feats.map((f) => (
             <Link key={f.id} href={`/principal/ai?${new URLSearchParams({ ...(cat !== "all" ? { cat } : {}), sel: f.id })}`} scroll={false} aria-current={f.id === sel?.id ? "true" : undefined}
-              className={`card flex flex-col gap-1.5 ${f.id === sel?.id ? "!border-[#7dd3fc] !bg-[#f0f9ff] !shadow-[0_4px_0_#7dd3fc]" : "hover:border-[#cbd5e1]"}`}>
+              className={`card flex flex-col gap-1.5 ${f.id === sel?.id ? "!border-[#2563EB] !bg-white !shadow-[0_4px_0_#2563EB]" : "hover:border-[#cbd5e1]"}`}>
               <div className="flex items-center justify-between"><span className={`ilm-tile ${f.tile} font-black`}>{f.name[0]}</span>
                 <span className={`tagx ${on(f.id) ? "g" : "v"}`}>{on(f.id) ? "On" : "Off"}</span></div>
               <span className="font-black">{f.name}</span><span className="muted text-[13px]">{f.short}</span><span className="text-[12px] font-extrabold text-[#15803d]">{f.win}</span>

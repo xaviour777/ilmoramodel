@@ -9,7 +9,7 @@ import { computeGaps } from "./views";
 import { addNewSubjectToSection, addRoom, assignRoom, removeRoom, saveBellSchedule, saveOverhead, saveSubjectTeacher, saveSyllabusPlan } from "./actions";
 import { autoFillSection, confirmTimetable, sendTimetableForReview } from "../actions";
 
-const sm = { minHeight: 36, padding: "0 12px", fontSize: 12 } as const;
+const sm = { minHeight: 48, padding: "0 12px", fontSize: 15 } as const;
 const p = (v: number | null) => (v == null ? "—" : pct(v));
 const DAY = 864e5;
 type Sec = School["sections"][number];
@@ -98,7 +98,7 @@ export async function SectionsMode({ secId, lvm, wsTab, sf }: { secId?: string; 
         </div>
         <div className="mt-3"><Chips label="Show level" current={lv} items={[{ id: "all", label: "All" }, ...LEVELS.filter((l) => s.classes.some((c) => c.lvl === l.id)).map((l) => ({ id: l.id, label: l.label }))].map((x) => ({ ...x, href: href({ lvm: x.id === "all" ? undefined : x.id, sec: undefined }) }))} /></div>
         {shown.length === 0 ? (
-          <div className="mt-3 rounded-[14px] border-2 border-[#fcd34d] bg-[#fffbeb] p-3"><div className="font-black">No sections at this level yet</div>
+          <div className="mt-3 rounded-[14px] border-2 border-[#F97316] bg-white p-3"><div className="font-black">No sections at this level yet</div>
             <div className="muted text-[13px]">This campus has no classes at this level. Pick another campus at the top, or add Class 11 groups (FSc, ICS, FA, I.Com) or a BS program from &ldquo;Add class or program&rdquo; below.{notStarted.filter((c) => c.lvl === lv).length ? ` Not started: ${notStarted.filter((c) => c.lvl === lv).map(classTitle).join(", ")}.` : ""}</div></div>
         ) : (
           <div className="mt-3 overflow-x-auto">
@@ -121,14 +121,14 @@ export async function SectionsMode({ secId, lvm, wsTab, sf }: { secId?: string; 
                 const sc = s.score(x);
                 return (
                   <Link key={x.id} href={href({ sec: x.id, lvm: lv === "all" ? undefined : lv })} scroll={false} aria-current={x.id === sel?.id ? "true" : undefined}
-                    className={`flex items-center gap-2 rounded-[12px] border-2 px-2 py-1.5 text-[14px] font-extrabold ${x.id === sel?.id ? "border-[#7dd3fc] bg-[#e0f2fe] text-[#0369a1]" : "border-transparent hover:bg-[#f1f5f9]"}`}>
+                    className={`flex items-center gap-2 rounded-[12px] border-2 px-2 py-1.5 text-[14px] font-extrabold ${x.id === sel?.id ? "border-[#14213D] bg-[#14213D] text-white" : "border-transparent hover:bg-[#f1f5f9]"}`}>
                     <span className="h-2.5 w-2.5 flex-none rounded-full" style={{ background: band(sc == null ? null : sc / 100, 0.88, 0.8, 0.72)[0] }} />
                     <span className="flex-1 truncate">{classTitle(x.cls).replace(/^Class /, "")}-{x.name}</span><span className="muted text-[12px]">{x.students}</span>
                   </Link>
                 );
               })}
               {notStarted.filter((c) => c.lvl === l.id).map((c) => (
-                <Link key={c.id} href={`/principal/classes?tab=classes&class=${c.id}`} className="flex items-center gap-2 px-2 py-1 text-[13px] font-bold text-[#6b7280]"><span className="h-2.5 w-2.5 rounded-full bg-[#e5e7eb]" />{classTitle(c)} · not started</Link>
+                <Link key={c.id} href={`/principal/classes?tab=classes&class=${c.id}`} className="flex items-center gap-2 px-2 py-1 text-[13px] font-bold text-[#475569]"><span className="h-2.5 w-2.5 rounded-full bg-[#e5e7eb]" />{classTitle(c)} · not started</Link>
               ))}
             </div>
           ))}
@@ -143,7 +143,7 @@ export async function SectionsMode({ secId, lvm, wsTab, sf }: { secId?: string; 
 function MapRow({ x, cells, on, href }: { x: Sec; cells: [string, [string, string], string][]; on: boolean; href: string }) {
   return (
     <>
-      <Link href={href} scroll={false} className={`truncate self-center text-[13px] font-black ${on ? "text-[#0369a1]" : ""}`}>{classTitle(x.cls)}-{x.name}</Link>
+      <Link href={href} scroll={false} className={`truncate self-center text-[13px] font-black ${on ? "text-[#2563EB]" : ""}`}>{classTitle(x.cls)}-{x.name}</Link>
       {cells.map(([v, [bg, fg], a]) => (
         <Link key={a} href={href} scroll={false} aria-label={`${classTitle(x.cls)}-${x.name} ${a} ${v}`} className="rounded-[10px] py-2 text-center text-[12px] font-black tabular-nums"
           style={{ background: bg, color: fg, outline: on ? "3px solid #0369a1" : "none" }}>{v}</Link>
@@ -174,14 +174,14 @@ async function Workspace({ s, x, more, wsTab, sf, href }: { s: School; x: Sec; m
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
         {[["t-g", "+", "Add student", "/principal/admissions"], ["t-b", "↗", "Promote class", `/principal/classes?tab=promote&section=${x.id}`], ["t-v", "⇄", "Move students", `/principal/classes?tab=move&from=${x.id}`],
           ["t-o", "T", "Assign teachers", href({ sec: x.id, ws: "teach" })], ["t-p", "@", "Message parents", "/principal/notices"], ["t-n", "P", "Print list", `/print/report-cards?section=${x.id}`]].map(([t, i, l, h]) => (
-          <Link key={l} href={h} className="flex flex-col items-center gap-1.5 rounded-[14px] border-2 border-[#e5e7eb] bg-white p-2.5 text-center text-[12px] font-extrabold shadow-[0_3px_0_#e5e7eb] hover:border-[#7dd3fc]">
+          <Link key={l} href={h} className="flex flex-col items-center gap-1.5 rounded-[14px] border-2 border-[#CBD5E1] bg-white p-2.5 text-center text-[12px] font-extrabold shadow-[0_3px_0_#e5e7eb] hover:border-[#2563EB]">
             <span className={`ilm-tile ${t} font-black`}>{i}</span>{l}</Link>
         ))}
       </div>
-      <nav className="flex flex-wrap gap-1 border-b-2 border-[#e5e7eb]">
+      <nav className="flex flex-wrap gap-1 border-b-2 border-[#CBD5E1]">
         {[["over", "Overview"], ["students", "Students"], ["teach", "Subjects & teachers"], ["tt", "Timetable"], ["syl", "Syllabus"], ["results", "Results"], ["money", "Fees"]].map(([id, l]) => (
           <Link key={id} href={href({ sec: x.id, ws: id })} scroll={false} aria-current={id === tab ? "page" : undefined}
-            className={`-mb-0.5 border-b-4 px-3 py-2 text-[14px] font-black ${id === tab ? "border-[#38bdf8] text-[#0369a1]" : "border-transparent text-[#6b7280]"}`}>{l}</Link>
+            className={`-mb-0.5 border-b-4 px-3 py-2 text-[14px] font-black ${id === tab ? "border-[#38bdf8] text-[#2563EB]" : "border-transparent text-[#475569]"}`}>{l}</Link>
         ))}
       </nav>
       {tab === "over" && <Overview s={s} x={x} more={more} />}
@@ -214,11 +214,11 @@ async function Overview({ s, x, more }: { s: School; x: Sec; more: Awaited<Retur
   return (
     <div className="flex flex-wrap items-start gap-4">
       <div className="grid min-w-0 flex-[3_1_380px] gap-2.5" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(150px, 1fr))" }}>
-        {kp.map(([l, v, n]) => <div key={l} className="rounded-[14px] border-2 border-[#e5e7eb] p-3"><div className="kick">{l}</div><div className="text-[22px] font-black tabular-nums">{v}</div><div className="muted text-[12px]">{n}</div></div>)}
+        {kp.map(([l, v, n]) => <div key={l} className="rounded-[14px] border-2 border-[#CBD5E1] p-3"><div className="kick">{l}</div><div className="text-[22px] font-black tabular-nums">{v}</div><div className="muted text-[12px]">{n}</div></div>)}
       </div>
       <div className="flex min-w-0 flex-[2_1_260px] flex-col gap-3">
         <Insight title="What to do this week">{todo.length ? <ol className="ml-5 list-decimal">{todo.slice(0, 4).map((t) => <li key={t}>{t}</li>)}</ol> : "Nothing urgent: every number is in a healthy range."}</Insight>
-        <div className="rounded-[14px] border-2 border-[#e5e7eb] p-3"><div className="kick">Seats</div><div className="text-[22px] font-black">{x.students} / {x.capacity ?? "—"}</div>
+        <div className="rounded-[14px] border-2 border-[#CBD5E1] p-3"><div className="kick">Seats</div><div className="text-[22px] font-black">{x.students} / {x.capacity ?? "—"}</div>
           <Bar value={x.capacity ? x.students / x.capacity : 0} color={x.capacity && x.students >= x.capacity ? "#ef4444" : "#16a34a"} />
           <div className="muted mt-1 text-[12px]">{boys} boys · {girls} girls{x.students - boys - girls ? ` · ${x.students - boys - girls} not recorded` : ""}</div></div>
       </div>
@@ -284,9 +284,9 @@ async function Teach({ s, x, more, back }: { s: School; x: Sec; more: Awaited<Re
             <Row>
               <input type="hidden" name="section_id" value={x.id} /><input type="hidden" name="back" value={back} />
               {r.subject_id ? <><input type="hidden" name="subject_id" value={r.subject_id} /><span className="w-36 font-black">{sub?.name ?? "Subject"}</span></>
-                : <select className="input w-36" style={{ minHeight: 36 }} name="subject_id" required aria-label="Subject"><option value="">Add subject…</option>{s.subjects.filter((q) => !rows.some((r2) => r2.subject_id === q.id)).map((q) => <option key={q.id} value={q.id}>{q.name}</option>)}</select>}
-              <select className="input min-w-[150px] flex-1" style={{ minHeight: 36 }} name="teacher_id" defaultValue={r.teacher_id ?? ""} aria-label="Teacher"><option value="">No teacher</option>{teachers.map((t) => <option key={t.id} value={t.id}>{t.full_name}</option>)}</select>
-              <label className="flex items-center gap-1.5 text-[12px] font-bold">Periods/wk<input className="input w-16" style={{ minHeight: 36 }} type="number" min={0} max={60} name="periods_per_week" defaultValue={r.periods_per_week ?? ""} /></label>
+                : <select className="input w-36" style={{ minHeight: 48 }} name="subject_id" required aria-label="Subject"><option value="">Add subject…</option>{s.subjects.filter((q) => !rows.some((r2) => r2.subject_id === q.id)).map((q) => <option key={q.id} value={q.id}>{q.name}</option>)}</select>}
+              <select className="input min-w-[150px] flex-1" style={{ minHeight: 48 }} name="teacher_id" defaultValue={r.teacher_id ?? ""} aria-label="Teacher"><option value="">No teacher</option>{teachers.map((t) => <option key={t.id} value={t.id}>{t.full_name}</option>)}</select>
+              <label className="flex items-center gap-1.5 text-[12px] font-bold">Periods/wk<input className="input w-16" style={{ minHeight: 48 }} type="number" min={0} max={60} name="periods_per_week" defaultValue={r.periods_per_week ?? ""} /></label>
               {r.subject_id && <span className="muted w-32 text-[12px]">{got.get(r.subject_id) ?? 0} on timetable · load {load}</span>}
               {tag && <span className={`tagx ${tag[1]}`}>{tag[0]}</span>}
               <button className="btn-ghost" style={sm} type="submit">{r.subject_id ? "Save" : "Add"}</button>
@@ -298,7 +298,7 @@ async function Teach({ s, x, more, back }: { s: School; x: Sec; more: Awaited<Re
         <Row>
           <input type="hidden" name="section_id" value={x.id} /><input type="hidden" name="back" value={back} />
           <span className="w-36 text-[13px] font-black">Not in the list?</span>
-          <input className="input min-w-[150px] flex-1" style={{ minHeight: 36 }} name="name" required placeholder="New subject name, e.g. Arabic" aria-label="New subject name" />
+          <input className="input min-w-[150px] flex-1" style={{ minHeight: 48 }} name="name" required placeholder="New subject name, e.g. Arabic" aria-label="New subject name" />
           <button className="btn-ghost" style={sm} type="submit">Add new subject</button>
         </Row>
       </form>
@@ -356,9 +356,9 @@ async function Timetable({ s, x, more }: { s: School; x: Sec; more: Awaited<Retu
             <div key={n.n} className="flex items-center gap-2 py-1"><span className="w-28 truncate text-[13px] font-bold">{n.n}</span><div className="flex-1"><Bar value={n.got / n.want} color={n.got >= n.want ? "#16a34a" : n.got === 0 ? "#ef4444" : "#f59e0b"} /></div><span className="w-12 text-right text-[13px] font-black tabular-nums">{n.got}/{n.want}</span></div>
           ))}
         </div>
-        <div className="min-w-0 flex-[1_1_260px] rounded-[14px] border-2 border-[#e5e7eb] p-3 text-[13px]">
+        <div className="min-w-0 flex-[1_1_260px] rounded-[14px] border-2 border-[#CBD5E1] p-3 text-[13px]">
           <div className="font-black">How it works</div>
-          <p className="muted">&ldquo;Fill free periods&rdquo; places each subject teacher in empty periods and never books a teacher twice (the database refuses a clash). Red cells have no teacher or a teacher who isn&apos;t this subject&apos;s teacher. To set one period, use the <Link className="text-[#0369a1] underline" href={`/principal/classes?tab=timetable&section=${x.id}`}>full timetable editor</Link>.</p>
+          <p className="muted">&ldquo;Fill free periods&rdquo; places each subject teacher in empty periods and never books a teacher twice (the database refuses a clash). Red cells have no teacher or a teacher who isn&apos;t this subject&apos;s teacher. To set one period, use the <Link className="text-[#2563EB] underline" href={`/principal/classes?tab=timetable&section=${x.id}`}>full timetable editor</Link>.</p>
         </div>
       </div>
     </div>
@@ -405,9 +405,9 @@ async function Syllabus({ s, x, back }: { s: School; x: Sec; back: string }) {
               </div>
               <span className="w-28 text-[12px] font-bold">{r.plan ? `ch ${r.reached} of ${r.plan.chapters}` : `${r.entries} diary entr${r.entries === 1 ? "y" : "ies"}`}</span>
               {tag ? <span className={`tagx ${tag[1]}`}>{tag[0]}</span> : <span className="tagx">No plan</span>}
-              <input className="input w-16" style={{ minHeight: 34 }} type="number" min={1} name="chapters" defaultValue={r.plan?.chapters ?? ""} placeholder="ch." aria-label="Chapters" required />
-              <input className="input w-36" style={{ minHeight: 34 }} type="date" name="starts_on" defaultValue={r.plan?.starts_on ?? year?.starts_on ?? ""} aria-label="Start" required />
-              <input className="input w-36" style={{ minHeight: 34 }} type="date" name="ends_on" defaultValue={r.plan?.ends_on ?? year?.ends_on ?? ""} aria-label="Finish" required />
+              <input className="input w-16" style={{ minHeight: 48 }} type="number" min={1} name="chapters" defaultValue={r.plan?.chapters ?? ""} placeholder="ch." aria-label="Chapters" required />
+              <input className="input w-36" style={{ minHeight: 48 }} type="date" name="starts_on" defaultValue={r.plan?.starts_on ?? year?.starts_on ?? ""} aria-label="Start" required />
+              <input className="input w-36" style={{ minHeight: 48 }} type="date" name="ends_on" defaultValue={r.plan?.ends_on ?? year?.ends_on ?? ""} aria-label="Finish" required />
               <button className="btn-ghost" style={sm} type="submit">{r.plan ? "Save" : "Set plan"}</button>
             </Row>
           </form>
@@ -459,7 +459,7 @@ async function Money({ x }: { x: Sec }) {
   const { data: bal } = fams.length ? await supabase.from("family_balances").select("family_id, balance_paisa").in("family_id", fams).gt("balance_paisa", 0) : { data: [] };
   const cards = [["Billed this session", rupees(billed)], ["Collected", x.fees != null ? `${pct(x.fees)} · ${rupees(Math.round(billed * (x.fees ?? 0)))}` : "—"], ["Families with balance", `${(bal ?? []).length} of ${fams.length}`], ["Discounts", rupees(disc)]];
   if (!lines.length) return <Empty>No challans for this section this session.</Empty>;
-  return <div className="grid gap-2.5" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(170px, 1fr))" }}>{cards.map(([l, v]) => <div key={l} className="rounded-[14px] border-2 border-[#e5e7eb] p-3"><div className="kick">{l}</div><div className="text-[20px] font-black">{v}</div></div>)}</div>;
+  return <div className="grid gap-2.5" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(170px, 1fr))" }}>{cards.map(([l, v]) => <div key={l} className="rounded-[14px] border-2 border-[#CBD5E1] p-3"><div className="kick">{l}</div><div className="text-[20px] font-black">{v}</div></div>)}</div>;
 }
 
 // ================= Classrooms =================
@@ -567,7 +567,7 @@ export async function RoomsMode({ sort }: { sort?: string }) {
             <form key={x.id} action={assignRoom}><Row>
               <input type="hidden" name="section_id" value={x.id} />
               <span className="flex-1 font-bold">{classTitle(x.cls)}-{x.name} <span className="muted text-[12px]">({x.students})</span></span>
-              <select className="input w-40" style={{ minHeight: 34 }} name="room_id" defaultValue={more.roomOf.get(x.id) ?? ""} aria-label="Room"><option value="">No room</option>{more.rooms.map((r) => <option key={r.id} value={r.id}>{r.name}{r.capacity ? ` (${r.capacity})` : ""}</option>)}</select>
+              <select className="input w-40" style={{ minHeight: 48 }} name="room_id" defaultValue={more.roomOf.get(x.id) ?? ""} aria-label="Room"><option value="">No room</option>{more.rooms.map((r) => <option key={r.id} value={r.id}>{r.name}{r.capacity ? ` (${r.capacity})` : ""}</option>)}</select>
               <button className="btn-ghost" style={sm} type="submit">Assign</button>
             </Row></form>
           ))}
@@ -608,7 +608,7 @@ export async function BellsMode({ kind }: { kind?: string }) {
       <div className="card flex min-w-0 flex-[3_1_520px] flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="h2">Bell timings</h2><span className="tagx g">In use: {active?.name ?? "none"}</span></div>
         <Chips label="Schedule" current={k} items={KINDS.map(([id, label]) => ({ id, label, href: `/principal/classes?tab=bells&kind=${id}` }))} />
-        {k === "exam" && <p className="rounded-[12px] bg-[#fffbeb] p-2.5 text-[13px] font-bold text-[#92400e]">On days with papers on the date sheet, the paper times below come from Exams. This schedule covers the rest of the exam day.</p>}
+        {k === "exam" && <p className="rounded-[12px] bg-white p-2.5 text-[13px] font-bold text-[#92400e]">On days with papers on the date sheet, the paper times below come from Exams. This schedule covers the rest of the exam day.</p>}
         <form action={saveBellSchedule} className="flex flex-col gap-3">
           <input type="hidden" name="kind" value={k} />
           <div className="grid gap-2.5" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(120px, 1fr))" }}>
@@ -631,7 +631,7 @@ export async function BellsMode({ kind }: { kind?: string }) {
         <div>
           <div className="kick mb-1">The day{prof ? ` · ${prof.name}` : ""}</div>
           {(periods ?? []).length === 0 ? <Empty>Not set yet. Fill in the numbers above and save: the times are worked out for you.</Empty> : (periods ?? []).map((q) => (
-            <Row key={q.sort + q.name} className={q.kind === "break" ? "rounded-xl bg-[#fff7ed] px-2" : q.kind === "assembly" ? "rounded-xl bg-[#f5f3ff] px-2" : ""}>
+            <Row key={q.sort + q.name} className={q.kind === "break" ? "rounded-xl bg-white px-3 shadow-[inset_7px_0_0_#F97316]" : q.kind === "assembly" ? "rounded-xl bg-white px-3 shadow-[inset_7px_0_0_#7C3AED]" : ""}>
               <span className="w-32 font-black tabular-nums">{time(q.starts_at)} – {time(q.ends_at)}</span><span className="flex-1 font-bold">{q.name}</span><span className="kick">{mins(q.starts_at, q.ends_at)} min</span>
             </Row>
           ))}
@@ -646,7 +646,7 @@ export async function BellsMode({ kind }: { kind?: string }) {
           <p className="muted mt-1 text-[12px]">Winter, summer and Ramadan switch on their &ldquo;use from&rdquo; date the next time this page or the timetable opens.</p>
         </div>
         <Insight title="Good to know">Changing timings keeps every section&apos;s timetable: period 1 stays period 1, only the clock times move.</Insight>
-        <div className="card" style={{ background: "#fffbeb", borderColor: "#fcd34d" }}>
+        <div className="card" style={{ background: "#ffffff", borderColor: "#fcd34d" }}>
           <div className="font-black">Date sheets are in Exams</div>
           {(papers ?? []).length ? (papers as unknown as { paper_date: string; starts_at: string | null; ends_at: string | null; subjects: { name: string } | null; classes: { name: string } | null }[]).map((q, i) => (
             <div key={i} className="text-[13px] font-bold">{shortDate(q.paper_date)} · {q.subjects?.name} · {q.classes?.name} · {time(q.starts_at)}{q.ends_at ? `–${time(q.ends_at)}` : ""}</div>

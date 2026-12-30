@@ -60,17 +60,17 @@ export default async function SignupRequests({ searchParams }: { searchParams: P
               </div>
               <form action={approveSignup} className="flex flex-wrap items-center gap-2">
                 <input type="hidden" name="request_id" value={r.id} />
-                <select className="input" style={{ minHeight: 38, maxWidth: 260 }} name="student_id" required defaultValue="" aria-label={`Child for ${r.full_name}`}>
+                <select className="input" style={{ minHeight: 48, maxWidth: 260 }} name="student_id" required defaultValue="" aria-label={`Child for ${r.full_name}`}>
                   <option value="" disabled>{list.length ? "Pick the child" : "No match: add the child first"}</option>
                   {list.map((k) => <option key={k.id} value={k.id} disabled={r.kind === "student" && !!k.profile_id}>
                     {k.full_name} · {k.sections?.classes.name}-{k.sections?.name}{k.roll_no ? ` · roll ${k.roll_no}` : ""}{k.families ? ` · ${k.families.name}` : ""}{r.kind === "student" && k.profile_id ? " (has login)" : ""}</option>)}
                 </select>
-                <button className="btn" style={{ minHeight: 38, padding: "0 14px" }} type="submit" disabled={!list.length}>Approve</button>
+                <button className="btn" style={{ minHeight: 48, padding: "0 14px" }} type="submit" disabled={!list.length}>Approve</button>
               </form>
               <form action={rejectSignup} className="flex items-center gap-2">
                 <input type="hidden" name="request_id" value={r.id} />
-                <input className="input w-36" style={{ minHeight: 38 }} name="note" placeholder="Reason (optional)" aria-label="Reason" />
-                <button className="btn-ghost" style={{ minHeight: 38, padding: "0 12px", color: "#b91c1c" }} type="submit">Turn down</button>
+                <input className="input w-36" style={{ minHeight: 48 }} name="note" placeholder="Reason (optional)" aria-label="Reason" />
+                <button className="btn-ghost" style={{ minHeight: 48, padding: "0 12px", color: "#b91c1c" }} type="submit">Turn down</button>
               </form>
             </Row>
           );
