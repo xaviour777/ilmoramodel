@@ -304,18 +304,36 @@ export async function addStaff(f: FormData) {
   // Non-Teaching Staff is stored as teacher with staff_category non_teaching (no login).
   const picked = str(f, "role");
   const role = ["teacher", "non_teaching", "accountant", "principal"].includes(picked) ? (picked === "non_teaching" ? "teacher" : picked) : "teacher";
-  const { data, error } = await supabase.from("profiles").insert({
-    campus_id: me.campus_id, role, full_name: str(f, "full_name"),
-    phone: str(f, "phone") || null, email: str(f, "email") || null,
-  }).select("id").single();
-  if (error || !data) return back("/principal/staff", error?.message ?? "Could not add.");
-  await supabase.from("staff_details").upsert(
-    { profile_id: data.id, campus_id: me.campus_id, staff_category: picked === "non_teaching" ? "non_teaching" : "teaching" },
-    { onConflict: "profile_id" },
-  );
-  // straight to their record, to fill CNIC, education and salary
-  revalidatePath("/principal/staff");
-  redirect(`/principal/staff/${data.id}?saved=new`);
+  const fullName = str(f, "full_name");
+  const phone = str(f, "phone") || null;
+  const email = str(f, "email").toLowerCase() || null;
+  if (!fullName) return back("/principal/staff", "Write the full name first, then press Add again.");
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return back("/principal/staff", "That email does not look right. Check it and press Add again.");
+  try {
+    // Friendly duplicate check: same mobile or email already on a staff record.
+    if (phone || email) {
+      const { data: dup } = await supabase.from("profiles").select("id, full_name, phone, email")
+        .eq("campus_id", me.campus_id).in("role", ["principal", "teacher", "accountant"]).eq("is_active", true);
+      const hit = (dup ?? []).find((x) => (phone && x.phone === phone) || (email && (x.email ?? "").toLowerCase() === email));
+      if (hit) return back("/principal/staff", `${hit.full_name} already has this ${phone && hit.phone === phone ? "mobile number" : "email"}. Open their record instead of adding again.`);
+    }
+    const { data, error } = await supabase.from("profiles").insert({
+      campus_id: me.campus_id, role, full_name: fullName, phone, email,
+    }).select("id").single();
+    if (error || !data) return back("/principal/staff", `Could not add ${fullName}. ${error?.message ?? "Please try again."}`);
+    const { error: catError } = await supabase.from("staff_details").upsert(
+      { profile_id: data.id, campus_id: me.campus_id, staff_category: picked === "non_teaching" ? "non_teaching" : "teaching" },
+      { onConflict: "profile_id" },
+    );
+    // straight to their record, to fill CNIC, education and salary
+    revalidatePath("/principal/staff");
+    if (catError) redirect(`/principal/staff/${data.id}?error=${encodeURIComponent(`Added, but the Teaching or Non-Teaching category could not be saved: ${catError.message}`)}`);
+    redirect(`/principal/staff/${data.id}?saved=new`);
+  } catch (e) {
+    // redirect() throws on purpose in Next.js; let those through.
+    if (e && typeof e === "object" && "digest" in e && String((e as { digest?: unknown }).digest).startsWith("NEXT_REDIRECT")) throw e;
+    return back("/principal/staff", `Could not add ${fullName}. ${e instanceof Error ? e.message : "Please try again."}`);
+  }
 }
 
 // ---------- Admissions (principal and front office) ----------

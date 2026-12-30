@@ -30,13 +30,15 @@ export async function saveStaffBasic(f: FormData) {
     full_name: str(f, "full_name"), phone: str(f, "phone") || null, email: str(f, "email") || null,
     ...(role ? { role } : {}), is_active: f.get("is_active") === "on",
   }).eq("id", id);
+  let catError: string | undefined;
   if (!error && role) {
-    await supabase.from("staff_details").upsert(
+    const res = await supabase.from("staff_details").upsert(
       { profile_id: id, campus_id: me.campus_id, staff_category: picked === "non_teaching" ? "non_teaching" : "teaching" },
       { onConflict: "profile_id" },
     );
+    catError = res.error?.message;
   }
-  go(`/principal/staff/${id}`, error?.message, "basic");
+  go(`/principal/staff/${id}`, error?.message ?? (catError ? `Saved, but the Teaching or Non-Teaching category could not be saved: ${catError}` : undefined), "basic");
 }
 
 export async function saveStaffDetails(f: FormData) {

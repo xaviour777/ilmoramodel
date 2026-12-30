@@ -137,7 +137,7 @@ export default async function StaffPage({ searchParams }: { searchParams: Promis
               {uncovered.length === 0 ? <Empty>{awayIds.size ? "Nobody on leave has a period today." : "No teacher is on leave today."}</Empty> : (
                 <Insight title="Cover">
                   {coverIdeas.length === 0 ? `All ${uncovered.length} periods of teachers on leave are covered.`
-                    : `${coverIdeas.length} period${coverIdeas.length === 1 ? "" : "s"} still need cover. ${coverIdeas.slice(0, 3).map(({ s, free }) => `${s.periods.name} ${s.sections.classes.name}-${s.sections.name}: ${free.length ? free.slice(0, 2).map((t) => t.full_name).join(" or ") + " free" : "nobody free"}`).join("; ")}.`}
+                    : `${coverIdeas.length} period${coverIdeas.length === 1 ? "" : "s"} still need cover. ${coverIdeas.slice(0, 3).map(({ s, free }) => `${s.periods?.name ?? "Period"} ${s.sections?.classes?.name ?? "Class"}-${s.sections?.name ?? ""}: ${free.length ? free.slice(0, 2).map((t) => t.full_name).join(" or ") + " free" : "nobody free"}`).join("; ")}.`}
                 </Insight>
               )}
               {uncovered.map((s) => {
@@ -148,10 +148,10 @@ export default async function StaffPage({ searchParams }: { searchParams: Promis
                   <form key={s.id} action={assignSubstitute}>
                     <Row>
                       <input type="hidden" name="slot_id" value={s.id} /><input type="hidden" name="date" value={today} /><input type="hidden" name="absent_teacher_id" value={s.teacher_id ?? ""} />
-                      <b className="w-12 text-[13px] tabular-nums">{time(s.periods.starts_at)}</b>
+                      <b className="w-12 text-[13px] tabular-nums">{s.periods?.starts_at ? time(s.periods.starts_at) : ""}</b>
                       <div className="min-w-28 flex-1">
-                        <div className="font-black">{s.sections.classes.name}-{s.sections.name} {s.subjects.name}</div>
-                        <div className="muted text-[12px]">{s.periods.name} · {nameOf.get(s.teacher_id!) ?? ""} · {current ? "covered" : "needs cover"}</div>
+                        <div className="font-black">{s.sections?.classes?.name ?? "Class"}-{s.sections?.name ?? ""} {s.subjects?.name ?? ""}</div>
+                        <div className="muted text-[12px]">{s.periods?.name ?? "Period"} · {nameOf.get(s.teacher_id!) ?? ""} · {current ? "covered" : "needs cover"}</div>
                       </div>
                       <select className="input w-40" style={{ minHeight: 48 }} name="substitute_id" defaultValue={current ?? ""} aria-label="Substitute teacher">
                         <option value="">Pick a free teacher</option>
