@@ -12,7 +12,24 @@ const back = (error?: string, ok?: string): never => {
   redirect(`/settings/year${ok ? `?saved=${ok}` : ""}`);
 };
 const admin = () => requireRole("principal", "owner");
-const isDate = (d: string) => /^\d{4}-\d{2}-\d{2}$/.test(d);
+
+// Accept yyyy-mm-dd (date inputs), mm/dd/yyyy and dd/mm/yyyy (typed dates).
+// Returns yyyy-mm-dd or "" when the value is not a real calendar date.
+function parseDate(raw: string): string {
+  const v = raw.trim();
+  let y = 0, m = 0, d = 0;
+  const iso = v.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+  const slash = v.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/);
+  if (iso) { y = +iso[1]; m = +iso[2]; d = +iso[3]; }
+  else if (slash) {
+    const a = +slash[1], b = +slash[2];
+    y = +slash[3];
+    if (a > 12 && b <= 12) { d = a; m = b; } else { m = a; d = b; }
+  } else return "";
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== m - 1 || dt.getUTCDate() !== d) return "";
+  return `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+}
 
 // only one session can be current, so the old one is switched off first
 async function makeCurrent(supabase: Awaited<ReturnType<typeof createClient>>, id: string) {
@@ -24,8 +41,11 @@ async function makeCurrent(supabase: Awaited<ReturnType<typeof createClient>>, i
 export async function addSession(f: FormData) {
   const me = await admin();
   const supabase = await createClient();
-  const [starts, ends] = [str(f, "starts_on"), str(f, "ends_on")];
-  if (!str(f, "name") || !isDate(starts) || !isDate(ends) || ends <= starts) back("Give the year a name, and an end date after the start date.");
+  const [starts, ends] = [parseDate(str(f, "starts_on")), parseDate(str(f, "ends_on"))];
+  if (!str(f, "name")) back("Give the year a name, like 2027.");
+  if (!starts) back("Pick the session start date.");
+  if (!ends) back("Pick the session end date.");
+  if (ends <= starts) back("The session end date must be after the start date.");
   const { data, error } = await supabase.from("academic_sessions")
     .insert({ campus_id: me.campus_id, name: str(f, "name"), starts_on: starts, ends_on: ends }).select("id").single();
   if (error || !data) back(error?.message ?? "Could not save.");
@@ -41,20 +61,47 @@ export async function setCurrentSession(f: FormData) {
 export async function addTerm(f: FormData) {
   const me = await admin();
   const supabase = await createClient();
-  const [starts, ends] = [str(f, "starts_on"), str(f, "ends_on")];
-  if (!str(f, "name") || !isDate(starts) || !isDate(ends) || ends < starts) back("Give the term a name and its dates.");
-  const { count } = await supabase.from("terms").select("id", { count: "exact", head: true }).eq("session_id", str(f, "session_id"));
+  const name = str(f, "name");
+  const starts = parseDate(str(f, "starts_on"));
+  const ends = parseDate(str(f, "ends_on"));
+  // Keep what was typed so the form refills instead of resetting.
+  const keep = `&term_name=${encodeURIComponent(name)}&term_starts=${encodeURIComponent(starts)}&term_ends=${encodeURIComponent(ends)}`;
+  const fail = (msg: string): never => redirect(`/settings/year?error=${encodeURIComponent(msg)}${keep}#terms`);
+  if (!name) fail("Type the term name, like Second term.");
+  if (!starts) fail("Pick the term start date. The Starts box was empty or not a real date.");
+  if (!ends) fail("Pick the term end date. The Ends box was empty or not a real date.");
+  if (ends < starts) fail(`The end date is before the start date. Check both dates for ${name}.`);
+  const sessionId = str(f, "session_id");
+  if (!sessionId) fail("No session is current. Make a session current first, then add the term.");
+  const [{ data: session }, { data: existing }] = await Promise.all([
+    supabase.from("academic_sessions").select("name, starts_on, ends_on").eq("id", sessionId).maybeSingle(),
+    supabase.from("terms").select("id, name, starts_on, ends_on").eq("session_id", sessionId).order("starts_on"),
+  ]);
+  if (!session) fail("That session was not found. Refresh the page and try again.");
+  if (starts < session!.starts_on || ends > session!.ends_on) {
+    fail(`${name} must sit inside session ${session!.name} (${session!.starts_on} to ${session!.ends_on}). Check the dates.`);
+  }
+  const clash = (existing ?? []).find((t) => t.name.trim().toLowerCase() === name.toLowerCase());
+  if (clash) fail(`A term named ${clash.name} already exists in this session. Use a different name.`);
+  const overlap = (existing ?? []).find((t) => starts <= t.ends_on && ends >= t.starts_on);
+  if (overlap) fail(`${name} overlaps ${overlap.name} (${overlap.starts_on} to ${overlap.ends_on}). Pick dates in the gap.`);
   const { error } = await supabase.from("terms").insert({
-    campus_id: me.campus_id, session_id: str(f, "session_id"), name: str(f, "name"), starts_on: starts, ends_on: ends, sort: (count ?? 0) + 1,
+    campus_id: me.campus_id, session_id: sessionId, name, starts_on: starts, ends_on: ends, sort: 999,
   });
-  back(error?.message, "term");
+  if (error) fail(error.message);
+  // Renumber by start date so a middle term added later sits in the middle.
+  const { data: all } = await supabase.from("terms").select("id").eq("session_id", sessionId).order("starts_on");
+  for (let i = 0; i < (all ?? []).length; i++) {
+    await supabase.from("terms").update({ sort: i + 1 }).eq("id", all![i].id);
+  }
+  back(undefined, "term");
 }
 
 export async function deleteTerm(f: FormData) {
   await admin();
   const supabase = await createClient();
   const { count } = await supabase.from("exams").select("id", { count: "exact", head: true }).eq("term_id", str(f, "term_id"));
-  if (count) back("This term has exams in it, so it can't be removed.");
+  if (count) back("This term has exams in it, so it cannot be removed.");
   const { error } = await supabase.from("terms").delete().eq("id", str(f, "term_id"));
   back(error?.message, "term");
 }
