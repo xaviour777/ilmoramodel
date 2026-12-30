@@ -112,7 +112,7 @@ export default async function BulkFeeEntry({ searchParams }: { searchParams: Pro
     });
   }
   allRowsOut.sort((a, b) => a.sortKey.localeCompare(b.sortKey));
-  const rows: BulkRow[] = allRowsOut.map(({ sortKey: _sortKey, ...r }) => r);
+  const rows: BulkRow[] = allRowsOut.map(({ sortKey, ...r }) => { void sortKey; return r; });
   const totalOutstanding = rows.reduce((t, r) => t + r.outstanding_paisa, 0);
   const totalPaid = rows.reduce((t, r) => t + r.paid_paisa, 0);
   const where = section
