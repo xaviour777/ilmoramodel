@@ -5,7 +5,7 @@ import { shortDate } from "@/lib/format";
 import { DEFAULT_BANDS } from "@/lib/report-card";
 import { addSession, addTerm, deleteTerm, promoteStudents, saveGradingScale, setCurrentSession } from "./actions";
 
-type Search = { saved?: string; error?: string };
+type Search = { saved?: string; error?: string; term_name?: string; term_starts?: string; term_ends?: string };
 type Band = { grade: string; min: number };
 
 export default async function SchoolYearPage({ searchParams }: { searchParams: Promise<Search> }) {
@@ -33,6 +33,18 @@ export default async function SchoolYearPage({ searchParams }: { searchParams: P
     const inUp = secs.filter((x) => x.classes.sort === up);
     return (inUp.find((x) => x.name === s.name) ?? inUp[0])?.id ?? "";
   };
+  const sortedTerms = [...currentTerms].sort((a, b) => a.starts_on.localeCompare(b.starts_on));
+  let suggestedStart = current?.starts_on ?? "";
+  if (current) {
+    let cursor = current.starts_on;
+    for (const t of sortedTerms) {
+      if (t.starts_on > cursor) break;
+      const next = new Date(`${t.ends_on}T00:00:00Z`);
+      next.setUTCDate(next.getUTCDate() + 1);
+      cursor = next.toISOString().slice(0, 10);
+    }
+    suggestedStart = cursor <= current.ends_on ? cursor : current.starts_on;
+  }
   const bandText = (b: Band[]) => b.map((x) => `${x.grade} ${x.min}`).join(", ");
   const promoted = sp.saved?.startsWith("promoted-") ? sp.saved.slice(9) : null;
   const y = new Date().getFullYear();
@@ -78,7 +90,7 @@ export default async function SchoolYearPage({ searchParams }: { searchParams: P
           <h2 className="h2" style={{ fontSize: 24 }}>2. Terms{current ? ` in ${current.name}` : ""}</h2><p className="muted mt-1 text-[15px]">Exams are made inside a term, so add the terms before exam season.</p>
           {!current && <p className="muted">Make a session current first.</p>}
           {currentTerms.length === 0 && current && <p className="muted">No terms yet. Exams are made inside a term.</p>}
-          {currentTerms.map((t) => (
+          {sortedTerms.map((t) => (
             <form key={t.id} action={deleteTerm} className="row-box">
               <input type="hidden" name="term_id" value={t.id} />
               <div className="flex-1"><div className="font-extrabold">{t.name}</div><div className="muted text-xs">{shortDate(t.starts_on)} to {shortDate(t.ends_on)}</div></div>
@@ -89,9 +101,9 @@ export default async function SchoolYearPage({ searchParams }: { searchParams: P
             <form action={addTerm} className="flex flex-col gap-3">
               <input type="hidden" name="session_id" value={current.id} />
               <div className="grid grid-cols-3 gap-3">
-                <label className="field">Name<input className="input" name="name" required placeholder="First term" /></label>
-                <label className="field">Starts<input className="input" type="date" name="starts_on" required defaultValue={current.starts_on} /></label>
-                <label className="field">Ends<input className="input" type="date" name="ends_on" required /></label>
+                <label className="field">Name<input className="input" name="name" required placeholder="Second term" defaultValue={sp.term_name ?? ""} /></label>
+                <label className="field">Starts<input className="input" type="date" name="starts_on" required defaultValue={sp.term_starts || suggestedStart} /></label>
+                <label className="field">Ends<input className="input" type="date" name="ends_on" required defaultValue={sp.term_ends ?? ""} /></label>
               </div>
               <button className="btn-ghost self-start" type="submit">Add a term</button>
             </form>
