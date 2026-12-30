@@ -8,18 +8,18 @@ import { printSchool } from "@/lib/print-school";
 // a whole month of challans for a big school is a lot of rows
 export const maxDuration = 60;
 
-// Compact professional slip (Shahid, 2026-12-30): three copies side by side on
-// one A4 landscape sheet with cut lines — School, Parent and Bank/Office.
-// No wasted white space: each slip is only as tall as its content.
+// Two copies on one A4 portrait sheet (Shahid, 2026-12-30): Parent copy on
+// top, Office copy below, dashed cut line between. Each copy is a clear
+// bordered box filling its half of the page, so start and end are obvious.
 const PRINT_CSS = `
-@page { size: A4 landscape; margin: 0; }
+@page { size: A4 portrait; margin: 0; }
 @media print {
   .no-print { display: none !important; }
   .print-root { padding: 0 !important; background: #fff !important; }
   .sheet { box-shadow: none !important; margin: 0 !important; break-after: page; }
   * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }`;
-const COPIES = ["School copy", "Parent copy", "Bank / Office copy"];
+const COPIES = ["Parent Copy", "Office Copy"];
 const NAVY = "#14213D";
 const MAROON = "#7F1D2D";
 
@@ -138,7 +138,7 @@ export default async function PrintChallans({ searchParams }: { searchParams: Pr
     const cell: React.CSSProperties = { padding: "1.1mm 1.4mm", borderBottom: "0.4mm solid #d9dee7", verticalAlign: "top" };
     const num: React.CSSProperties = { ...cell, textAlign: "right", whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" };
     return (
-      <div key={copy} style={{ flex: 1, minWidth: 0, border: `0.5mm solid ${NAVY}`, borderRadius: "2mm", overflow: "hidden", display: "flex", flexDirection: "column", fontFamily: "Arial, Helvetica, sans-serif", color: "#111827" }}>
+      <div key={copy} style={{ flex: 1, minWidth: 0, height: "100%", boxSizing: "border-box", border: `0.7mm solid ${NAVY}`, borderRadius: "2mm", overflow: "hidden", display: "flex", flexDirection: "column", fontFamily: "Arial, Helvetica, sans-serif", color: "#111827" }}>
         {/* Header */}
         <div style={{ background: NAVY, color: "#fff", padding: "2.4mm 3mm", display: "flex", gap: "2.4mm", alignItems: "center" }}>
           {brand.logo ? (
@@ -148,29 +148,29 @@ export default async function PrintChallans({ searchParams }: { searchParams: Pr
             </span>
           ) : null}
           <div style={{ minWidth: 0, flex: 1 }}>
-            <div style={{ fontSize: "12.5pt", fontWeight: 900, lineHeight: 1.15 }}>{brand.name}</div>
+            <div style={{ fontSize: "17pt", fontWeight: 900, lineHeight: 1.15 }}>{brand.name}</div>
             <div style={{ fontSize: "8.5pt", opacity: 0.92 }}>{brand.campus}</div>
           </div>
           <div style={{ textAlign: "right" }}>
             <div style={{ fontSize: "8pt", fontWeight: 800, letterSpacing: "0.4mm", textTransform: "uppercase" }}>Fee Challan</div>
-            <div style={{ fontSize: "8pt", opacity: 0.92 }}>{copy}</div>
+            <div style={{ marginTop: "1.2mm", background: "#fff", color: NAVY, borderRadius: "99mm", padding: "1mm 3.4mm", fontSize: "11pt", fontWeight: 900, textTransform: "uppercase", letterSpacing: "0.3mm", whiteSpace: "nowrap" }}>{copy}</div>
           </div>
         </div>
         <div style={{ height: "1.4mm", background: MAROON }} />
         {/* Challan meta */}
-        <div style={{ display: "flex", justifyContent: "space-between", gap: "2mm", padding: "2mm 3mm 0", fontSize: "8.5pt" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", gap: "2mm", padding: "2.4mm 3.4mm 0", fontSize: "9.5pt" }}>
           <span>Challan No<br /><b style={{ fontSize: "10pt" }}>{inv.challan_no}</b></span>
           <span style={{ textAlign: "center" }}>Fee month<br /><b style={{ fontSize: "10pt" }}>{monthName}</b></span>
           <span style={{ textAlign: "right" }}>Due date<br /><b style={{ fontSize: "10pt", color: MAROON }}>{shortDate(inv.due_on)}</b></span>
         </div>
-        <div style={{ padding: "1.6mm 3mm 0", fontSize: "8.5pt" }}>
+        <div style={{ padding: "1.8mm 3.4mm 0", fontSize: "9.5pt" }}>
           Family: <b>{fam?.name}</b>{father ? <> · Father: <b>{father}</b></> : null}
           {fam?.phone ? <> · {maskPhone(fam.phone)}</> : null}
           {issued ? <> · Issued {issued}</> : null}
         </div>
         {/* Fee table */}
         <div style={{ padding: "2mm 3mm 0" }}>
-          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "8.5pt" }}>
+          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "9.5pt" }}>
             <thead>
               <tr style={{ background: "#eef1f6", color: NAVY }}>
                 <th style={{ ...cell, textAlign: "left" }}>Student · Class</th>
@@ -241,18 +241,24 @@ export default async function PrintChallans({ searchParams }: { searchParams: Pr
   return (
     <div style={{ background: "#e5e5e5", minHeight: "100vh", padding: "24px 0" }} className="print-root">
       <style>{PRINT_CSS}</style>
-      <div className="no-print mx-auto mb-4 flex items-center justify-between gap-3 px-2" style={{ maxWidth: "297mm" }}>
+      <div className="no-print mx-auto mb-4 flex items-center justify-between gap-3 px-2" style={{ maxWidth: "210mm" }}>
         <div className="text-sm">
-          {ok ? `${invoices.length} challans for ${monthName}. Print on A4 landscape — three copies per sheet, cut on the dashed lines.` : "Choose a month from Fees and challans."}
+          {ok ? `${invoices.length} challans for ${monthName}. Print on A4 portrait — Parent copy on top, Office copy below, cut on the dashed line.` : "Choose a month from Fees and challans."}
         </div>
         {invoices.length > 0 && <PrintButton />}
       </div>
       {invoices.map((inv) => (
         <div key={inv.id} className="sheet mx-auto bg-white shadow"
-          style={{ width: "297mm", minHeight: "210mm", padding: "6mm", display: "flex", gap: "5mm", boxSizing: "border-box" }}>
+          style={{ width: "210mm", height: "296mm", marginBottom: "6mm", padding: "6mm", display: "flex", flexDirection: "column", boxSizing: "border-box", overflow: "hidden" }}>
           {COPIES.map((copy, i) => (
-            <div key={copy} style={{ flex: 1, minWidth: 0, display: "flex", position: "relative" }}>
-              {i > 0 && <span aria-hidden="true" style={{ position: "absolute", left: "-2.7mm", top: 0, bottom: 0, borderLeft: "0.4mm dashed #9ca3af" }} />}
+            <div key={copy} style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>
+              {i > 0 && (
+                <div aria-hidden="true" style={{ display: "flex", alignItems: "center", gap: "3mm", margin: "2.2mm 0", color: "#6b7280", fontSize: "8pt", fontWeight: 700, letterSpacing: "0.4mm", textTransform: "uppercase" }}>
+                  <span style={{ flex: 1, borderTop: "0.5mm dashed #6b7280" }} />
+                  <span>✂ Cut here</span>
+                  <span style={{ flex: 1, borderTop: "0.5mm dashed #6b7280" }} />
+                </div>
+              )}
               {slip(inv, copy)}
             </div>
           ))}
