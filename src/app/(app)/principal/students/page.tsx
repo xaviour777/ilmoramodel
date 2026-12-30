@@ -1,3 +1,4 @@
+/* eslint-disable @next/next/no-img-element -- student photos come from the school photos bucket */
 import Link from "next/link";
 import { requireRole } from "@/lib/me";
 import { createClient } from "@/lib/supabase/server";
