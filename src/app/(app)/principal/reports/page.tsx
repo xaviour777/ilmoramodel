@@ -176,10 +176,10 @@ async function Ask({ run, error }: { run?: string; error?: string }) {
         <h2 className="h2">Ask about your school</h2>
         <p className="muted text-sm">Ask in English, Urdu or Roman Urdu. The answer comes from the Report Center, with only what you are allowed to see. Phone numbers and CNICs are never sent to the AI.</p>
         <form action={askReports} className="flex flex-col gap-2">
-          <textarea className="input min-h-24" name="question" required maxLength={400} defaultValue={cur?.question ?? ""} placeholder="e.g. Which families owe more than Rs 20,000? / Class 9 mein kitne bachay 5 din se zyada ghair hazir rahe is mahine?" />
+          <textarea className="input min-h-24" name="question" required maxLength={400} defaultValue={cur?.question ?? ""} placeholder="e.g. Which families owe more than Rs 20,000? / How many Class 9 students were absent more than 5 days this month?" />
           <div className="flex flex-wrap gap-2">
             <button className="btn" type="submit">Ask</button>
-            {["Who are the top 10 in the last exam?", "Is mahine fee kitni aayi, cash aur JazzCash?", "Which sections have not marked attendance?", "Kaun se bachay school chor gaye is saal?"].map((s) => (
+            {["Who are the top 10 in the last exam?", "How much fee came in this month, cash and JazzCash?", "Which sections have not marked attendance?", "Which students left the school this year?"].map((s) => (
               <button key={s} className="btn-ghost" name="suggest" value={s} type="submit" style={{ minHeight: 36, fontSize: 13 }}>{s}</button>
             ))}
           </div>

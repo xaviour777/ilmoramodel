@@ -66,8 +66,8 @@ export function recommendChannel(input: {
 
 export function feeReminderText(p: { familyName: string; balancePaisa: number; dueOn: string | null; campus: string }) {
   const due = p.dueOn ? ` Last date: ${shortDate(p.dueOn)}.` : "";
-  return `Assalam o Alaikum. ${p.campus}: ${p.familyName} ki fee ${rupees(p.balancePaisa)} baqi hai.${due} ` +
-    `Cash school counter par, ya JazzCash / Easypaisa se jama karwa dein. Shukriya.`;
+  return `Assalam o Alaikum. ${p.campus}: ${p.familyName} still has ${rupees(p.balancePaisa)} fee to pay.${due} ` +
+    `Please pay in cash at the school counter, or by JazzCash / Easypaisa. Thank you.`;
 }
 
 export const noticeText = (p: { title: string; body: string; campus: string }) => `${p.campus} notice: ${p.title}\n${p.body}`;

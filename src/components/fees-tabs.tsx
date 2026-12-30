@@ -7,7 +7,7 @@ type Current = "overview" | "bulk" | "childfees" | "dues" | "desk" | "setup" | "
 export function FeesTabs({ current, salaries }: { current: Current; salaries?: boolean }) {
   const main = [
     { id: "desk", label: "Collect fee", href: "/accounts" },
-    { id: "bulk", label: "Bulk entry", href: "/accounts/bulk-entry" },
+    { id: "bulk", label: "Bulk fee entry", href: "/accounts/bulk-entry" },
     { id: "childfees", label: "Children's fees", href: "/accounts/child-fees" },
     { id: "setup", label: "Challans", href: "/accounts/setup" },
     { id: "dues", label: "Outstanding", href: "/accounts/dues" },
@@ -25,7 +25,7 @@ export function FeesTabs({ current, salaries }: { current: Current; salaries?: b
   const tab = (t: { id: string; label: string; href: string }) => (
     <Link key={t.id} href={t.href} role="tab" aria-selected={t.id === current}
       className="inline-flex min-h-11 items-center rounded-xl border-2 bg-white px-4 text-sm font-black uppercase tracking-wide"
-      style={t.id === current ? { borderColor: "var(--blue-ring)", background: "var(--blue-soft)", color: "var(--blue-ink)" } : { borderColor: "var(--line)" }}>
+      style={t.id === current ? { borderColor: "#2563EB", background: "#2563EB", color: "#ffffff" } : { borderColor: "var(--line)" }}>
       {t.label}
     </Link>
   );

@@ -230,7 +230,7 @@ async function sendReceipt(supabase: Awaited<ReturnType<typeof createClient>>, m
     const due = Number(bal?.balance_paisa ?? 0);
     const mode = ({ cash: "Cash", jazzcash: "JazzCash", easypaisa: "Easypaisa" } as Record<string, string>)[p.mode] ?? p.mode;
     const date = new Date(p.received_at).toLocaleDateString("en-GB", { timeZone: "Asia/Karachi" });
-    const text = `${me.campus_name}: ${fam.name} se ${rupeesText(Number(p.amount_paisa))} fee ${mode} mein wusool hui (${date}). Receipt ${p.receipt_no ?? ""}. ${due > 0 ? `Baqi: ${rupeesText(due)}.` : "Ab koi fee baqi nahi."} Shukriya.`;
+    const text = `${me.campus_name}: received ${rupeesText(Number(p.amount_paisa))} fee from ${fam.name} by ${mode} (${date}). Receipt ${p.receipt_no ?? ""}. ${due > 0 ? `Still due: ${rupeesText(due)}.` : "Nothing is due now."} Thank you.`;
     const { error } = await supabase.from("messages").insert({
       campus_id: me.campus_id, family_id: fam.id, channel: "whatsapp", to_phone: mobilePK(fam.reminder_phone ?? fam.phone)!, body: text, kind: "receipt",
     });

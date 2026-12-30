@@ -34,7 +34,7 @@ export default async function TutorPage({ searchParams }: { searchParams: Promis
     <>
       <div>
         <h1 className="h1">Homework tutor</h1>
-        <p className="muted text-base">Jo sawal samajh na aaye, &quot;Samjhao&quot; dabao. Tutor jawab seedha nahi deta: pehle ishara, phir qadam, aur do koshishon ke baad poora tareeqa.</p>
+        <p className="muted text-base">Tap Explain on any question you do not understand. The tutor does not give the answer straight away: first a hint, then the steps, and the full method after two tries.</p>
       </div>
       {kids.length > 1 && (
         <div className="flex flex-wrap gap-2">{kids.map((k) => (
@@ -74,21 +74,21 @@ export default async function TutorPage({ searchParams }: { searchParams: Promis
               <button className="btn self-end" type="submit">Check my answers</button>
             </form>
           ) : session.stage === "DONE" ? (
-            <p className="muted">Ye homework mukammal. {session.practice_score != null && `Practice: ${session.practice_score}/5.`}</p>
+            <p className="muted">This homework is complete. {session.practice_score != null && `Practice: ${session.practice_score}/5.`}</p>
           ) : (
             <form action={sendTutorMessage} className="flex gap-2">
               <input type="hidden" name="session_id" value={session.id} />
               <input className="input flex-1" name="text" required maxLength={800} autoComplete="off"
-                placeholder={session.stage === "ANSWER" ? 'Apni copy mein likho, phir "practice" likho' : "Apni koshish yahan likho…"} />
-              <button className="btn" type="submit" disabled={used >= DAILY_MESSAGE_LIMIT}>Bhejo</button>
+                placeholder={session.stage === "ANSWER" ? 'Write it in your notebook, then write practice' : "Write your try here…"} />
+              <button className="btn" type="submit" disabled={used >= DAILY_MESSAGE_LIMIT}>Send</button>
             </form>
           )}
-          <p className="muted text-xs">Aaj: {used}/{DAILY_MESSAGE_LIMIT} messages. Ammi abbu ye chat dekh sakte hain.</p>
+          <p className="muted text-xs">Today: {used}/{DAILY_MESSAGE_LIMIT} messages. Your parents can see this chat.</p>
         </section>
       ) : (
         <section className="card">
-          <h2 className="h2">{kid.full_name} ka homework</h2>
-          {tasks.length === 0 && <p className="muted">Is hafte koi homework nahi mila.</p>}
+          <h2 className="h2">{kid.full_name}&apos;s homework</h2>
+          {tasks.length === 0 && <p className="muted">No homework found this week.</p>}
           {tasks.map((h) => {
             const s = sessions.find((x) => x.homework_id === h.id);
             return (
@@ -98,7 +98,7 @@ export default async function TutorPage({ searchParams }: { searchParams: Promis
                   <div className="muted text-xs">{h.subjects?.name ?? "General"} · due {shortDate(h.due_on)}{h.due_on < todayPK() ? " (past)" : ""}</div>
                 </div>
                 {s ? (
-                  <Link className="btn btn-ghost" href={`/student/tutor?child=${kid.id}&session=${s.id}`}>{s.stage === "DONE" ? "Dekho" : "Jari rakho"}</Link>
+                  <Link className="btn btn-ghost" href={`/student/tutor?child=${kid.id}&session=${s.id}`}>{s.stage === "DONE" ? "View" : "Continue"}</Link>
                 ) : (
                   <form action={startTutor} className="flex items-center gap-2">
                     <input type="hidden" name="student_id" value={kid.id} />
@@ -106,7 +106,7 @@ export default async function TutorPage({ searchParams }: { searchParams: Promis
                     <select className="input w-auto" name="language" defaultValue="ROMAN_URDU" aria-label="Language">
                       <option value="ROMAN_URDU">Urdu</option><option value="ENGLISH">English</option>
                     </select>
-                    <button className="btn" type="submit">Samjhao</button>
+                    <button className="btn" type="submit">Explain</button>
                   </form>
                 )}
               </div>

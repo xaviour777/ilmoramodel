@@ -191,14 +191,24 @@ export default async function PrincipalToday() {
       </div>
 
       <section>
-        <div className="flex flex-wrap items-center gap-2"><span className="rounded-full bg-[#191260] px-2.5 py-0.5 text-[11px] font-black tracking-wide text-white">PRINQO AI</span><span className="muted text-[13px]">{longDate}</span></div>
+        <div className="flex flex-wrap items-center gap-2"><span className="rounded-full bg-[#191260] px-2.5 py-0.5 text-[11px] font-black tracking-wide text-white">PRINQO AI</span>{me.campus_name && <span className="rounded-full bg-[#2563EB] px-3 py-1 text-[13px] font-black text-white">{me.campus_name}</span>}<span className="muted text-[13px]">{longDate}</span></div>
         <h1 className="h1 mt-1" style={{ fontSize: 30 }}>Assalamu Alaikum, {me.full_name}</h1>
         <p className="muted mt-0.5 text-[15px]">{todo.length ? `${todo.length} thing${todo.length === 1 ? "" : "s"} need${todo.length === 1 ? "s" : ""} you today.` : "Nothing urgent right now."} {sub}</p>
       </section>
 
 {/* Prinqo AI: today's tasks first, then staff, then the school report */}
       <section className="card">
-        <div className="mb-2.5 flex items-center justify-between"><h2 className="h2">Today&apos;s 3 tasks</h2>{todo.length > 3 && <span className="tagx y">{todo.length - 3} more below</span>}</div>
+        <div className="mb-2.5 flex flex-wrap items-center justify-between gap-3"><h2 className="h2">Today&apos;s 3 tasks</h2><span className="flex items-center gap-2.5">
+          <span className="relative flex h-[52px] w-[52px] flex-none items-center justify-center">
+            <svg aria-hidden="true" width="52" height="52" viewBox="0 0 52 52">
+              <circle cx="26" cy="26" r="22" fill="none" stroke="#e5e7eb" strokeWidth="6" />
+              <circle cx="26" cy="26" r="22" fill="none" stroke={todo.length ? "#F97316" : "#16A34A"} strokeWidth="6" strokeLinecap="round" strokeDasharray="138" strokeDashoffset={todo.length ? 34 : 0} transform="rotate(-90 26 26)" />
+            </svg>
+            <span className="absolute text-[16px] font-black">{todo.length ? todo.length : "✓"}</span>
+          </span>
+          <span className="text-[13px] leading-4 font-black">{todo.length ? <>{todo.length} task{todo.length === 1 ? "" : "s"}<br />left today</> : <>All done<br />for today</>}</span>
+          {todo.length > 3 && <span className="tagx y">{todo.length - 3} more below</span>}
+        </span></div>
         {todo.length === 0 && <p className="muted">All clear. Nothing is left to do today.</p>}
         <div className="flex flex-col gap-2">
           {todo.slice(0, 3).map((t, i) => (
@@ -209,6 +219,21 @@ export default async function PrincipalToday() {
             </Link>
           ))}
         </div>
+      </section>
+
+      {/* the few numbers that matter today */}
+      <section className="grid gap-3.5" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))" }}>
+        <Kp href="/principal/attendance" fg="#ea580c" d="M9 11l3 3 8-8M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"
+          label="Students present" value={markedToday ? pct(rateToday, 1) : "—"} change={attDelta} changeLabel={attDelta == null ? undefined : `${attDelta >= 0 ? "▲" : "▼"} ${Math.abs(attDelta * 100).toFixed(1)}%`}
+          sub={markedToday ? `${(markedToday - presentToday).toLocaleString("en-IN")} absent of ${total.toLocaleString("en-IN")}` : "No class has marked yet"} />
+        <Kp href="/principal/staff" fg="#0284c7" d="M3 7h18v13H3zM8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"
+          label="Staff present" value={staffMarked ? `${staffPresent}/${staffTotal}` : "—"} sub={staffMarked ? `${staffTotal - staffPresent} away today` : "Not marked yet today"} />
+        <Kp href="/accounts/day-close" fg="#16a34a" d="M2 7h20v12H2zM2 11h20"
+          label="Fees taken today" value={rupees(todayTotal)} sub={`${todayPays.length} receipt${todayPays.length === 1 ? "" : "s"}${claimCount ? ` · ${claimCount} online to confirm` : ""}`} />
+        <Kp href="/accounts?view=overview" fg="#db2777" d="M12 1v22M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"
+          label="This month's fees" value={due ? pct(feeRate) : "—"} sub={due ? `${rupees(outstanding)} still to come · ${owing.count ?? 0} families` : "No challans yet"} />
+        <Kp href="/accounts/dues" fg="#dc2626" d="M12 8v5M12 17h.01M3 12a9 9 0 1 0 18 0 9 9 0 0 0-18 0"
+          label={dues.campuses > 1 ? "Outstanding · all campuses" : "Outstanding"} value={rupees(dues.amount)} sub={`${dues.families} families${dues.campuses > 1 ? ` · ${dues.campuses} campuses` : ""} · tap to see who`} />
       </section>
 
       <section className="card">
@@ -227,7 +252,7 @@ export default async function PrincipalToday() {
         <div className="mb-2.5 flex items-center justify-between"><h2 className="h2">School report</h2><Link href="/principal/reports" className="text-[13px] font-extrabold text-[#0369a1]">Full report →</Link></div>
         <div className="grid gap-3.5" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))" }}>
           <div className="card">
-            <div className="text-[14px] font-black">📈 Attendance — last 7 school days</div>
+            <div className="text-[16px] font-black">📈 Attendance — last 7 school days</div>
             <p className="muted mt-0.5 text-[11.5px]">Monday to Friday only. Weekends are excluded, and a day nobody marked is shown as not marked — never as 0% or skipped.</p>
             <div className="mt-4 flex h-[96px] items-end gap-2">
               {last7.map((d) => (
@@ -246,7 +271,7 @@ export default async function PrincipalToday() {
           </div>
 
           <div className="card">
-            <div className="text-[14px] font-black">🏆 Class attendance today</div>
+            <div className="text-[16px] font-black">🏆 Class attendance today</div>
             {classBars.length ? classBars.map((c) => (
               <div key={c.name} className="mt-2.5">
                 <div className="flex justify-between text-[12.5px] font-extrabold"><span>{c.name}</span><span className={c.rate! < GOAL ? "text-[#b91c1c]" : ""}>{pct(c.rate!)} · {c.absent} absent</span></div>
@@ -256,7 +281,7 @@ export default async function PrincipalToday() {
           </div>
 
           <div className="card">
-            <div className="text-[14px] font-black">🎒 Admissions</div>
+            <div className="text-[16px] font-black">🎒 Admissions</div>
             <div className="mt-3 flex flex-col gap-1.5">
               {[{ label: "Inquiries", n: admBy("inquiry"), w: 100, bg: "#191260" }, { label: "In test / process", n: admBy("test"), w: 76, bg: "#2AADE3" }, { label: "Offer made", n: admBy("offered"), w: 55, bg: "#e8a13a" }].map((s) => (
                 <div key={s.label} className="flex items-center justify-between rounded-[12px] px-3 py-2 text-[13px] font-black text-white" style={{ width: `${s.w}%`, minWidth: 170, background: s.bg }}><span>{s.label}</span><span>{s.n}</span></div>
@@ -266,7 +291,7 @@ export default async function PrincipalToday() {
           </div>
 
           <div className="card">
-            <div className="text-[14px] font-black">💰 How fees came in today</div>
+            <div className="text-[16px] font-black">💰 How fees came in today</div>
             <div className="mt-3">
               <div className="text-[22px] font-black tabular-nums">{rupees(todayTotal)} <span className="muted text-[13px]">taken today</span></div>
               <div className="mt-2 flex h-4 overflow-hidden rounded-full bg-[#eef2f7]">
@@ -288,29 +313,14 @@ export default async function PrincipalToday() {
 
             <SchoolSetup />
 
-      {/* the few numbers that matter today */}
-      <section className="grid gap-3.5" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))" }}>
-        <Kp href="/principal/attendance" bg="#fff7ed" bd="#fed7aa" fg="#ea580c" d="M9 11l3 3 8-8M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"
-          label="Students present" value={markedToday ? pct(rateToday, 1) : "—"} change={attDelta} changeLabel={attDelta == null ? undefined : `${attDelta >= 0 ? "▲" : "▼"} ${Math.abs(attDelta * 100).toFixed(1)}%`}
-          sub={markedToday ? `${(markedToday - presentToday).toLocaleString("en-IN")} absent of ${total.toLocaleString("en-IN")}` : "No class has marked yet"} />
-        <Kp href="/principal/staff" bg="#eff6ff" bd="#bfdbfe" fg="#0284c7" d="M3 7h18v13H3zM8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"
-          label="Staff present" value={staffMarked ? `${staffPresent}/${staffTotal}` : "—"} sub={staffMarked ? `${staffTotal - staffPresent} away today` : "Not marked yet today"} />
-        <Kp href="/accounts/day-close" bg="#f0fdf4" bd="#bbf7d0" fg="#16a34a" d="M2 7h20v12H2zM2 11h20"
-          label="Fees taken today" value={rupees(todayTotal)} sub={`${todayPays.length} receipt${todayPays.length === 1 ? "" : "s"}${claimCount ? ` · ${claimCount} online to confirm` : ""}`} />
-        <Kp href="/accounts?view=overview" bg="#fdf2f8" bd="#fbcfe8" fg="#db2777" d="M12 1v22M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"
-          label="This month's fees" value={due ? pct(feeRate) : "—"} sub={due ? `${rupees(outstanding)} still to come · ${owing.count ?? 0} families` : "No challans yet"} />
-        <Kp href="/accounts/dues" bg="#fef2f2" bd="#fecaca" fg="#dc2626" d="M12 8v5M12 17h.01M3 12a9 9 0 1 0 18 0 9 9 0 0 0-18 0"
-          label={dues.campuses > 1 ? "Outstanding · all campuses" : "Outstanding"} value={rupees(dues.amount)} sub={`${dues.families} families${dues.campuses > 1 ? ` · ${dues.campuses} campuses` : ""} · tap to see who`} />
-      </section>
-
       <section className="flex flex-wrap items-stretch gap-4">
         <div id="actions" className="card min-w-0 flex-[1_1_340px] scroll-mt-20">
-          <div className="mb-2.5 flex items-center justify-between"><h2 className="h2">Remaining tasks</h2>{todo.length > 3 && <span className="tagx y">{todo.length - 3} left</span>}</div>
+          <div className="mb-2.5 flex items-center justify-between" style={{ borderTop: "6px solid #F97316", paddingTop: 10 }}><h2 className="h2">Remaining tasks</h2>{todo.length > 3 && <span className="tagx y">{todo.length - 3} left</span>}</div>
           {todo.length <= 3 && <p className="muted">Nothing is left beyond the 3 tasks above.</p>}
           <div className="flex flex-col gap-2">
-            {todo.slice(3).map((t) => (
-              <Link key={t.title} href={t.href} className="flex min-h-[50px] items-center gap-2.5 rounded-[14px] border-2 border-[#e5e7eb] bg-white px-2.5 py-1.5 text-[14px] font-extrabold hover:bg-[#f8fafc]">
-                <span className={`h-6 w-6 flex-none rounded-lg border-[2.5px] ${t.tone === "red" ? "border-[#fca5a5]" : t.tone === "purple" ? "border-[#c4b5fd]" : "border-[#d1d5db]"}`} />
+            {todo.slice(3).map((t, i) => (
+              <Link key={t.title} href={t.href} className="flex min-h-[56px] items-center gap-3 rounded-[14px] border-2 border-[#e5e7eb] bg-white px-3 py-2 text-[16px] font-extrabold hover:bg-[#f8fafc]" style={{ borderLeft: `6px solid ${t.tone === "red" ? "#DC2626" : t.tone === "purple" ? "#7C3AED" : "#0284C7"}` }}>
+                <span className="flex h-9 w-9 flex-none items-center justify-center rounded-full text-[15px] font-black text-white" style={{ background: t.tone === "red" ? "#DC2626" : t.tone === "purple" ? "#7C3AED" : "#0284C7" }}>{i + 4}</span>
                 <span className="min-w-0 flex-1"><span className="block">{t.title}</span><span className="muted block text-[13px]">{t.detail}</span></span>
                 <span className="flex-none text-[12px] font-black text-[#0369a1] uppercase">{t.action}</span>
               </Link>
@@ -342,18 +352,18 @@ export default async function PrincipalToday() {
   );
 }
 
-function Kp({ href, bg, bd, fg, d, label, value, sub, change, changeLabel }: {
-  href: string; bg: string; bd: string; fg: string; d: string; label: string; value: string; sub: string; change?: number | null; changeLabel?: string;
+function Kp({ href, fg, d, label, value, sub, change, changeLabel }: {
+  href: string; fg: string; d: string; label: string; value: string; sub: string; change?: number | null; changeLabel?: string;
 }) {
   return (
-    <Link href={href} className="flex items-start gap-3 rounded-[18px] border-2 p-4" style={{ background: bg, borderColor: bd }}>
-      <span className="flex h-[46px] w-[46px] flex-none items-center justify-center rounded-[14px] bg-white" style={{ color: fg }}>
-        <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d={d} /></svg></span>
+    <Link href={href} className="flex items-start gap-3 rounded-[18px] border-2 border-[#e5e7eb] bg-white p-4" style={{ borderTop: `6px solid ${fg}` }}>
+      <span className="flex h-[52px] w-[52px] flex-none items-center justify-center rounded-[14px] text-white" style={{ background: fg }}>
+        <svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d={d} /></svg></span>
       <div className="min-w-0">
-        <div className="muted text-[14px]">{label}</div>
-        <div className="flex flex-wrap items-center gap-1.5 text-[26px] leading-9 font-black tabular-nums">{value}
-          {changeLabel && <span className={`rounded-full px-2 py-0.5 text-[11px] font-black ${(change ?? 0) >= 0 ? "bg-[#dcfce7] text-[#15803d]" : "bg-[#fee2e2] text-[#b91c1c]"}`}>{changeLabel}</span>}</div>
-        <div className="muted text-[12px]">{sub}</div>
+        <div className="text-[15px] font-black">{label}</div>
+        <div className="flex flex-wrap items-center gap-1.5 text-[32px] leading-10 font-black tabular-nums">{value}
+          {changeLabel && <span className={`rounded-full px-2 py-0.5 text-[12px] font-black text-white ${(change ?? 0) >= 0 ? "bg-[#16A34A]" : "bg-[#DC2626]"}`}>{changeLabel}</span>}</div>
+        <div className="muted text-[13.5px] font-bold">{sub}</div>
       </div>
     </Link>
   );
