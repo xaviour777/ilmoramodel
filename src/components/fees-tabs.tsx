@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-type Current = "overview" | "bulk" | "childfees" | "dues" | "desk" | "setup" | "old" | "online" | "messages" | "calls" | "forecast" | "close" | "expenses" | "salaries";
+type Current = "overview" | "bulk" | "childfees" | "discounts" | "dues" | "desk" | "setup" | "old" | "online" | "messages" | "calls" | "forecast" | "close" | "expenses" | "salaries";
 
 type Item = { id: Current; label: string; href: string; detail: string };
 type Group = { title: string; icon: string; colour: string; items: Item[] };
@@ -13,6 +13,7 @@ export function FeesTabs({ current, salaries }: { current: Current; salaries?: b
       title: "Set up fees", icon: "⚙", colour: "#2563EB",
       items: [
         { id: "childfees", label: "Children's fees", href: "/accounts/child-fees", detail: "Fee for every class and child" },
+        { id: "discounts", label: "Discounts", href: "/accounts/discounts", detail: "Class fees, sibling and family %" },
         { id: "setup", label: "Challans", href: "/accounts/setup", detail: "Make this month challans" },
       ],
     },

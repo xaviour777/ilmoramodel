@@ -10,6 +10,7 @@ import { allRows, familiesByIds, queueForFamilies, type FamilyContact } from "@/
 import { deliverQueued, loadMessagingConfig, readyChannels } from "@/lib/deliver";
 import { challanTag } from "@/lib/challan";
 import { claimMoneyLock, insertPayment, PAYMENT_MODES, type Supabase } from "@/lib/payments";
+import { familyMath, loadFamilyDiscounts, siblingPercentFor } from "@/lib/discounts";
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 
@@ -396,8 +397,12 @@ async function generateChallansInner(supabase: Supabase, me: Awaited<ReturnType<
     // Child order inside a family decides who pays full fee and who gets the sibling
     // concession: earliest admission first (admitted_on), id as the tie-break, so the
     // same child is first on every run and every screen.
-    allRows<{ id: string; full_name: string; family_id: string; section_id: string | null; monthly_fee_paisa: number | null; admitted_on: string }>((a, b) =>
-      supabase.from("students").select("id, full_name, family_id, section_id, monthly_fee_paisa, admitted_on").eq("status", "enrolled").order("admitted_on").order("id").range(a, b)),
+    // custom_fee comes from migration 20261230000002; before it runs, retry
+    // without it and every child is treated as a normal class-fee child.
+    allRows<{ id: string; full_name: string; family_id: string; section_id: string | null; monthly_fee_paisa: number | null; admitted_on: string; custom_fee?: boolean }>((a, b) =>
+      supabase.from("students").select("id, full_name, family_id, section_id, monthly_fee_paisa, admitted_on, custom_fee").eq("status", "enrolled").order("admitted_on").order("id").range(a, b))
+      .catch(() => allRows<{ id: string; full_name: string; family_id: string; section_id: string | null; monthly_fee_paisa: number | null; admitted_on: string; custom_fee?: boolean }>((a, b) =>
+        supabase.from("students").select("id, full_name, family_id, section_id, monthly_fee_paisa, admitted_on").eq("status", "enrolled").order("admitted_on").order("id").range(a, b))),
     supabase.from("sections").select("id, class_id"),
     supabase.from("fee_structures").select("class_id, fee_head_id, amount_paisa, monthly"),
     supabase.from("fee_heads").select("id, name, priority"),
@@ -428,6 +433,8 @@ async function generateChallansInner(supabase: Supabase, me: Awaited<ReturnType<
   for (const kids of byFamily.values())
     kids.sort((x, y) => (x.admitted_on < y.admitted_on ? -1 : x.admitted_on > y.admitted_on ? 1 : x.id < y.id ? -1 : 1));
 
+  const famDiscounts = await loadFamilyDiscounts(supabase, [...byFamily.keys()]);
+
   type Line = { campus_id: string; invoice_id: string; student_id: string | null; fee_head_id: string | null; description: string; amount_paisa: number };
   // Work out every family's lines before writing anything. A family whose fees
   // add up to no lines gets no challan at all (an empty challan would look
@@ -436,23 +443,39 @@ async function generateChallansInner(supabase: Supabase, me: Awaited<ReturnType<
   let noFee = 0;
   for (const [family, kids] of byFamily) {
     const lines: Omit<Line, "invoice_id">[] = [];
-    kids.forEach((k, idx) => {
+    const fam = famDiscounts.get(family);
+    // Percent order (lib/discounts): custom fee is final, then sibling percent
+    // (family override wins over the percent typed for this run), then family
+    // percent on what is left. Once-a-year heads get no percent discount.
+    const bases = kids.map((k) => {
       const classRows = (structures ?? []).filter((x) => x.class_id === classOf.get(k.section_id!));
-      // the class teacher wrote this child's own monthly fee: one line for it instead of the class's monthly heads
+      const base = k.monthly_fee_paisa != null ? Number(k.monthly_fee_paisa)
+        : classRows.filter((x) => x.monthly).reduce((t, x) => t + Number(x.amount_paisa), 0);
+      return { k, classRows, base };
+    });
+    const math = familyMath(
+      bases.map((b) => ({ id: b.k.id, basePaisa: b.base, custom: !!b.k.custom_fee })),
+      siblingPercentFor(fam, sibling), fam?.familyPercent ?? 0);
+    bases.forEach(({ k, classRows }, idx) => {
+      const head = classRows.filter((x) => x.monthly).map((x) => x.fee_head_id)
+        .sort((a, b) => (prio.get(a) ?? 100) - (prio.get(b) ?? 100))[0] ?? null;
       if (k.monthly_fee_paisa != null) {
-        const head = classRows.filter((x) => x.monthly).map((x) => x.fee_head_id)
-          .sort((a, b) => (prio.get(a) ?? 100) - (prio.get(b) ?? 100))[0] ?? null;
         if (Number(k.monthly_fee_paisa) > 0) lines.push({ campus_id: me.campus_id, student_id: k.id, fee_head_id: head, description: `${head ? headName.get(head) : "Monthly fee"}, ${k.full_name}`, amount_paisa: Number(k.monthly_fee_paisa) });
-        // second child onwards: the sibling concession on the child's own fee too
-        if (sibling && idx > 0 && Number(k.monthly_fee_paisa) > 0) lines.push({ campus_id: me.campus_id, student_id: k.id, fee_head_id: head, description: `Sibling concession ${sibling}%, ${k.full_name}`, amount_paisa: -Math.round(Number(k.monthly_fee_paisa) * sibling / 100) });
-      }
-      for (const fs of classRows.filter((x) => (x.monthly && k.monthly_fee_paisa == null) || (!x.monthly && oneTime))) {
-        lines.push({ campus_id: me.campus_id, student_id: k.id, fee_head_id: fs.fee_head_id, description: `${headName.get(fs.fee_head_id)}, ${k.full_name}`, amount_paisa: Number(fs.amount_paisa) });
-        // second child onwards: concession on tuition-type (monthly) heads only
-        if (sibling && idx > 0 && fs.monthly) {
-          lines.push({ campus_id: me.campus_id, student_id: k.id, fee_head_id: fs.fee_head_id, description: `Sibling concession ${sibling}%, ${k.full_name}`, amount_paisa: -Math.round(Number(fs.amount_paisa) * sibling / 100) });
+      } else {
+        for (const fs of classRows.filter((x) => x.monthly)) {
+          lines.push({ campus_id: me.campus_id, student_id: k.id, fee_head_id: fs.fee_head_id, description: `${headName.get(fs.fee_head_id)}, ${k.full_name}`, amount_paisa: Number(fs.amount_paisa) });
         }
       }
+      if (oneTime) {
+        for (const fs of classRows.filter((x) => !x.monthly)) {
+          lines.push({ campus_id: me.campus_id, student_id: k.id, fee_head_id: fs.fee_head_id, description: `${headName.get(fs.fee_head_id)}, ${k.full_name}`, amount_paisa: Number(fs.amount_paisa) });
+        }
+      }
+      const r = math[idx];
+      if (r.siblingOffPaisa > 0)
+        lines.push({ campus_id: me.campus_id, student_id: k.id, fee_head_id: head, description: `Sibling discount ${siblingPercentFor(fam, sibling)}%, ${k.full_name}`, amount_paisa: -r.siblingOffPaisa });
+      if (r.familyOffPaisa > 0)
+        lines.push({ campus_id: me.campus_id, student_id: k.id, fee_head_id: head, description: `Family discount ${fam?.familyPercent}%, ${k.full_name}`, amount_paisa: -r.familyOffPaisa });
     });
     if (!lines.length) { noFee++; continue; }
     work.push({ family, invoiceId: invoiceOfFamily.get(family)?.id ?? null, lines });
