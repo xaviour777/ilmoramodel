@@ -32,7 +32,7 @@ export default async function ClassesPage({ searchParams }: { searchParams: Prom
       <ClassesTabs current={tab} />
       {sp.error && <div className="notice-bad">{sp.error}</div>}
       {sp.saved && <div className="notice-ok">{savedText(sp.saved)}</div>}
-      {tab === "sections" && <SectionsMode secId={sp.sec} lvm={sp.lvm} wsTab={sp.ws} sf={sp.sf} />}
+      {tab === "sections" && <SectionsMode secId={sp.sec} lvm={sp.lvm} wsTab={sp.ws} sf={sp.sf} q={sp.q} f={sp.f} />}
       {tab === "rooms" && <RoomsMode sort={sp.sort} />}
       {tab === "bells" && <BellsMode kind={sp.kind} />}
       {tab === "classes" && <ClassesOverview classId={sp.class} level={sp.lv} />}
