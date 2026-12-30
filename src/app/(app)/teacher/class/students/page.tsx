@@ -8,6 +8,7 @@ import { Tabs } from "@/components/tabs";
 import { ClassAddStudent } from "@/components/class-add-student";
 import { ClassLogins } from "@/components/login-slips";
 import { ChildTools } from "@/components/class-child-tools";
+import { PhotoUpload } from "@/components/photo-upload";
 import { classTabs } from "../extra-tabs";
 import { classSections } from "../sections";
 
@@ -85,6 +86,7 @@ export default async function ClassStudents({ searchParams }: { searchParams: Pr
               <div className="muted text-[14px]">{k.father_name ?? "Father not added"}{k.families?.phone ? ` · ${k.families.phone}` : ""}{k.admission_no ? ` · ${k.admission_no}` : ""}</div>
             </div>
             <span className="muted text-[14px] font-bold">{k.profile_id ? "Has login" : "No login yet"}{withParent.has(k.family_id) ? " · parent ✓" : ""}</span>
+            {canEdit && <div className="basis-full"><PhotoUpload compact kind="student" id={k.id} campusId={own?.campus_id ?? me.campus_id} name={k.full_name} url={k.photo_url} /></div>}
             {canEdit && <div className="basis-full"><ChildTools student={k.id} section={sec.id} channel={k.families?.reminder_channel ?? "auto"} feePaisa={k.monthly_fee_paisa == null ? null : Number(k.monthly_fee_paisa)} classFeePaisa={classFee} siblings={sibsOf(k)} campusId={own?.campus_id ?? me.campus_id}
               kid={{ full_name: k.full_name, father_name: k.father_name, phone: k.families?.phone ?? null, gender: k.gender, date_of_birth: k.date_of_birth, admitted_on: k.admitted_on, b_form: k.b_form, father_cnic: k.father_cnic, mother_name: k.mother_name, religion: k.religion, address: k.address }} /></div>}
           </div>

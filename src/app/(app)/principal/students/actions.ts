@@ -111,7 +111,10 @@ export async function saveStudentDetails(f: FormData) {
 
 // The office took a photo: kind is "student" or "staff".
 export async function savePhoto(kind: string, id: string, url: string | null) {
-  await office();
+  // Office, the class teacher, or a parent for their own child. Row security in the
+  // database still decides which student each person may touch.
+  if (kind === "staff") await office();
+  else await requireRole("principal", "owner", "accountant", "teacher", "parent");
   const supabase = await createClient();
   const { error } = kind === "staff"
     ? await supabase.from("profiles").update({ avatar_url: url }).eq("id", id)

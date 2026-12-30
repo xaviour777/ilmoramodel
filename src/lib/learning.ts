@@ -15,8 +15,8 @@ export async function familyUrdu(role: string): Promise<boolean> {
 // Pick the English or Urdu text.
 export const say = (ur: boolean) => (en: string, urdu: string) => (ur ? urdu : en);
 
-export type Kid = { id: string; full_name: string; section_id: string | null; sections: { name: string; class_id?: string; classes: { name: string } } | null };
-export const KID_SELECT = "id, full_name, section_id, sections(name, class_id, classes(name))";
+export type Kid = { id: string; full_name: string; photo_url?: string | null; campus_id?: string; section_id: string | null; sections: { name: string; class_id?: string; classes: { name: string } } | null };
+export const KID_SELECT = "id, full_name, photo_url, campus_id, section_id, sections(name, class_id, classes(name))";
 
 export type MarkRow = {
   subject_id: string; obtained: number | null; is_absent: boolean; subjects: { name: string } | null;

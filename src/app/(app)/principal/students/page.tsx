@@ -67,7 +67,7 @@ export default async function StudentsPage({ searchParams }: { searchParams: Pro
     familyIds = (fams ?? []).map((f) => f.id);
   }
   let query = supabase.from("students")
-    .select("id, full_name, roll_no, admission_no, status, section_id, family_id, families(name, phone, reminder_phone), sections(name, classes(name))", { count: "exact" })
+    .select("id, full_name, roll_no, admission_no, status, section_id, family_id, photo_url, families(name, phone, reminder_phone), sections(name, classes(name))", { count: "exact" })
     .eq("status", status).order("full_name").range(page * PAGE, page * PAGE + PAGE - 1);
   if (sp.section) query = query.eq("section_id", sp.section);
   if (filter === "fees") query = query.in("family_id", owingFam.size ? [...owingFam.keys()].slice(0, 300) : NONE);
@@ -79,7 +79,7 @@ export default async function StudentsPage({ searchParams }: { searchParams: Pro
     query = query.or(ors.join(","));
   }
   const { data: rows, count } = await query;
-  type R = { id: string; full_name: string; roll_no: string | null; admission_no: string | null; status: string; family_id: string | null; families: { name: string; phone: string | null; reminder_phone: string | null } | null; sections: { name: string; classes: { name: string } } | null };
+  type R = { id: string; full_name: string; photo_url: string | null; roll_no: string | null; admission_no: string | null; status: string; family_id: string | null; families: { name: string; phone: string | null; reminder_phone: string | null } | null; sections: { name: string; classes: { name: string } } | null };
   const list = (rows ?? []) as unknown as R[];
   const ids = list.map((r) => r.id);
   const { data: att } = ids.length
@@ -147,7 +147,7 @@ export default async function StudentsPage({ searchParams }: { searchParams: Pro
               <Link key={r.id} href={link({ id: r.id })} scroll={false} aria-current={r.id === sel?.id ? "true" : undefined}
                 className={`grid grid-cols-[1fr_auto] items-center gap-2 rounded-[14px] border-2 px-2 py-2 sm:grid-cols-[1fr_70px_70px_90px] ${r.id === sel?.id ? "border-[#2563EB] bg-white shadow-[0_3px_0_#2563EB]" : "border-transparent hover:bg-[#f8fafc]"}`}>
                 <span className="flex min-w-0 items-center gap-2.5">
-                  <span className="flex h-10 w-10 flex-none items-center justify-center rounded-full bg-[#7C3AED] text-[14px] font-black text-white">{ini(r.full_name)}</span>
+                  {r.photo_url ? <img src={r.photo_url} alt="" className="h-10 w-10 flex-none rounded-full object-cover" /> : <span className="flex h-10 w-10 flex-none items-center justify-center rounded-full bg-[#7C3AED] text-[14px] font-black text-white">{ini(r.full_name)}</span>}
                   <span className="min-w-0"><span className="block truncate font-black">{r.full_name}</span>
                     <span className="muted block truncate text-[12px]">{r.admission_no ? `${r.admission_no} · ` : ""}{r.sections ? `${r.sections.classes.name}-${r.sections.name}` : "No class"}{r.roll_no ? ` · Roll ${r.roll_no}` : ""}</span></span>
                 </span>
@@ -171,7 +171,7 @@ export default async function StudentsPage({ searchParams }: { searchParams: Pro
         {sel && (
           <aside className="card flex min-w-0 flex-[2_1_340px] flex-col gap-3.5">
             <div className="flex items-center gap-3">
-              <span className="flex h-14 w-14 flex-none items-center justify-center rounded-full bg-[#7C3AED] text-[19px] font-black text-white">{ini(sel.full_name)}</span>
+              {sel.photo_url ? <img src={sel.photo_url} alt="" className="h-14 w-14 flex-none rounded-full object-cover" /> : <span className="flex h-14 w-14 flex-none items-center justify-center rounded-full bg-[#7C3AED] text-[19px] font-black text-white">{ini(sel.full_name)}</span>}
               <div className="min-w-0"><h2 className="h2 truncate">{sel.full_name}</h2>
                 <div className="muted text-[13px]">{sel.admission_no ? `${sel.admission_no} · ` : ""}{sel.sections ? `${sel.sections.classes.name}-${sel.sections.name}` : "No class"}{sel.roll_no ? ` · Roll ${sel.roll_no}` : ""}{sel.families?.name ? ` · ${sel.families.name}` : ""}</div></div>
             </div>
