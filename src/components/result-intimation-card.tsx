@@ -1,9 +1,9 @@
-// Result Intimation Card, matching the printed Model Science School card
-// Shahid supplied: ornate navy border, logo left, pink school name, blue
-// campus band, student photo on the right with the detail beside it,
-// Detail of marks table, pink Percentage / Grade / Status bands, the
-// Grade System table, the admin office note and two signature lines.
-// One card fills an A4 page; compact cards print two on one A4 page.
+// Exact result card template supplied by Shahid: Model Science School and
+// College (Allahabad), navy and maroon double border, compact top-left
+// logo and title, student photo on the right, Subject / Max / Obtained /
+// Grade marks table, Percentage / Position / Grade summary, remarks and
+// Class Teacher / Controller / Principal signatures.
+// Term themes: First light blue, Mid/Second light cream, Final white.
 
 export type IntimationSubject = { name: string; max: number; obtained: number | "A" | null };
 
@@ -26,6 +26,7 @@ export type IntimationCardData = {
   percentText: string;
   grade: string;
   status: string;
+  position?: string;
   achievement: string;
   attendance: string;
   remarks: string;
@@ -34,204 +35,197 @@ export type IntimationCardData = {
   classIncharge: string;
 };
 
-const PINK = "#D6336C";
-const BLUE = "#1B9BD8";
-const NAVY = "#1B2A6B";
+const NAVY = "#102a4e";
+const MAROON = "#7b1123";
 
-const GRADE_SYSTEM: [string, string, string][] = [
-  ["A+", "90-100 %", "Outstanding"],
-  ["A", "80-90 %", "Excellent"],
-  ["B", "70-80 %", "Very Good"],
-  ["C", "60-70 %", "Good"],
-  ["D", "50-60 %", "Satisfactory"],
-  ["E", "40-50 %", "Fair"],
-];
+const THEMES = {
+  first: { label: "First Term", title: "FIRST TERM EXAMINATION REPORT CARD", cardBg: "#eef6ff", remarksBg: "#e0efff" },
+  mid: { label: "Mid Term", title: "MID TERM EXAMINATION REPORT CARD", cardBg: "#fef9e7", remarksBg: "#fdf1c7" },
+  second: { label: "Second Term", title: "SECOND TERM EXAMINATION REPORT CARD", cardBg: "#fef9e7", remarksBg: "#fdf1c7" },
+  final: { label: "Final Term", title: "FINAL TERM EXAMINATION REPORT CARD", cardBg: "#ffffff", remarksBg: "#fdf2f4" },
+} as const;
+
+function themeFor(term: string) {
+  const t = term.toLowerCase();
+  if (t.includes("first") || t.includes("1st")) return THEMES.first;
+  if (t.includes("second") || t.includes("2nd")) return THEMES.second;
+  if (t.includes("mid")) return THEMES.mid;
+  return THEMES.final;
+}
+
+function gradeForPercent(percent: number) {
+  if (percent >= 90) return "A+";
+  if (percent >= 80) return "A";
+  if (percent >= 70) return "B";
+  if (percent >= 60) return "C";
+  if (percent >= 50) return "D";
+  if (percent >= 40) return "E";
+  return "F";
+}
 
 function initials(name: string) {
   return name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]?.toUpperCase()).join("") || "S";
 }
 
-export function ResultIntimationCard({ d, compact = false }: { d: IntimationCardData; compact?: boolean }) {
-  const u = compact ? 0.62 : 1; // scale unit so two cards fit one A4 page
-  const mm = (n: number) => `${(n * u).toFixed(2)}mm`;
-  const pt = (n: number) => `${(n * u).toFixed(2)}pt`;
-  const cell = { border: `1px solid ${NAVY}`, padding: `${mm(1.4)} ${mm(2.4)}` } as const;
-  const detailRow = (label: string, value: string) => (
-    <div style={{ display: "flex", gap: mm(2), borderBottom: `1px solid #F3B8CE`, padding: `${mm(1.1)} 0`, fontSize: pt(11.5) }}>
-      <span style={{ color: PINK, fontWeight: 800, minWidth: mm(34) }}>{label}:</span>
-      <b style={{ color: "#14213D" }}>{value || "–"}</b>
-    </div>
-  );
+function fmt(n: number | "A" | null) {
+  if (n === null) return "–";
+  if (n === "A") return "A";
+  return Number.isInteger(n) ? String(n) : String(Math.round(n * 100) / 100);
+}
+
+export function ResultIntimationCard({ d }: { d: IntimationCardData; compact?: boolean }) {
+  const theme = themeFor(d.term);
+  const sessionYear = d.session.match(/\d{4}/)?.[0] ?? d.session;
+  const title = `${theme.title}${sessionYear ? ` ${sessionYear}` : ""}`;
+  const schoolTitle = /model science/i.test(d.school) ? "Model Science School & College" : d.school || "Model Science School & College";
+  const place = d.campus.includes(",") ? d.campus.split(",").pop()?.trim() : "Allahabad";
+  const cell = { border: `1.5px solid ${NAVY}`, padding: "2.4mm 3mm" } as const;
+  const label = { color: MAROON, fontWeight: 600, whiteSpace: "nowrap" as const, padding: "1.3mm 1mm", borderBottom: "1px solid #d1d5db", width: "30mm" };
+  const value = { color: "#111827", padding: "1.3mm 1mm", borderBottom: "1px solid #d1d5db" };
+
   return (
     <section
       className="result-card"
       style={{
         position: "relative",
-        width: "100%",
-        maxWidth: compact ? "190mm" : "190mm",
+        width: "190mm",
+        maxWidth: "100%",
+        minHeight: "277mm",
         margin: "0 auto",
-        background: "#fff",
-        color: "#14213D",
-        border: `${mm(2.2)} solid ${NAVY}`,
-        outline: `${mm(0.7)} solid ${PINK}`,
-        outlineOffset: `-${mm(3.4)}`,
-        padding: `${mm(7)} ${mm(8)} ${mm(6)}`,
-        fontFamily: "Georgia, 'Times New Roman', serif",
+        background: theme.cardBg,
+        color: "#111827",
+        border: `4px solid ${NAVY}`,
+        padding: "5px",
+        fontFamily: "Segoe UI, Arial, sans-serif",
         printColorAdjust: "exact",
         WebkitPrintColorAdjust: "exact",
         boxSizing: "border-box",
       } as React.CSSProperties}
     >
-      {d.draft && (
-        <div aria-hidden="true" style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", pointerEvents: "none" }}>
-          <span style={{ fontSize: pt(72), fontWeight: 900, letterSpacing: "0.2em", color: "#DC2626", opacity: 0.14, transform: "rotate(-24deg)", fontFamily: "Arial, sans-serif" }}>DRAFT</span>
-        </div>
-      )}
-      <div style={{ position: "relative" }}>
+      <div style={{ border: `2px solid ${MAROON}`, minHeight: "269mm", padding: "6mm 7mm 7mm", display: "flex", flexDirection: "column", boxSizing: "border-box", position: "relative" }}>
         {d.draft && (
-          <div style={{ border: `${mm(0.9)} solid #DC2626`, color: "#DC2626", textAlign: "center", fontWeight: 900, fontSize: pt(12), padding: mm(1.6), marginBottom: mm(3), fontFamily: "Arial, sans-serif" }}>
-            DRAFT — results are not published yet. Not for parents.
-          </div>
+          <>
+            <div aria-hidden="true" style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", pointerEvents: "none", zIndex: 2 }}>
+              <span style={{ fontSize: "72pt", fontWeight: 900, letterSpacing: "0.2em", color: "#DC2626", opacity: 0.13, transform: "rotate(-24deg)" }}>DRAFT</span>
+            </div>
+            <div style={{ border: "2px solid #DC2626", color: "#DC2626", textAlign: "center", fontWeight: 900, fontSize: "12pt", padding: "2mm", marginBottom: "4mm", position: "relative", zIndex: 3 }}>
+              DRAFT — results are not published yet. Not for parents.
+            </div>
+          </>
         )}
-        {/* Header: logo left, school name pink, campus on the blue band */}
-        <div style={{ display: "flex", alignItems: "flex-start", gap: mm(4) }}>
+
+        <div style={{ display: "flex", alignItems: "center", gap: "4mm" }}>
           {d.logo ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={d.logo} alt="" style={{ width: mm(26), height: mm(26), objectFit: "contain", flexShrink: 0 }} />
+            <img src={d.logo} alt="" style={{ height: "22mm", width: "22mm", objectFit: "contain", flexShrink: 0 }} />
           ) : (
-            <span style={{ width: mm(26), height: mm(26), flexShrink: 0, borderRadius: "50%", border: `${mm(1)} solid ${NAVY}`, color: NAVY, display: "flex", alignItems: "center", justifyContent: "center", fontSize: pt(20), fontWeight: 900 }}>
-              {(d.school || "M")[0]}
+            <span style={{ width: "20mm", height: "20mm", borderRadius: "50%", border: `2mm solid ${MAROON}`, color: NAVY, display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 900, fontSize: "9pt", textAlign: "center", background: "#fff", flexShrink: 0 }}>
+              MSSC<br />KASUR
             </span>
           )}
-          <div style={{ flex: 1, textAlign: "center" }}>
-            <div style={{ color: PINK, fontSize: pt(30), lineHeight: 1.05, fontWeight: 900 }}>{d.school || "Model Science School"}</div>
-            <div style={{ background: BLUE, color: "#fff", fontSize: pt(17), fontWeight: 900, padding: `${mm(0.8)} 0`, margin: `${mm(1.2)} ${mm(10)} 0` }}>
-              {d.campus || "Ellah Abad"}
+          <span style={{ width: "2px", height: "18mm", background: NAVY, flexShrink: 0 }} aria-hidden="true" />
+          <div>
+            <div style={{ color: NAVY, fontSize: "24pt", lineHeight: 1.08, fontWeight: 800 }}>
+              {schoolTitle.replace(" & College", "")}<br />&amp; College
             </div>
-            <div style={{ color: PINK, fontSize: pt(17), fontStyle: "italic", fontWeight: 700, marginTop: mm(2.2) }}>Result Intimation Card</div>
+            <div style={{ display: "flex", alignItems: "center", gap: "3mm", marginTop: "1mm", color: NAVY, fontSize: "14pt", fontWeight: 700 }}>
+              <span style={{ height: "2px", width: "12mm", background: MAROON }} aria-hidden="true" />
+              ({place || "Allahabad"})
+              <span style={{ height: "2px", width: "12mm", background: MAROON }} aria-hidden="true" />
+            </div>
           </div>
-          <span style={{ width: mm(26), flexShrink: 0 }} aria-hidden="true" />
         </div>
 
-        <div style={{ display: "flex", justifyContent: "space-between", gap: mm(6), marginTop: mm(4), fontSize: pt(12.5), fontWeight: 800 }}>
-          <span>Term: <span style={{ color: PINK }}>{d.term || "–"}</span></span>
-          <span>Session: <span style={{ color: PINK }}>{d.session || "–"}</span></span>
+        <h2 style={{ textAlign: "center", fontFamily: "Georgia, Times New Roman, serif", color: MAROON, fontSize: "20pt", lineHeight: 1.2, fontWeight: 700, letterSpacing: "0.4px", margin: "10mm 0 8mm" }}>
+          {title}
+        </h2>
+
+        <div style={{ display: "flex", justifyContent: "space-between", fontFamily: "Georgia, Times New Roman, serif", fontSize: "14pt", fontWeight: 700, color: MAROON, marginBottom: "2mm" }}>
+          <span>Term: <span style={{ color: "#111827", fontWeight: 600 }}>{theme.label}</span></span>
+          <span>Session: <span style={{ color: "#111827", fontWeight: 600 }}>{sessionYear || "–"}</span></span>
         </div>
 
-        {/* Student detail left, photo right */}
-        <div style={{ display: "flex", gap: mm(6), marginTop: mm(2), alignItems: "flex-start" }}>
-          <div style={{ flex: 1, border: `1px solid ${PINK}`, padding: `${mm(2)} ${mm(3.5)}` }}>
-            {detailRow("Student Name", d.studentName)}
-            {detailRow("Father Name", d.fatherName ?? "")}
-            <div style={{ display: "flex", gap: mm(5) }}>
-              <div style={{ flex: 1 }}>{detailRow("Class", d.className)}</div>
-              <div style={{ flex: 1 }}>{detailRow("Section", d.sectionName)}</div>
-              <div style={{ flex: 1 }}>{detailRow("Roll No", d.rollNo ?? "")}</div>
-            </div>
-            <div style={{ display: "flex", gap: mm(5) }}>
-              <div style={{ flex: 1 }}>{detailRow("Campus", d.campus)}</div>
-              <div style={{ flex: 1 }}>{detailRow("Student ID", d.studentId ?? "")}</div>
-            </div>
-            {detailRow("Achievement", d.achievement)}
-            {detailRow("Attendance", d.attendance)}
-          </div>
-          <div style={{ flexShrink: 0, textAlign: "center" }}>
+        <div style={{ border: `2px solid ${MAROON}`, background: "#fff", padding: "3mm 4mm", display: "flex", gap: "5mm", marginBottom: "6mm" }}>
+          <table style={{ flex: 1, borderCollapse: "collapse", fontFamily: "Georgia, Times New Roman, serif", fontSize: "12.5pt" }}>
+            <tbody>
+              <tr><td style={label}>Student Name:</td><td style={value} colSpan={5}>{d.studentName || "–"}</td></tr>
+              <tr><td style={label}>Father Name:</td><td style={value} colSpan={5}>{d.fatherName || "–"}</td></tr>
+              <tr>
+                <td style={label}>Class:</td><td style={value}>{d.className || "–"}</td>
+                <td style={{ ...label, width: "22mm" }}>Section:</td><td style={value}>{d.sectionName || "–"}</td>
+                <td style={{ ...label, width: "24mm" }}>Roll No:</td><td style={value}>{d.rollNo || "–"}</td>
+              </tr>
+              <tr>
+                <td style={label}>Campus:</td><td style={value} colSpan={3}>{d.campus || "–"}</td>
+                <td style={{ ...value, textAlign: "right", fontWeight: 700 }} colSpan={2}>{d.studentId || ""}</td>
+              </tr>
+              <tr><td style={label}>Achievement:</td><td style={value} colSpan={5}>{d.achievement || "–"}</td></tr>
+              <tr><td style={{ ...label, borderBottom: "none" }}>Attendance:</td><td style={{ ...value, borderBottom: "none" }} colSpan={5}>{d.attendance || "–"}</td></tr>
+            </tbody>
+          </table>
+          <div style={{ width: "32mm", height: "37mm", border: `2px solid ${MAROON}`, overflow: "hidden", flexShrink: 0, background: "#f9fafb", display: "flex", alignItems: "center", justifyContent: "center" }}>
             {d.photoUrl ? (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={d.photoUrl} alt={d.studentName} style={{ width: mm(34), height: mm(42), objectFit: "cover", border: `${mm(0.8)} solid ${NAVY}`, display: "block" }} />
+              <img src={d.photoUrl} alt={d.studentName} style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
             ) : (
-              <span style={{ width: mm(34), height: mm(42), border: `${mm(0.8)} solid ${NAVY}`, background: "#FDF2F7", color: PINK, display: "flex", alignItems: "center", justifyContent: "center", fontSize: pt(30), fontWeight: 900, fontFamily: "Arial, sans-serif" }}>
-                {initials(d.studentName)}
-              </span>
+              <span style={{ color: NAVY, fontSize: "28pt", fontWeight: 900 }}>{initials(d.studentName)}</span>
             )}
-            <div style={{ fontSize: pt(9.5), fontWeight: 800, color: NAVY, marginTop: mm(1) }}>Student Photo</div>
           </div>
         </div>
 
         {d.incompleteNote && (
-          <p style={{ border: `${mm(0.6)} solid #F97316`, padding: `${mm(1.6)} ${mm(3)}`, fontWeight: 800, fontSize: pt(11), margin: `${mm(3)} 0 0`, fontFamily: "Arial, sans-serif" }}>
+          <p style={{ border: "1.5px solid #F97316", background: "#fff", padding: "2.5mm 3mm", fontWeight: 800, fontSize: "11pt", margin: "0 0 4mm" }}>
             {d.incompleteNote}
           </p>
         )}
 
-        {/* Detail of marks */}
-        <table style={{ width: "100%", borderCollapse: "collapse", marginTop: mm(4), fontSize: pt(12.5) }}>
+        <table style={{ width: "100%", borderCollapse: "collapse", background: "#fff", marginBottom: "5mm" }}>
           <thead>
             <tr style={{ background: NAVY, color: "#fff" }}>
-              <th style={{ ...cell, textAlign: "center", width: "12%" }}>Sr.</th>
-              <th style={{ ...cell, textAlign: "left" }}>Subject</th>
-              <th style={{ ...cell, textAlign: "center", width: "24%" }}>Max. Marks</th>
-              <th style={{ ...cell, textAlign: "center", width: "26%" }}>Obtained Marks</th>
-            </tr>
-            <tr>
-              <th colSpan={4} style={{ ...cell, background: "#E8ECFA", color: NAVY, textAlign: "center", fontSize: pt(12) }}>
-                Detail of Marks Obtained by Candidate
-              </th>
+              <th style={{ ...cell, textAlign: "left", width: "34%", fontSize: "15pt" }}>Subject</th>
+              <th style={{ ...cell, textAlign: "center", fontSize: "15pt" }}>Max</th>
+              <th style={{ ...cell, textAlign: "center", fontSize: "15pt" }}>Obtained</th>
+              <th style={{ ...cell, textAlign: "center", fontSize: "15pt" }}>Grade</th>
             </tr>
           </thead>
           <tbody>
             {d.subjects.map((s, i) => (
               <tr key={`${s.name}-${i}`}>
-                <td style={{ ...cell, textAlign: "center", fontWeight: 800 }}>{i + 1}.</td>
-                <td style={{ ...cell, color: PINK, fontWeight: 800 }}>{s.name}</td>
-                <td style={{ ...cell, textAlign: "center" }}>{s.max}</td>
-                <td style={{ ...cell, textAlign: "center", fontWeight: 900 }}>{s.obtained ?? "–"}</td>
-              </tr>
-            ))}
-            <tr style={{ fontWeight: 900 }}>
-              <td style={cell} />
-              <td style={{ ...cell, color: PINK }}>Total</td>
-              <td style={{ ...cell, textAlign: "center" }}>{d.totalMax}</td>
-              <td style={{ ...cell, textAlign: "center" }}>{d.totalObtained ?? "–"}</td>
-            </tr>
-          </tbody>
-        </table>
-
-        {/* Percentage / Grade / Status pink bands */}
-        <table style={{ width: "100%", borderCollapse: "separate", borderSpacing: `${mm(1.6)} 0`, marginTop: mm(3.5), marginLeft: `-${mm(1.6)}`, marginRight: `-${mm(1.6)}`, fontSize: pt(13) }}>
-          <tbody>
-            <tr>
-              {["Percentage", "Grade", "Status"].map((h) => (
-                <th key={h} style={{ background: PINK, color: "#fff", padding: `${mm(1.6)} 0`, width: "33.33%" }}>{h}</th>
-              ))}
-            </tr>
-            <tr>
-              {[d.percentText, d.grade || "–", d.status || "–"].map((v, i) => (
-                <td key={i} style={{ border: `1px solid ${PINK}`, textAlign: "center", fontWeight: 900, fontSize: pt(15), padding: `${mm(1.8)} 0` }}>{v}</td>
-              ))}
-            </tr>
-          </tbody>
-        </table>
-
-        <p style={{ fontSize: pt(11.5), margin: `${mm(3)} 0 0` }}>
-          <b style={{ color: PINK }}>Remarks:</b> {d.remarks}
-        </p>
-
-        {/* Grade system */}
-        <table style={{ width: "100%", borderCollapse: "collapse", marginTop: mm(3.5), fontSize: pt(11.5) }}>
-          <thead>
-            <tr><th colSpan={3} style={{ background: PINK, color: "#fff", padding: `${mm(1.6)} 0`, fontSize: pt(13.5) }}>Grade System</th></tr>
-          </thead>
-          <tbody>
-            {GRADE_SYSTEM.map(([g, range, word]) => (
-              <tr key={g} style={g === d.grade ? { background: "#FDF2F7", fontWeight: 900 } : undefined}>
-                <td style={{ ...cell, textAlign: "center", width: "22%", fontWeight: 800 }}>{g}</td>
-                <td style={{ ...cell, textAlign: "center", width: "30%" }}>{range}</td>
-                <td style={cell}>{word}</td>
+                <td style={{ ...cell, fontSize: "15pt" }}>{s.name}</td>
+                <td style={{ ...cell, textAlign: "center", fontSize: "15pt" }}>{fmt(s.max)}</td>
+                <td style={{ ...cell, textAlign: "center", fontSize: "15pt" }}>{fmt(s.obtained)}</td>
+                <td style={{ ...cell, textAlign: "center", fontSize: "15pt" }}>
+                  {typeof s.obtained === "number" && s.max > 0 ? gradeForPercent((s.obtained / s.max) * 100) : "–"}
+                </td>
               </tr>
             ))}
           </tbody>
+          <tfoot>
+            <tr style={{ background: NAVY, color: "#fff", fontWeight: 700 }}>
+              <td style={{ ...cell, fontSize: "15pt" }}>Grand Total</td>
+              <td style={{ ...cell, textAlign: "center", fontSize: "15pt" }}>{fmt(d.totalMax)}</td>
+              <td style={{ ...cell, textAlign: "center", fontSize: "15pt" }}>{fmt(d.totalObtained)}</td>
+              <td style={{ ...cell, textAlign: "center", fontSize: "15pt" }}>{d.grade || "–"}</td>
+            </tr>
+          </tfoot>
         </table>
 
-        <p style={{ fontSize: pt(10.5), lineHeight: 1.45, margin: `${mm(3.5)} 0 0`, color: "#1B4F9C" }}>
-          <b style={{ color: PINK }}>Note: -</b> This result card is issued as a notice only and errors and omissions are accepted.
-          If a candidate finds any discrepancy in the result card or desires correction in any of the particulars,
-          he may contact the admin office.
-        </p>
+        <div style={{ border: `1.5px solid ${NAVY}`, background: "#fff", padding: "3mm 5mm", display: "flex", justifyContent: "space-between", gap: "5mm", fontSize: "15pt", marginBottom: "4mm" }}>
+          <span>Percentage: <strong>{d.percentText || "–"}</strong></span>
+          <span>Position: <strong>{d.position || "–"}</strong></span>
+          <span>Grade: <strong>{d.grade || "–"}</strong></span>
+        </div>
 
-        <div style={{ display: "flex", justifyContent: "space-between", gap: mm(8), marginTop: mm(12), fontSize: pt(12.5), fontWeight: 800 }}>
-          <span style={{ color: PINK }}>Class Incharge{d.classIncharge ? ` (${d.classIncharge})` : ""} <span style={{ color: "#14213D" }}>________________</span></span>
-          <span style={{ color: PINK }}>Principal <span style={{ color: "#14213D" }}>________________</span></span>
+        <div style={{ border: `1.5px solid ${NAVY}`, background: theme.remarksBg, padding: "3mm 4mm", fontSize: "14pt", marginBottom: "12mm" }}>
+          <strong>Remarks:</strong> {d.remarks}
+        </div>
+
+        <div style={{ marginTop: "auto", display: "flex", justifyContent: "space-between", gap: "8mm", padding: "0 3mm 2mm" }}>
+          {["Class Teacher", "Controller", "Principal"].map((role) => (
+            <div key={role} style={{ width: "48mm", textAlign: "center", borderTop: "1.5px solid #111827", paddingTop: "2mm", fontSize: "13pt" }}>
+              {role}{role === "Class Teacher" && d.classIncharge ? <div style={{ fontSize: "10pt", color: "#374151" }}>{d.classIncharge}</div> : null}
+            </div>
+          ))}
         </div>
       </div>
     </section>

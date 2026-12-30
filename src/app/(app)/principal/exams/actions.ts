@@ -376,3 +376,44 @@ export async function importMarks(f: FormData) {
   if (error) back(to, `The import did not save: ${error.message}`);
   back(`/principal/exams/tally?exam=${examId}&section=${sectionId}`, undefined, `imported-${good.length}-${rows.length}-${result.errorRows}`);
 }
+
+// Editable result card remarks: one class remark per exam section, plus an
+// optional remark for one student. Blank clears the saved remark and the
+// card falls back to the automatic remark for the grade.
+export async function saveResultRemark(f: FormData) {
+  const me = await requireRole("principal", "owner");
+  const supabase = await createClient();
+  const backTo = str(f, "back_to").startsWith("/principal/exams/result-card")
+    ? str(f, "back_to")
+    : "/principal/exams/result-card";
+  const examId = str(f, "exam_id");
+  const sectionId = str(f, "section_id");
+  const studentId = str(f, "student_id") || null;
+  const remark = str(f, "remark").slice(0, 300);
+  if (!examId || !sectionId) back(backTo, "Choose the exam and class first.");
+  let find = supabase.from("result_remarks").select("id")
+    .eq("exam_id", examId).eq("section_id", sectionId);
+  find = studentId ? find.eq("student_id", studentId) : find.is("student_id", null);
+  const { data: existing, error: findError } = await find.maybeSingle();
+  if (findError) {
+    back(backTo, "Remarks table is not ready yet. Run supabase/migrations/20261230000012_result_remarks.sql in Supabase, then save again.");
+  }
+  if (!remark) {
+    if (existing) {
+      const { error } = await supabase.from("result_remarks").delete().eq("id", existing.id);
+      if (error) back(backTo, error.message);
+    }
+    back(backTo, undefined, "remark");
+  }
+  const row = {
+    campus_id: me.campus_id, exam_id: examId, section_id: sectionId,
+    student_id: studentId, remark, updated_at: new Date().toISOString(),
+  };
+  const { error } = existing
+    ? await supabase.from("result_remarks").update(row).eq("id", existing.id)
+    : await supabase.from("result_remarks").insert(row);
+  if (error) {
+    back(backTo, "Remarks table is not ready yet. Run supabase/migrations/20261230000012_result_remarks.sql in Supabase, then save again.");
+  }
+  back(backTo, undefined, "remark");
+}
