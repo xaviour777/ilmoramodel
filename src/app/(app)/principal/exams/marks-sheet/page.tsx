@@ -28,6 +28,7 @@ export default async function MarksSheetPage({ searchParams }: { searchParams: P
       <style>{PRINT_AREA_CSS}</style>
       <PageHead kick="Examination" title="Marks Sheet" sub="Pick the exam and the class. Totals, percentage, grade and position are worked out for you.">
         <Link href="/principal/exams" className="btn-ghost">Exam steps</Link>
+        {exam && section && <Link href={`/principal/exams/import?exam=${exam.id}&section=${section.id}`} className="btn" style={{ background: "#16A34A", fontSize: 17, padding: "12px 20px" }}>Import marks CSV</Link>}
         {exam && section && <Link href={`/principal/exams/marks?exam=${exam.id}&section=${section.id}`} className="btn-ghost">Type marks</Link>}
         <span className="no-print"><PrintButton /></span>
       </PageHead>
@@ -36,6 +37,15 @@ export default async function MarksSheetPage({ searchParams }: { searchParams: P
         {!exams.length && <Empty>No exam in this session yet. Make one on the Exam steps page, then the marks sheet shows here.</Empty>}
         {exam && <ExamChips exams={exams} current={exam.id} base="/principal/exams/marks-sheet" />}
         {exam && <SectionChips exam={exam} current={section?.id} base="/principal/exams/marks-sheet" />}
+        {exam && section && (
+          <section className="card flex flex-wrap items-center justify-between gap-3" style={{ borderTop: "8px solid #16A34A" }}>
+            <div>
+              <div className="text-[20px] font-black">Import marks from CSV</div>
+              <p className="text-[15px] font-bold text-[#475569]">Whole class list in one file. Download the template with names filled, or upload your award list. Preview shows red problems before saving. A means absent.</p>
+            </div>
+            <Link href={`/principal/exams/import?exam=${exam.id}&section=${section.id}`} className="btn" style={{ background: "#16A34A", fontSize: 18, padding: "14px 24px" }}>Import marks CSV</Link>
+          </section>
+        )}
         <p className="muted text-[14px] font-bold">Teachers type marks for their own sections in their Marks entry page. Percentage is on all subjects, so a missing subject counts as 0.</p>
       </div>
       {exam && section && sheet && (

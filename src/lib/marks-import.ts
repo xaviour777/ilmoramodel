@@ -17,6 +17,7 @@ export type ImportRow = {
   total: number;
   sheetTotal: number | null;
   errors: string[];
+  warnings: string[];
 };
 export type ImportResult = {
   rows: ImportRow[];
@@ -25,6 +26,7 @@ export type ImportResult = {
   okRows: number;
   errorRows: number;
   marksToSave: number;
+  missingStudents: ImportStudent[];
 };
 
 const norm = (s: string) => s.trim().toLowerCase().replace(/[^a-z0-9]/g, "");
@@ -56,7 +58,44 @@ export function parseGrid(text: string): string[][] {
 
 const ROLL_HEADERS = ["roll", "rollno", "rollnumber", "classroll"];
 const NAME_HEADERS = ["name", "student", "studentname", "child", "childname"];
-const TOTAL_HEADERS = ["total", "grandtotal", "obtained", "totalobtained", "sum"];
+const TOTAL_HEADERS = ["total", "grandtotal", "obtained", "totalobtained", "sum", "totalhandwritten", "handwrittentotal"];
+// Extra columns on award-list CSVs (percent, position, notes) are ignored,
+// never treated as subjects and never shown as a problem.
+const IGNORE_HEADERS = ["sr", "serial", "sno", "percent", "percentage", "percenthandwritten", "percentrecomputed", "position", "positionhandwritten", "positionrecomputed", "grade", "confidence", "notes", "note", "remarks", "totalrecomputed", "fathername", "father", "class", "section", "status"];
+// Award lists write short subject names: math for Mathematics, eng, wau.
+const SUBJECT_ALIASES: Record<string, string[]> = {
+  mathematics: ["math", "maths"],
+  english: ["eng"],
+  quran: ["qurannazra", "nazra"],
+  wau: ["worldaroundus"],
+  computer: ["comp", "computerscience"],
+  science: ["sci"],
+  islamiyat: ["islamiat", "islamicstudies"],
+  urdu: [],
+};
+const subjectHeaderMatch = (header: string, subjectName: string) =>
+  header === norm(subjectName) || (SUBJECT_ALIASES[norm(subjectName)] ?? []).includes(header);
+// Roll number is the match. The name only blocks the line when it looks like a
+// different child: award lists carry full names, the class list often has the
+// first name only, and spellings vary a little (Binyamin / Biyamin).
+const firstToken = (s: string) => s.toLowerCase().split(/[^a-z]+/).filter(Boolean)[0] ?? "";
+function closeWord(a: string, b: string) {
+  if (a === b) return true;
+  if (Math.abs(a.length - b.length) > 2) return false;
+  const d = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    let prev = d[0]; d[0] = i;
+    for (let j = 1; j <= b.length; j++) {
+      const keep = d[j];
+      d[j] = Math.min(d[j] + 1, d[j - 1] + 1, prev + (a[i - 1] === b[j - 1] ? 0 : 1));
+      prev = keep;
+    }
+  }
+  return a[0] === b[0] && d[b.length] <= 1;
+}
+const sameChildName = (listName: string, className: string) =>
+  norm(listName).startsWith(norm(className)) || norm(className).startsWith(norm(listName)) ||
+  closeWord(firstToken(listName), firstToken(className));
 
 // Header row: Roll, Name, one column per subject, optional Total.
 // Students match by roll number first, then by exact name (case and spacing
@@ -68,20 +107,20 @@ export function matchImport(
   totalMarks: number,
 ): ImportResult {
   const grid = parseGrid(text);
-  const empty: ImportResult = { rows: [], subjectsUsed: [], headerErrors: [], okRows: 0, errorRows: 0, marksToSave: 0 };
+  const empty: ImportResult = { rows: [], subjectsUsed: [], headerErrors: [], okRows: 0, errorRows: 0, marksToSave: 0, missingStudents: students };
   if (!grid.length) return { ...empty, headerErrors: ["Nothing to import yet. Paste the list or choose the CSV file."] };
   const head = grid[0].map(norm);
   const rollCol = head.findIndex((h) => ROLL_HEADERS.includes(h));
   const nameCol = head.findIndex((h) => NAME_HEADERS.includes(h));
   const totalCol = head.findIndex((h) => TOTAL_HEADERS.includes(h));
   const subjectCols = subjects
-    .map((s) => ({ subject: s, col: head.findIndex((h) => h === norm(s.name)) }))
+    .map((s) => ({ subject: s, col: head.findIndex((h) => subjectHeaderMatch(h, s.name)) }))
     .filter((x) => x.col >= 0);
   const headerErrors: string[] = [];
   if (rollCol < 0 && nameCol < 0) headerErrors.push("The first row must have a Roll or Name column, so each line can be matched to a child in this class.");
   if (!subjectCols.length) headerErrors.push(`No subject column found. Use these subject names in the first row: ${subjects.map((s) => s.name).join(", ") || "none set for this section yet"}.`);
   const known = new Set([rollCol, nameCol, totalCol, ...subjectCols.map((x) => x.col)]);
-  const unknownCols = grid[0].filter((h, i) => h.trim() && !known.has(i));
+  const unknownCols = grid[0].filter((h, i) => h.trim() && !known.has(i) && !IGNORE_HEADERS.includes(norm(h)));
   if (unknownCols.length) headerErrors.push(`These columns are not subjects of this class and will be ignored: ${unknownCols.join(", ")}.`);
   if (rollCol < 0 || nameCol < 0 || !subjectCols.length) {
     // still preview the lines so the principal can see what was pasted
@@ -101,16 +140,29 @@ export function matchImport(
     const roll = rollCol >= 0 ? (cells[rollCol] ?? "") : "";
     const name = nameCol >= 0 ? (cells[nameCol] ?? "") : "";
     let student: ImportStudent | null = null;
+    const warnings: string[] = [];
     const rollHits = roll ? byRoll.get(norm(roll)) ?? [] : [];
     const nameHits = name ? byName.get(norm(name)) ?? [] : [];
-    if (rollHits.length === 1) student = rollHits[0];
-    else if (rollHits.length > 1) errors.push(`Roll ${roll} belongs to ${rollHits.length} children in this class. Fix the roll numbers first.`);
-    else if (nameHits.length === 1) student = nameHits[0];
-    else if (nameHits.length > 1) errors.push(`The name ${name} matches ${nameHits.length} children in this class. Add the roll number to pick the right child.`);
-    else errors.push(`Not in this class: ${[roll && `roll ${roll}`, name].filter(Boolean).join(" ") || "blank line"}. Check the spelling, or add the child to the class first.`);
-    if (student && roll && name && norm(student.full_name) !== norm(name)) {
-      errors.push(`Roll ${roll} is ${student.full_name} in this class, but the list says ${name}. Check this line.`);
+    // Handwritten roll numbers can differ from the system roll numbers.
+    // When the name clearly belongs to another child in this class, the
+    // name wins and the preview shows a warning to check, not a red error.
+    const nameCandidates = name ? students.filter((x) => sameChildName(name, x.full_name)) : [];
+    if (rollHits.length === 1 && (!name || sameChildName(name, rollHits[0].full_name))) student = rollHits[0];
+    else if (nameCandidates.length === 1) {
+      student = nameCandidates[0];
+      if (roll && norm(student.roll_no ?? "") !== norm(roll)) warnings.push(`List roll ${roll}, class roll ${student.roll_no ?? "none"}. Matched by name, check this line.`);
+    } else if (nameCandidates.length > 1) {
+      const rollNum = Number(roll);
+      const sorted = [...nameCandidates].sort((a, b) => Math.abs(Number(a.roll_no) - rollNum) - Math.abs(Number(b.roll_no) - rollNum));
+      if (roll && Number.isFinite(rollNum) && Math.abs(Number(sorted[0].roll_no) - rollNum) < Math.abs(Number(sorted[1].roll_no) - rollNum)) {
+        student = sorted[0];
+        warnings.push(`List roll ${roll}, class roll ${student.roll_no ?? "none"}. Matched by name, check this line.`);
+      } else errors.push(`The name ${name} matches ${nameCandidates.length} children in this class. Add the class roll number to pick the right child.`);
     }
+    else if (rollHits.length > 1) errors.push(`Roll ${roll} belongs to ${rollHits.length} children in this class. Fix the roll numbers first.`);
+    else if (rollHits.length === 1) errors.push(`Roll ${roll} is ${rollHits[0].full_name} in this class, but the list says ${name}. Check this line.`);
+    else if (nameHits.length === 1) student = nameHits[0];
+    else errors.push(`Not in this class: ${[roll && `roll ${roll}`, name].filter(Boolean).join(" ") || "blank line"}. Check the spelling, or add the child to the class first.`);
     if (student) {
       const first = seen.get(student.id);
       if (first) errors.push(`Duplicate line: ${student.full_name} is already on line ${first}. Only one line per child is saved.`);
@@ -133,7 +185,7 @@ export function matchImport(
     }
     if (student && !out.length && !errors.length) errors.push("No marks on this line. It will be skipped.");
     let sheetTotal: number | null = null;
-    if (totalCol >= 0 && (cells[totalCol] ?? "").trim()) {
+    if (totalCol >= 0 && (cells[totalCol] ?? "").trim() && norm(cells[totalCol]) !== "a" && norm(cells[totalCol]) !== "absent") {
       const t = Number(cells[totalCol]);
       if (Number.isNaN(t)) errors.push(`Total "${cells[totalCol]}" is not a number.`);
       else {
@@ -146,7 +198,7 @@ export function matchImport(
     return {
       line: i + 2, roll, name,
       studentId: student?.id ?? null, studentName: student?.full_name ?? "",
-      cells: out, total, sheetTotal, errors,
+      cells: out, total, sheetTotal, errors, warnings,
     };
   });
   const okRows = rows.filter((r) => r.studentId && !r.errors.length && r.cells.length).length;
@@ -157,6 +209,7 @@ export function matchImport(
     okRows,
     errorRows: rows.length - okRows,
     marksToSave: rows.filter((r) => r.studentId && !r.errors.length).reduce((t, r) => t + r.cells.length, 0),
+    missingStudents: students.filter((s) => !seen.has(s.id)),
   };
 }
 
