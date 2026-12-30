@@ -43,27 +43,35 @@ const loadMore = cache(async () => {
 });
 
 // ================= Sections =================
-export async function SectionsMode({ secId, lvm, wsTab, sf }: { secId?: string; lvm?: string; wsTab?: string; sf?: string }) {
+// Organized top to bottom: summary, search and filters, sections grouped by
+// class (collapsible), the open section, then the health map. Gaps sit in an
+// action list beside the groups. Search and filter ride in the URL, so this
+// stays a server component with no client state to go wrong.
+export async function SectionsMode({ secId, lvm, wsTab, sf, q, f }: { secId?: string; lvm?: string; wsTab?: string; sf?: string; q?: string; f?: string }) {
   const s = await loadSchool();
   const more = await loadMore();
   const gaps = await computeGaps(s);
   const live = s.sections;
-  const lv = LEVELS.some((l) => l.id === lvm) ? lvm! : "all";
+  const query = (q ?? "").trim().toLowerCase();
+  const filter = ["all", "pre", "primary", "middle", "matric", "intermediate", "graduate", "attention"].includes(f ?? "") ? f! : LEVELS.some((l) => l.id === lvm) ? lvm! : "all";
   const total = live.reduce((t, x) => t + x.students, 0), seats = live.reduce((t, x) => t + (x.capacity ?? 0), 0);
+  const teachers = s.staff.filter((t) => t.role === "teacher").length;
   const avg = (k: "att" | "result" | "fees") => { const v = live.filter((x) => x[k] != null && x.students); const n = v.reduce((t, x) => t + x.students, 0); return n ? v.reduce((t, x) => t + x[k]! * x.students, 0) / n : null; };
   const top = [
-    ["Students", total.toLocaleString("en-IN"), `in ${live.length} sections`],
-    ["Seats used", seats ? pct(total / seats) : "—", `${Math.max(0, seats - total)} empty seats`],
-    ["Attendance", p(avg("att")), "this session"],
-    ["Avg result", p(avg("result")), s.examCount ? "published results" : "no results yet"],
-    ["Fees collected", p(avg("fees")), "this session"],
-    ["Students per teacher", s.staff.filter((t) => t.role === "teacher").length ? String(Math.round(total / s.staff.filter((t) => t.role === "teacher").length)) : "—", "goal 30 or less"],
-    ["Gaps to fix", String(gaps.length), "see Gaps and checks"],
+    ["Students", total.toLocaleString("en-IN"), seats ? `${pct(total / seats)} of ${seats.toLocaleString("en-IN")} seats used · ${Math.max(0, seats - total)} empty` : "no seat capacity set"],
+    ["Sections", String(live.length), teachers ? `${Math.round(total / teachers)} students per teacher · goal 30 or less` : "no teachers yet"],
+    ["Attendance", p(avg("att")), "this session, all sections"],
+    ["Fees collected", p(avg("fees")), s.examCount ? `avg result ${p(avg("result"))} · published results` : "this session · no results yet"],
+    ["Gaps to fix", String(gaps.length), gaps.length ? "action list on this page" : "everything checks out"],
   ];
-  const shown = live.filter((x) => lv === "all" || x.cls.lvl === lv);
+  const needsAttention = (x: Sec) => { const sc = s.score(x); return !x.class_teacher_id || (x.capacity != null && x.students > x.capacity) || (sc != null && sc < 80) || (x.att != null && x.att < 0.9) || (x.fees != null && x.fees < 0.85); };
+  const matches = (x: Sec) => !query || `${classTitle(x.cls)} ${x.name} ${x.class_teacher_id ? s.teacherName.get(x.class_teacher_id) ?? "" : ""}`.toLowerCase().includes(query);
+  const shown = live.filter((x) => (filter === "all" || (filter === "attention" ? needsAttention(x) : x.cls.lvl === filter)) && matches(x));
   const sel = live.find((x) => x.id === secId) ?? shown[0] ?? live[0];
-  const href = (o: Record<string, string | undefined>) => "/principal/classes?" + new URLSearchParams(Object.entries({ lvm: lv === "all" ? undefined : lv, sec: sel?.id, ws: wsTab, ...o }).filter(([, v]) => v) as [string, string][]);
-  const notStarted = s.classes.filter((c) => !live.some((x) => x.class_id === c.id));
+  const href = (o: Record<string, string | undefined>) => "/principal/classes?" + new URLSearchParams(Object.entries({ f: filter === "all" ? undefined : filter, q: query || undefined, sec: sel?.id, ws: wsTab, ...o }).filter(([, v]) => v) as [string, string][]);
+  const groups = s.classes
+    .map((c) => ({ c, secs: shown.filter((x) => x.class_id === c.id), all: live.filter((x) => x.class_id === c.id) }))
+    .filter((g) => g.secs.length > 0 || (filter === "all" && !query && g.all.length === 0));
   const loadOf = (tid: string | null) => (tid ? s.periodsOf.get(tid) ?? 0 : 0);
   const cells = (x: Sec) => {
     const seat = x.capacity ? x.students / x.capacity : null;
@@ -80,62 +88,151 @@ export async function SectionsMode({ secId, lvm, wsTab, sf }: { secId?: string; 
       [sc == null ? "—" : String(sc), band(sc == null ? null : sc / 100, 0.88, 0.8, 0.72), "overall"],
     ] as [string, [string, string], string][];
   };
+  const sevColor = (sev: string) => (sev === "High" ? "#DC2626" : sev === "Medium" ? "#F97316" : "#475569");
 
   return (
     <>
-      <section className="v7-stats grid gap-4" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(175px, 1fr))" }}>
+      {/* 1. Summary */}
+      <section className="v7-stats grid gap-4" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))" }}>
         {top.map(([l, v, n], i) => (
-          <div key={l} className="card" style={{ padding: 20, borderTop: `7px solid ${KPI_TOP[i % KPI_TOP.length]}` }}><div className="kick">{l}</div><div className="mt-2 text-[38px] leading-[42px] font-black tabular-nums text-[#14213D]" style={l === "Gaps to fix" && Number(v) ? { color: "#DC2626" } : undefined}>{v}</div><div className="muted mt-1 text-[15px]">{n}</div></div>
+          <div key={l} className="card" style={{ padding: 22, borderTop: `8px solid ${KPI_TOP[i % KPI_TOP.length]}` }}>
+            <div className="kick">{l}</div>
+            <div className="mt-2 text-[42px] leading-[44px] font-black tabular-nums text-[#14213D]" style={l === "Gaps to fix" && Number(v) ? { color: "#DC2626" } : undefined}>{v}</div>
+            <div className="muted mt-1.5 text-[15px]">{n}</div>
+          </div>
         ))}
       </section>
 
+      {/* 2. Search, filters, grouped sections + gaps action list */}
+      <section className="flex flex-wrap items-start gap-5">
+        <div className="flex min-w-0 flex-[3_1_560px] flex-col gap-4">
+          <div className="card" style={{ padding: 18 }}>
+            <form action="/principal/classes" className="flex flex-wrap items-end gap-3">
+              {filter !== "all" && <input type="hidden" name="f" value={filter} />}
+              <label className="field min-w-[240px] flex-1">Search a class, section or teacher
+                <input className="input" type="search" name="q" defaultValue={q ?? ""} placeholder="Play, Class 3, section A, teacher name" />
+              </label>
+              <button className="btn btn-blue" type="submit">Search</button>
+              {(query || filter !== "all") && <Link href="/principal/classes" className="btn-ghost">Show all</Link>}
+            </form>
+            <div className="mt-4">
+              <Chips label="Filter sections" current={filter} items={[
+                { id: "all", label: `All (${live.length})` },
+                ...LEVELS.filter((l) => live.some((x) => x.cls.lvl === l.id)).map((l) => ({ id: l.id, label: `${l.label} (${live.filter((x) => x.cls.lvl === l.id).length})` })),
+                { id: "attention", label: `Needs attention (${live.filter(needsAttention).length})` },
+              ].map((x) => ({ ...x, href: href({ f: x.id === "all" ? undefined : x.id, sec: undefined }) }))} />
+            </div>
+            <p className="muted mt-3 text-[15px]">Showing {shown.length} of {live.length} sections{query ? ` matching the search` : ""}. Tap a section card to open it below.</p>
+          </div>
+
+          {groups.length === 0 && <Empty>No section matches. Clear the search or pick another filter.</Empty>}
+          {groups.map(({ c, secs, all }, gi) => {
+            const students = secs.reduce((t, x) => t + x.students, 0);
+            const wavg = (k: "att" | "fees") => { const v = secs.filter((x) => x[k] != null && x.students); const n = v.reduce((t, x) => t + x.students, 0); return n ? v.reduce((t, x) => t + x[k]! * x.students, 0) / n : null; };
+            return (
+              <details key={c.id} open className="card" style={{ padding: 0, overflow: "hidden", borderTop: `8px solid ${KPI_TOP[gi % KPI_TOP.length]}` }}>
+                <summary className="flex cursor-pointer flex-wrap items-center gap-3 px-5 py-4">
+                  <span className="text-[24px] font-black text-[#14213D]">{classTitle(c)}</span>
+                  <span className="pill pill-blue">{levelLabel(c.lvl)}</span>
+                  {all.length === 0
+                    ? <span className="pill pill-gray">Not started</span>
+                    : <>
+                        <span className="pill pill-green">{secs.length} section{secs.length === 1 ? "" : "s"}</span>
+                        <span className="pill pill-purple">{students} students</span>
+                        <span className="pill" style={{ background: band(wavg("att"), 0.95, 0.9, 0.85)[0] }}>Attendance {p(wavg("att"))}</span>
+                        <span className="pill" style={{ background: band(wavg("fees"), 0.9, 0.85, 0.75)[0] }}>Fees {p(wavg("fees"))}</span>
+                      </>}
+                  <span className="muted ml-auto text-[14px]">Tap to open or close</span>
+                </summary>
+                <div className="border-t-2 border-[#E2E8F0] px-5 py-4">
+                  {all.length === 0 ? (
+                    <div className="flex flex-wrap items-center gap-3">
+                      <p className="muted flex-1 text-[16px]">This class has no section yet.</p>
+                      <Link href={`/principal/classes?tab=classes&class=${c.id}`} className="btn">Set up {classTitle(c)}</Link>
+                    </div>
+                  ) : (
+                    <div className="grid gap-3.5" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(240px, 1fr))" }}>
+                      {secs.map((x) => {
+                        const sc = s.score(x);
+                        const on = x.id === sel?.id;
+                        return (
+                          <Link key={x.id} href={href({ sec: x.id }) + "#section-detail"} scroll={false} aria-current={on ? "true" : undefined}
+                            className="flex flex-col gap-2.5 rounded-[16px] border-2 bg-white p-4 shadow-[0_3px_0_#CBD5E1]"
+                            style={{ borderColor: on ? "#14213D" : "#CBD5E1", borderTop: `7px solid ${band(sc == null ? null : sc / 100, 0.88, 0.8, 0.72)[0]}` }}>
+                            <span className="flex items-center gap-2">
+                              <span className="flex-1 text-[20px] font-black text-[#14213D]">{classTitle(x.cls)}-{x.name}</span>
+                              <span className="pill" style={{ background: band(sc == null ? null : sc / 100, 0.88, 0.8, 0.72)[0] }}>Health {sc ?? "—"}</span>
+                            </span>
+                            <span className="text-[16px] font-extrabold text-[#14213D]">{x.students} students{x.capacity ? ` of ${x.capacity} seats` : ""}</span>
+                            <span className="text-[15px] font-bold text-[#475569]">Teacher: {x.class_teacher_id ? s.teacherName.get(x.class_teacher_id) ?? "—" : "none assigned"}</span>
+                            <span className="flex flex-wrap gap-2">
+                              <span className="pill" style={{ background: band(x.att, 0.95, 0.9, 0.85)[0] }}>Attendance {p(x.att)}</span>
+                              <span className="pill" style={{ background: band(x.fees, 0.9, 0.85, 0.75)[0] }}>Fees {p(x.fees)}</span>
+                              {needsAttention(x) && <span className="pill pill-red">Needs attention</span>}
+                            </span>
+                          </Link>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              </details>
+            );
+          })}
+          <Link href="/principal/classes?tab=classes#add-class" className="btn-ghost self-start">Add class or program</Link>
+        </div>
+
+        {/* Gaps action list */}
+        <aside className="card min-w-0 flex-[1_1_300px]" style={{ borderTop: "8px solid #DC2626" }}>
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="h2">Gaps to fix</h2>
+            <span className="pill pill-red">{gaps.length}</span>
+          </div>
+          {gaps.length === 0
+            ? <p className="muted text-[16px]">Nothing to fix. Every check passes.</p>
+            : gaps.slice(0, 8).map((g, i) => (
+                <Link key={g.title + i} href={g.href} className="flex flex-col gap-1.5 rounded-[14px] border-2 border-[#CBD5E1] bg-white p-4 shadow-[0_3px_0_#CBD5E1] hover:border-[#DC2626]">
+                  <span className="flex items-center gap-2">
+                    <span className="pill" style={{ background: sevColor(g.sev) }}>{g.sev}</span>
+                    <span className="text-[15px] font-black text-[#2563EB] underline">{g.fix}</span>
+                  </span>
+                  <span className="text-[16px] font-black text-[#14213D]">{g.title}</span>
+                  <span className="text-[15px] font-bold text-[#475569]">{g.detail}</span>
+                </Link>
+              ))}
+          {gaps.length > 8 && <Link href="/principal/classes?tab=gaps" className="btn btn-red">See all {gaps.length} gaps</Link>}
+          {gaps.length > 0 && gaps.length <= 8 && <Link href="/principal/classes?tab=gaps" className="btn-ghost">Open Gaps and checks</Link>}
+        </aside>
+      </section>
+
+      {/* 3. Open section detail */}
+      <section id="section-detail" className="scroll-mt-6">
+        {sel ? <Workspace s={s} x={sel} more={more} wsTab={wsTab} sf={sf} href={href} /> : <Empty>No sections yet. Add a class with a section first.</Empty>}
+      </section>
+
+      {/* 4. Health map below the groups */}
       <section className="card">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="h2">School health map</h2>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="h2">School health map</h2>
+            <p className="muted mt-1 text-[15px]">One row per section shown above. Tap a row to open that section.</p>
+          </div>
           <div className="flex flex-wrap items-center gap-2.5">
-            {[["#16A34A", "Strong"], ["#0284C7", "OK"], ["#F97316", "Watch"], ["#DC2626", "Act now"], ["#475569", "No data"]].map(([c, t]) => <span key={t} className="inline-flex min-h-[38px] items-center rounded-full px-4 text-[15px] font-black text-white" style={{ background: c }}>{t}</span>)}
-            <span className="text-[15px] font-extrabold text-[#475569]">Tap a row to open that section</span>
+            {[["#16A34A", "Strong"], ["#0284C7", "OK"], ["#F97316", "Watch"], ["#DC2626", "Act now"], ["#475569", "No data"]].map(([c, t]) => <span key={t} className="inline-flex min-h-[40px] items-center rounded-full px-4 text-[15px] font-black text-white" style={{ background: c }}>{t}</span>)}
           </div>
         </div>
-        <div className="mt-3"><Chips label="Show level" current={lv} items={[{ id: "all", label: "All" }, ...LEVELS.filter((l) => s.classes.some((c) => c.lvl === l.id)).map((l) => ({ id: l.id, label: l.label }))].map((x) => ({ ...x, href: href({ lvm: x.id === "all" ? undefined : x.id, sec: undefined }) }))} /></div>
         {shown.length === 0 ? (
-          <div className="mt-3 rounded-[14px] border-2 border-[#F97316] bg-white p-3"><div className="font-black">No sections at this level yet</div>
-            <div className="muted text-[13px]">This campus has no classes at this level. Pick another campus at the top, or add Class 11 groups (FSc, ICS, FA, I.Com) or a BS program from &ldquo;Add class or program&rdquo; below.{notStarted.filter((c) => c.lvl === lv).length ? ` Not started: ${notStarted.filter((c) => c.lvl === lv).map(classTitle).join(", ")}.` : ""}</div></div>
+          <div className="mt-4"><Empty>No section matches the search or filter.</Empty></div>
         ) : (
-          <div className="mt-3 overflow-x-auto">
+          <div className="mt-4 overflow-x-auto">
             <div className="grid min-w-[1020px] gap-2" style={{ gridTemplateColumns: "200px repeat(8, minmax(0, 1fr))" }}>
               <span className="flex items-center rounded-[12px] bg-[#14213D] px-4 py-3 text-[14px] font-black tracking-[.08em] text-white uppercase">Section</span>{["Seats", "Attendance", "Results", "Pass", "Fees", "Homework", "Teacher", "Overall"].map((h) => <span key={h} className="flex items-center justify-center rounded-[12px] bg-[#14213D] px-2 py-3 text-center text-[14px] font-black tracking-[.06em] text-white uppercase">{h}</span>)}
               {shown.map((x) => (
-                <MapRow key={x.id} x={x} cells={cells(x)} on={x.id === sel?.id} href={href({ sec: x.id })} />
+                <MapRow key={x.id} x={x} cells={cells(x)} on={x.id === sel?.id} href={href({ sec: x.id }) + "#section-detail"} />
               ))}
             </div>
           </div>
         )}
-      </section>
-
-      <section className="flex flex-wrap items-start gap-5">
-        <div className="card flex min-w-0 flex-[1_1_220px] flex-col gap-1 lg:max-w-[260px]">
-          {LEVELS.filter((l) => (lv === "all" || l.id === lv) && s.classes.some((c) => c.lvl === l.id)).map((l) => (
-            <div key={l.id} className="mb-2">
-              <div className="kick mb-1">{l.label}</div>
-              {live.filter((x) => x.cls.lvl === l.id).map((x) => {
-                const sc = s.score(x);
-                return (
-                  <Link key={x.id} href={href({ sec: x.id, lvm: lv === "all" ? undefined : lv })} scroll={false} aria-current={x.id === sel?.id ? "true" : undefined}
-                    className={`flex min-h-[54px] items-center gap-2.5 rounded-[14px] border-2 px-3.5 py-2 text-[16px] font-black ${x.id === sel?.id ? "border-[#14213D] bg-[#14213D] text-white" : "border-[#CBD5E1] bg-white text-[#14213D] hover:border-[#2563EB]"}`}>
-                    <span className="h-4 w-4 flex-none rounded-full" style={{ background: band(sc == null ? null : sc / 100, 0.88, 0.8, 0.72)[0] }} />
-                    <span className="flex-1 truncate">{classTitle(x.cls).replace(/^Class /, "")}-{x.name}</span><span className={`inline-flex min-w-[40px] items-center justify-center rounded-full px-2.5 py-1 text-[14px] font-black tabular-nums ${x.id === sel?.id ? "bg-white text-[#14213D]" : "bg-[#2563EB] text-white"}`}>{x.students}</span>
-                  </Link>
-                );
-              })}
-              {notStarted.filter((c) => c.lvl === l.id).map((c) => (
-                <Link key={c.id} href={`/principal/classes?tab=classes&class=${c.id}`} className="flex min-h-[48px] items-center gap-2.5 px-3.5 py-2 text-[15px] font-extrabold text-[#475569]"><span className="h-4 w-4 rounded-full bg-[#94A3B8]" />{classTitle(c)} · not started</Link>
-              ))}
-            </div>
-          ))}
-          <Link href="/principal/classes?tab=classes#add-class" className="btn-ghost mt-1" style={sm}>Add class or program</Link>
-        </div>
-        <div className="min-w-0 flex-[4_1_560px]">{sel ? <Workspace s={s} x={sel} more={more} wsTab={wsTab} sf={sf} href={href} /> : <Empty>No sections yet. Add a class with a section first.</Empty>}</div>
       </section>
     </>
   );
