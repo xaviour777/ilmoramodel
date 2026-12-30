@@ -61,68 +61,68 @@ export default async function Defaulters({ searchParams }: { searchParams: Promi
     <>
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <div className="kick">Money</div><h1 className="h1">Defaulters</h1>
+          <div className="kick text-[13px] font-black uppercase tracking-[0.14em] text-[#2563EB]">Money</div><h1 className="h1 text-[32px] leading-[1.1] font-black tracking-tight text-[#14213D] border-l-8 border-l-[#DB2777] pl-3">Defaulters</h1>
           <p className="muted text-base">Who to call today about fees, what they said, and the date they promised to pay.</p>
         </div>
         <FeesTabs current="calls" salaries={me.role === "accountant"} />
       </div>
-      {sp.error && <div className="notice-bad">{sp.error}</div>}
-      {sp.saved && <div className="notice-ok">Call saved.</div>}
+      {sp.error && <div className="notice-bad rounded-2xl border-2 border-[#DC2626] bg-white p-4 text-[16px] font-bold text-[#14213D]">{sp.error}</div>}
+      {sp.saved && <div className="notice-ok rounded-2xl border-2 border-[#16A34A] bg-white p-4 text-[16px] font-bold text-[#14213D]">Call saved.</div>}
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        <div className="tile"><span className="muted">Families with dues</span><b>{rows.length}</b><span className="muted text-xs">{rupees(total)} in all</span></div>
-        <div className="tile"><span className="muted">Promises due today</span><b>{due.filter((r) => !r.broken).length}</b><span className="muted text-xs">check if they paid</span></div>
-        <div className="tile"><span className="muted">Promises broken</span><b>{due.filter((r) => r.broken).length}</b><span className="muted text-xs">date passed, not paid</span></div>
-        <div className="tile"><span className="muted">Never called</span><b>{rows.filter((r) => !r.call).length}</b><span className="muted text-xs">in the last 4 months</span></div>
+        <div className="tile bg-white rounded-2xl border border-[#E2E8F0] border-t-4 border-t-[#DB2777] shadow-sm"><span className="muted">Families with dues</span><b>{rows.length}</b><span className="muted text-[14px]">{rupees(total)} in all</span></div>
+        <div className="tile bg-white rounded-2xl border border-[#E2E8F0] border-t-4 border-t-[#475569] shadow-sm"><span className="muted">Promises due today</span><b>{due.filter((r) => !r.broken).length}</b><span className="muted text-[14px]">check if they paid</span></div>
+        <div className="tile bg-white rounded-2xl border border-[#E2E8F0] border-t-4 border-t-[#14213D] shadow-sm"><span className="muted">Promises broken</span><b>{due.filter((r) => r.broken).length}</b><span className="muted text-[14px]">date passed, not paid</span></div>
+        <div className="tile bg-white rounded-2xl border border-[#E2E8F0] border-t-4 border-t-[#2563EB] shadow-sm"><span className="muted">Never called</span><b>{rows.filter((r) => !r.call).length}</b><span className="muted text-[14px]">in the last 4 months</span></div>
       </div>
 
-      <section className="card">
+      <section className="card bg-white rounded-2xl border border-[#E2E8F0] border-t-4 border-t-[#7C3AED] shadow-sm">
         <div className="flex flex-wrap gap-2">
           {Object.entries(VIEWS).map(([k, v]) => (
-            <Link key={k} href={`/accounts/calls?view=${k}`} className={`pill ${k === view ? "pill-blue" : "pill-gray"}`}>{v}</Link>
+            <Link key={k} href={`/accounts/calls?view=${k}`} className={`pill inline-flex items-center rounded-full px-3 py-1 text-[13px] font-black ${k === view ? "pill-blue" : "pill-gray"}`}>{v}</Link>
           ))}
-          <span className="muted self-center text-sm">{shown.length} families</span>
+          <span className="muted self-center text-[15px]">{shown.length} families</span>
         </div>
         {slice.length === 0 && <p className="muted">Nobody to call here.</p>}
         {slice.map((r) => {
           const phone = phoneOf.get(r.family_id);
-          const script = `Assalam-o-Alaikum, main ${me.campus_name} ke accounts office se baat kar raha/rahi hun. ${r.name} ki fee ${rupees(r.balance)} baqi hai${r.pay ? `; aakhri payment ${shortDate(r.pay.received_at.slice(0, 10))} ko aayi thi` : ""}. Aap kab tak jama kara sakte hain? Cash school office mein, ya JazzCash / Easypaisa se.`;
+          const script = `Assalam-o-Alaikum, I am calling from the ${me.campus_name} accounts office. A fee balance of ${rupees(r.balance)} is still due for ${r.name}${r.pay ? `; the last payment was received on ${shortDate(r.pay.received_at.slice(0, 10))}` : ""}. By when can you please deposit it? You can pay cash at the school office, or through JazzCash / Easypaisa.`;
           return (
             <div key={r.family_id} className="flex flex-col gap-2 rounded-2xl border-2 p-3" style={{ borderColor: r.broken ? "var(--red-ink)" : "var(--line)" }}>
               <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <Link href={`/accounts?family=${r.family_id}`} className="font-black hover:underline">{r.name}</Link>
                 <span className="flex flex-wrap items-center gap-2">
-                  {r.broken && <span className="pill pill-red">Promise broken</span>}
-                  {r.promiseDue && !r.broken && <span className="pill pill-orange">Promised today</span>}
+                  {r.broken && <span className="pill pill-red inline-flex items-center rounded-full px-3 py-1 text-[13px] font-black bg-[#DC2626] text-white">Promise broken</span>}
+                  {r.promiseDue && !r.broken && <span className="pill pill-orange inline-flex items-center rounded-full px-3 py-1 text-[13px] font-black bg-[#F97316] text-white">Promised today</span>}
                   <b className="tabular-nums">{rupees(r.balance)}</b>
                 </span>
               </div>
-              <div className="muted text-xs">
+              <div className="muted text-[14px]">
                 {phone ? <a href={`tel:+${phone}`} className="font-extrabold underline">{showPhone(phone)}</a> : "No mobile number"}
                 {" · "}{r.pay ? `last paid ${rupees(Number(r.pay.amount_paisa))} on ${shortDate(r.pay.received_at.slice(0, 10))}` : "no payment in 4 months"}
                 {r.call && ` · last call ${shortDate(r.call.called_at.slice(0, 10))}: ${CALL_RESULT[r.call.result]}${r.call.promise_on ? ` for ${shortDate(r.call.promise_on)}${r.call.promise_paisa ? ` (${rupees(Number(r.call.promise_paisa))})` : ""}` : ""}${r.call.note ? `, "${r.call.note}"` : ""}`}
               </div>
               <details>
-                <summary className="eyebrow cursor-pointer">What to say</summary>
-                <p className="mt-1 rounded-xl p-3 text-sm font-semibold" style={{ background: "var(--page)" }}>{script}</p>
+                <summary className="eyebrow text-[14px] font-extrabold text-[#475569] cursor-pointer">What to say</summary>
+                <p className="mt-1 rounded-xl p-3 text-[15px] font-semibold" style={{ background: "var(--page)" }}>{script}</p>
               </details>
               <form action={logCall} className="grid items-end gap-2 md:grid-cols-[11rem_9rem_7rem_1fr_auto]">
                 <input type="hidden" name="family_id" value={r.family_id} /><input type="hidden" name="view" value={view} />
-                <select className="input min-h-10 py-1 text-sm" name="result" defaultValue="" aria-label="What happened" required>
+                <select className="input min-h-[48px] w-full rounded-xl border-2 border-[#CBD5E1] bg-white px-3 text-[16px] font-semibold text-[#14213D] min-h-10 py-1 text-[15px]" name="result" defaultValue="" aria-label="What happened" required>
                   <option value="" disabled>What happened?</option>
                   {Object.entries(CALL_RESULT).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
                 </select>
-                <input className="input min-h-10 py-1 text-sm" type="date" name="promise_on" min={today} aria-label="Promised date" />
-                <input className="input min-h-10 py-1 text-sm" name="promise_amount" inputMode="numeric" placeholder="Rs" aria-label="Promised amount" />
-                <input className="input min-h-10 py-1 text-sm" name="note" placeholder="Note" aria-label="Note" />
-                <button className="btn min-h-10 px-4 text-sm" type="submit">Save call</button>
+                <input className="input min-h-[48px] w-full rounded-xl border-2 border-[#CBD5E1] bg-white px-3 text-[16px] font-semibold text-[#14213D] min-h-10 py-1 text-[15px]" type="date" name="promise_on" min={today} aria-label="Promised date" />
+                <input className="input min-h-[48px] w-full rounded-xl border-2 border-[#CBD5E1] bg-white px-3 text-[16px] font-semibold text-[#14213D] min-h-10 py-1 text-[15px]" name="promise_amount" inputMode="numeric" placeholder="Rs" aria-label="Promised amount" />
+                <input className="input min-h-[48px] w-full rounded-xl border-2 border-[#CBD5E1] bg-white px-3 text-[16px] font-semibold text-[#14213D] min-h-10 py-1 text-[15px]" name="note" placeholder="Note" aria-label="Note" />
+                <button className="btn inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl px-5 text-[16px] font-extrabold min-h-10 px-4 text-[15px]" type="submit">Save call</button>
               </form>
             </div>
           );
         })}
         <div className="flex justify-between">
-          {page > 0 ? <Link href={`/accounts/calls?view=${view}&page=${page - 1}`} className="eyebrow">‹ Previous</Link> : <span />}
-          {(page + 1) * PAGE < shown.length && <Link href={`/accounts/calls?view=${view}&page=${page + 1}`} className="eyebrow">Next ›</Link>}
+          {page > 0 ? <Link href={`/accounts/calls?view=${view}&page=${page - 1}`} className="eyebrow text-[14px] font-extrabold text-[#475569]">‹ Previous</Link> : <span />}
+          {(page + 1) * PAGE < shown.length && <Link href={`/accounts/calls?view=${view}&page=${page + 1}`} className="eyebrow text-[14px] font-extrabold text-[#475569]">Next ›</Link>}
         </div>
       </section>
     </>

@@ -138,37 +138,37 @@ export function BulkForm({ rows, today }: { rows: BulkRow[]; today: string }) {
 
   return (
     <div className="flex flex-col gap-4">
-      <section className="card">
+      <section className="card bg-white rounded-2xl border border-[#E2E8F0] border-t-4 border-t-[#0284C7] shadow-sm">
         <div className="grid gap-3 md:grid-cols-3">
-          <label className="field text-base">
+          <label className="field text-[15px] font-extrabold text-[#14213D] text-base">
             Paid by (all rows)
-            <select className="input text-base" value={allMode} onChange={(e) => setAllMode(e.target.value)}>
+            <select className="input min-h-[48px] w-full rounded-xl border-2 border-[#CBD5E1] bg-white px-3 text-[16px] font-semibold text-[#14213D] text-base" value={allMode} onChange={(e) => setAllMode(e.target.value)}>
               {MODES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
             </select>
-            <span className="muted text-sm font-bold">A row can choose its own method.</span>
+            <span className="muted text-[15px] font-bold">A row can choose its own method.</span>
           </label>
-          <label className="field text-base">
+          <label className="field text-[15px] font-extrabold text-[#14213D] text-base">
             Date received (all rows)
-            <input className="input text-base" type="date" value={allDate} max={today}
+            <input className="input min-h-[48px] w-full rounded-xl border-2 border-[#CBD5E1] bg-white px-3 text-[16px] font-semibold text-[#14213D] text-base" type="date" value={allDate} max={today}
               onChange={(e) => setAllDate(e.target.value)} />
-            <span className="muted text-sm font-bold">Old register? Write the register date. A row can choose its own date.</span>
+            <span className="muted text-[15px] font-bold">Old register? Write the register date. A row can choose its own date.</span>
           </label>
-          <label className="field text-base">
+          <label className="field text-[15px] font-extrabold text-[#14213D] text-base">
             Search in this list
-            <input className="input text-base" value={q} onChange={(e) => setQ(e.target.value)}
+            <input className="input min-h-[48px] w-full rounded-xl border-2 border-[#CBD5E1] bg-white px-3 text-[16px] font-semibold text-[#14213D] text-base" value={q} onChange={(e) => setQ(e.target.value)}
               placeholder="Child, family, roll no, phone or challan no" />
-            <span className="muted text-sm font-bold">{visible.length} of {rows.length} families showing.</span>
+            <span className="muted text-[15px] font-bold">{visible.length} of {rows.length} families showing.</span>
           </label>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <button type="button" className="btn-ghost" onClick={() => tickVisible(true)}>Tick all showing</button>
-          <button type="button" className="btn-ghost" onClick={() => tickVisible(false)}>Untick all showing</button>
+          <button type="button" className="btn-ghost inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border-2 border-[#CBD5E1] bg-white px-4 text-[15px] font-extrabold text-[#14213D]" onClick={() => tickVisible(true)}>Tick all showing</button>
+          <button type="button" className="btn-ghost inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border-2 border-[#CBD5E1] bg-white px-4 text-[15px] font-extrabold text-[#14213D]" onClick={() => tickVisible(false)}>Untick all showing</button>
           <span className="text-base font-black">
             {ticked.length} ticked · {rs(tickedTotal * 100)}
             {hiddenTicked > 0 && <span className="muted"> ({hiddenTicked} ticked but hidden by search — they will still save)</span>}
           </span>
         </div>
-        <p className="muted text-sm font-bold">
+        <p className="muted text-[15px] font-bold">
           Tick only the families who paid. The amount starts at the full outstanding — write a smaller amount for a part payment.
           There is no discount on this screen; use the fee desk for a discount.
         </p>
@@ -176,7 +176,7 @@ export function BulkForm({ rows, today }: { rows: BulkRow[]; today: string }) {
 
       {summary && <div className={summary.includes("could not") || summary.includes("did not finish") ? "notice-warn" : "notice-ok"}>{summary}</div>}
       {savedRows.length > 0 && (
-        <div className="notice-ok">
+        <div className="notice-ok rounded-2xl border-2 border-[#16A34A] bg-white p-4 text-[16px] font-bold text-[#14213D]">
           Saved on this screen: {savedRows.length} payment{savedRows.length === 1 ? "" : "s"}, total {rs(savedTotal)}.
           Receipt numbers are on the rows below. Reload the page for the next batch — a part-paid family will show what is still outstanding.
         </div>
@@ -202,8 +202,8 @@ export function BulkForm({ rows, today }: { rows: BulkRow[]; today: string }) {
                 </label>
                 <div className="min-w-56 flex-1">
                   <div className="text-lg leading-6 font-black">{r.family_name}</div>
-                  <div className="text-sm font-bold" style={{ color: "var(--muted)" }}>{r.children}</div>
-                  <div className="text-sm font-bold" style={{ color: "var(--muted)" }}>
+                  <div className="text-[15px] font-bold" style={{ color: "var(--muted)" }}>{r.children}</div>
+                  <div className="text-[15px] font-bold" style={{ color: "var(--muted)" }}>
                     Challan {r.challan_no}{r.phone ? ` · ${r.phone}` : ""}
                   </div>
                 </div>
@@ -214,7 +214,7 @@ export function BulkForm({ rows, today }: { rows: BulkRow[]; today: string }) {
                 </div>
               </div>
               {r.balance_paisa !== r.outstanding_paisa && (
-                <p className="mt-1.5 text-sm font-bold" style={{ color: "var(--muted)" }}>
+                <p className="mt-1.5 text-[15px] font-bold" style={{ color: "var(--muted)" }}>
                   Family total due (all months): {rs(Math.max(0, r.balance_paisa))}. This row takes money against this challan only.
                 </p>
               )}
@@ -222,30 +222,30 @@ export function BulkForm({ rows, today }: { rows: BulkRow[]; today: string }) {
                 <div className="mt-2 flex flex-wrap items-center gap-3 text-base font-black" style={{ color: "#166534" }}>
                   <span>Saved {rs(Number(s.saved?.amount_paisa ?? 0))} · Receipt {s.saved?.receipt_no ?? ""}{s.saved?.already ? " (already saved — not taken twice)" : ""}</span>
                   {s.saved?.payment_id && (
-                    <Link href={`/print/receipt/${s.saved.payment_id}`} target="_blank" className="btn-ghost min-h-10 px-3 text-sm">Print receipt</Link>
+                    <Link href={`/print/receipt/${s.saved.payment_id}`} target="_blank" className="btn-ghost inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border-2 border-[#CBD5E1] bg-white px-4 text-[15px] font-extrabold text-[#14213D] min-h-10 px-3 text-[15px]">Print receipt</Link>
                   )}
                 </div>
               ) : (
                 <div className="mt-2.5 grid gap-2.5 sm:grid-cols-3">
-                  <label className="field text-base">
+                  <label className="field text-[15px] font-extrabold text-[#14213D] text-base">
                     Amount received (Rs)
-                    <input className="input text-lg font-black tabular-nums" inputMode="numeric"
+                    <input className="input min-h-[48px] w-full rounded-xl border-2 border-[#CBD5E1] bg-white px-3 text-[16px] font-semibold text-[#14213D] text-lg font-black tabular-nums" inputMode="numeric"
                       value={s.amount} disabled={!s.ticked}
                       onChange={(e) => set(r.invoice_id, { amount: e.target.value, error: undefined })} />
                   </label>
-                  <label className="field text-base">
+                  <label className="field text-[15px] font-extrabold text-[#14213D] text-base">
                     Paid by
-                    <select className="input text-base" value={s.mode} disabled={!s.ticked}
+                    <select className="input min-h-[48px] w-full rounded-xl border-2 border-[#CBD5E1] bg-white px-3 text-[16px] font-semibold text-[#14213D] text-base" value={s.mode} disabled={!s.ticked}
                       onChange={(e) => set(r.invoice_id, { mode: e.target.value })}>
                       <option value="">Same for all ({MODES.find(([v]) => v === allMode)?.[1]})</option>
                       {MODES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
                     </select>
                   </label>
-                  <label className="field text-base">
+                  <label className="field text-[15px] font-extrabold text-[#14213D] text-base">
                     Date received
-                    <input className="input text-base" type="date" value={s.date} max={today} disabled={!s.ticked}
+                    <input className="input min-h-[48px] w-full rounded-xl border-2 border-[#CBD5E1] bg-white px-3 text-[16px] font-semibold text-[#14213D] text-base" type="date" value={s.date} max={today} disabled={!s.ticked}
                       onChange={(e) => set(r.invoice_id, { date: e.target.value, error: undefined })} />
-                    <span className="muted text-sm font-bold">{s.date ? "This row's own date." : `Empty = ${allDate} for all rows.`}</span>
+                    <span className="muted text-[15px] font-bold">{s.date ? "This row's own date." : `Empty = ${allDate} for all rows.`}</span>
                   </label>
                 </div>
               )}
@@ -255,12 +255,12 @@ export function BulkForm({ rows, today }: { rows: BulkRow[]; today: string }) {
           );
         })}
         {visible.length === 0 && (
-          <p className="card text-base font-bold">No family matches this search. Clear the search to see the whole list.</p>
+          <p className="card bg-white rounded-2xl border border-[#E2E8F0] border-t-4 border-t-[#16A34A] shadow-sm text-base font-bold">No family matches this search. Clear the search to see the whole list.</p>
         )}
       </section>
 
       <div className="sticky bottom-3 z-10 flex flex-wrap items-center gap-3 rounded-2xl border-2 bg-white p-3.5 shadow-lg" style={{ borderColor: "var(--line)" }}>
-        <button type="button" className="btn min-h-12 px-6 text-lg" disabled={saving || !ticked.length || badTicked.length > 0} onClick={save}>
+        <button type="button" className="btn inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl px-5 text-[16px] font-extrabold min-h-12 px-6 text-lg" disabled={saving || !ticked.length || badTicked.length > 0} onClick={save}>
           {saving ? "Saving…" : `Save ${ticked.length || ""} payment${ticked.length === 1 ? "" : "s"}${ticked.length ? ` · ${rs(tickedTotal * 100)}` : ""}`}
         </button>
         <span className="text-base font-extrabold">

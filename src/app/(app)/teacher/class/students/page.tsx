@@ -20,7 +20,7 @@ export default async function ClassStudents({ searchParams }: { searchParams: Pr
   const sp = await searchParams;
   const sections = await classSections(me);
   const sec = sections.find((s) => s.id === sp.section) ?? sections[0];
-  if (!sec) return <><h1 className="h1">My class</h1><p className="muted">You don&apos;t teach any section yet. The principal makes you class teacher in Classes.</p></>;
+  if (!sec) return <><h1 className="h1 text-[32px] leading-[1.1] font-black tracking-tight text-[#14213D] border-l-8 border-l-[#0284C7] pl-3">My class</h1><p className="muted">You don&apos;t teach any section yet. The principal makes you class teacher in Classes.</p></>;
   const tabs = classTabs(sec.id, await moduleOn("passport"));
   const supabase = await createClient();
   const [{ data: kidsRaw }, { data: own }, brand, h] = await Promise.all([
@@ -53,38 +53,38 @@ export default async function ClassStudents({ searchParams }: { searchParams: Pr
   return (
     <>
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <div><h1 className="h1">Students</h1><p className="muted text-base">Students of {label}: add each child, then make logins for the whole class.</p></div>
+        <div><h1 className="h1 text-[32px] leading-[1.1] font-black tracking-tight text-[#14213D] border-l-8 border-l-[#0284C7] pl-3">Students</h1><p className="muted text-base">Students of {label}: add each child, then make logins for the whole class.</p></div>
         <Tabs current="students" tabs={tabs} />
       </div>
-      <div className="flex flex-wrap gap-2">{sections.map((s) => <Link key={s.id} href={`/teacher/class/students?section=${s.id}`} className="chip" style={s.id === sec.id ? { borderColor: "var(--blue-ring)", background: "var(--blue-soft)" } : undefined}>{s.label}</Link>)}</div>
+      <div className="flex flex-wrap gap-2">{sections.map((s) => <Link key={s.id} href={`/teacher/class/students?section=${s.id}`} className="chip inline-flex min-h-[36px] items-center rounded-full border-2 border-[#CBD5E1] bg-white px-3 text-[14px] font-extrabold text-[#14213D]" style={s.id === sec.id ? { borderColor: "var(--blue-ring)", background: "var(--blue-soft)" } : undefined}>{s.label}</Link>)}</div>
       {canEdit ? (
         <>
-          <section className="card">
-            <h2 className="h2">1. Add a child</h2>
-            <p className="muted text-sm">Take the photo with the phone camera, in front of a plain wall.</p>
+          <section className="card bg-white rounded-2xl border border-[#E2E8F0] border-t-4 border-t-[#0284C7] shadow-sm">
+            <h2 className="h2 text-[22px] leading-tight font-black text-[#14213D]">1. Add a child</h2>
+            <p className="muted text-[15px]">Take the photo with the phone camera, in front of a plain wall.</p>
             <ClassAddStudent section={sec.id} campusId={own?.campus_id ?? me.campus_id} />
           </section>
-          <section className="card flex flex-col gap-2">
-            <h2 className="h2">2. Make logins for {label}</h2>
-            <p className="muted text-sm">One login for each child (their student ID) and one for each family (father&apos;s mobile). Print the slips to give in class, or send each parent on WhatsApp.</p>
+          <section className="card bg-white rounded-2xl border border-[#E2E8F0] border-t-4 border-t-[#16A34A] shadow-sm flex flex-col gap-2">
+            <h2 className="h2 text-[22px] leading-tight font-black text-[#14213D]">2. Make logins for {label}</h2>
+            <p className="muted text-[15px]">One login for each child (their student ID) and one for each family (father&apos;s mobile). Print the slips to give in class, or send each parent on WhatsApp.</p>
             <ClassLogins section={sec.id} label={label} school={brand?.name ?? me.campus_name} site={host} missing={kidNoLogin + famNoLogin} />
           </section>
         </>
-      ) : <p className="notice-warn">Only the class teacher of {label} can add children and make logins here.</p>}
-      <section className="card">
-        <h2 className="h2">{label}: {kids.length} {kids.length === 1 ? "child" : "children"}</h2>
+      ) : <p className="notice-warn rounded-2xl border-2 border-[#F97316] bg-white p-4 text-[16px] font-bold text-[#14213D]">Only the class teacher of {label} can add children and make logins here.</p>}
+      <section className="card bg-white rounded-2xl border border-[#E2E8F0] border-t-4 border-t-[#F97316] shadow-sm">
+        <h2 className="h2 text-[22px] leading-tight font-black text-[#14213D]">{label}: {kids.length} {kids.length === 1 ? "child" : "children"}</h2>
         {kids.length === 0 && <p className="muted">No children yet.</p>}
         {kids.map((k) => (
-          <div key={k.id} className="row-box flex-wrap">
+          <div key={k.id} className="row-box bg-white rounded-2xl border border-[#E2E8F0] shadow-sm flex-wrap">
             <div className="flex h-12 w-9 flex-none items-center justify-center overflow-hidden rounded-lg bg-[#f1f5f9]">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               {k.photo_url ? <img src={k.photo_url} alt="" className="h-full w-full object-cover" /> : <span className="muted text-[10px]">No photo</span>}
             </div>
             <div className="flex-1">
               <div className="font-extrabold">{k.roll_no ? `${k.roll_no}. ` : ""}{k.full_name}</div>
-              <div className="muted text-xs">{k.father_name ?? "Father not added"}{k.families?.phone ? ` · ${k.families.phone}` : ""}{k.admission_no ? ` · ${k.admission_no}` : ""}</div>
+              <div className="muted text-[14px]">{k.father_name ?? "Father not added"}{k.families?.phone ? ` · ${k.families.phone}` : ""}{k.admission_no ? ` · ${k.admission_no}` : ""}</div>
             </div>
-            <span className="muted text-xs font-bold">{k.profile_id ? "Has login" : "No login yet"}{withParent.has(k.family_id) ? " · parent ✓" : ""}</span>
+            <span className="muted text-[14px] font-bold">{k.profile_id ? "Has login" : "No login yet"}{withParent.has(k.family_id) ? " · parent ✓" : ""}</span>
             {canEdit && <div className="basis-full"><ChildTools student={k.id} section={sec.id} channel={k.families?.reminder_channel ?? "auto"} feePaisa={k.monthly_fee_paisa == null ? null : Number(k.monthly_fee_paisa)} classFeePaisa={classFee} siblings={sibsOf(k)} campusId={own?.campus_id ?? me.campus_id}
               kid={{ full_name: k.full_name, father_name: k.father_name, phone: k.families?.phone ?? null, gender: k.gender, date_of_birth: k.date_of_birth, admitted_on: k.admitted_on, b_form: k.b_form, father_cnic: k.father_cnic, mother_name: k.mother_name, religion: k.religion, address: k.address }} /></div>}
           </div>

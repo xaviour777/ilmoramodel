@@ -35,42 +35,42 @@ export default async function DayClose({ searchParams }: { searchParams: Promise
     <>
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <div className="kick">Money</div><h1 className="h1">Day close</h1>
+          <div className="kick text-[13px] font-black uppercase tracking-[0.14em] text-[#2563EB]">Money</div><h1 className="h1 text-[32px] leading-[1.1] font-black tracking-tight text-[#14213D] border-l-8 border-l-[#2563EB] pl-3">Day close</h1>
           <p className="muted text-base">Count the cash at the end of the day. Prinqo shows what should be in the drawer and keeps the record.</p>
         </div>
         <FeesTabs current="close" salaries={me.role === "accountant"} />
       </div>
-      {sp.error && <div className="notice-bad">{sp.error}</div>}
-      {sp.saved && <div className="notice-ok">Day closed.</div>}
+      {sp.error && <div className="notice-bad rounded-2xl border-2 border-[#DC2626] bg-white p-4 text-[16px] font-bold text-[#14213D]">{sp.error}</div>}
+      {sp.saved && <div className="notice-ok rounded-2xl border-2 border-[#16A34A] bg-white p-4 text-[16px] font-bold text-[#14213D]">Day closed.</div>}
 
       <form className="flex flex-wrap items-end gap-2">
-        <label className="field">Day<input className="input" type="date" name="date" defaultValue={date} max={today} /></label>
+        <label className="field text-[15px] font-extrabold text-[#14213D]">Day<input className="input min-h-[48px] w-full rounded-xl border-2 border-[#CBD5E1] bg-white px-3 text-[16px] font-semibold text-[#14213D]" type="date" name="date" defaultValue={date} max={today} /></label>
         {admin && (
-          <label className="field">Cashier
-            <select className="input" name="cashier" defaultValue={cashier}>{(cashiers ?? []).map((x) => <option key={x.id} value={x.id}>{x.full_name}</option>)}</select>
+          <label className="field text-[15px] font-extrabold text-[#14213D]">Cashier
+            <select className="input min-h-[48px] w-full rounded-xl border-2 border-[#CBD5E1] bg-white px-3 text-[16px] font-semibold text-[#14213D]" name="cashier" defaultValue={cashier}>{(cashiers ?? []).map((x) => <option key={x.id} value={x.id}>{x.full_name}</option>)}</select>
           </label>
         )}
-        <button className="btn-ghost" type="submit">Show</button>
+        <button className="btn-ghost inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border-2 border-[#CBD5E1] bg-white px-4 text-[15px] font-extrabold text-[#14213D]" type="submit">Show</button>
       </form>
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        <div className="tile"><span className="muted">Cash fees taken</span><b>{rupees(c.cash)}</b><span className="muted text-xs">{c.receipts} receipts in all</span></div>
-        <div className="tile"><span className="muted">Cash expenses paid</span><b>{rupees(c.cashSpent)}</b><span className="muted text-xs">from Expenses</span></div>
-        <div className="tile"><span className="muted">Should be in drawer</span><b>{rupees(c.expected)}</b><span className="muted text-xs">cash taken minus cash spent</span></div>
-        <div className="tile"><span className="muted">JazzCash / Easypaisa</span><b>{rupees(c.jazzcash + c.easypaisa)}</b><span className="muted text-xs">{rupees(c.jazzcash)} + {rupees(c.easypaisa)}, check the wallets</span></div>
+        <div className="tile bg-white rounded-2xl border border-[#E2E8F0] border-t-4 border-t-[#2563EB] shadow-sm"><span className="muted">Cash fees taken</span><b>{rupees(c.cash)}</b><span className="muted text-[14px]">{c.receipts} receipts in all</span></div>
+        <div className="tile bg-white rounded-2xl border border-[#E2E8F0] border-t-4 border-t-[#7C3AED] shadow-sm"><span className="muted">Cash expenses paid</span><b>{rupees(c.cashSpent)}</b><span className="muted text-[14px]">from Expenses</span></div>
+        <div className="tile bg-white rounded-2xl border border-[#E2E8F0] border-t-4 border-t-[#0284C7] shadow-sm"><span className="muted">Should be in drawer</span><b>{rupees(c.expected)}</b><span className="muted text-[14px]">cash taken minus cash spent</span></div>
+        <div className="tile bg-white rounded-2xl border border-[#E2E8F0] border-t-4 border-t-[#16A34A] shadow-sm"><span className="muted">JazzCash / Easypaisa</span><b>{rupees(c.jazzcash + c.easypaisa)}</b><span className="muted text-[14px]">{rupees(c.jazzcash)} + {rupees(c.easypaisa)}, check the wallets</span></div>
       </div>
 
       <div className="flex flex-col gap-5 xl:flex-row xl:items-start">
-        <form action={closeDay} className="card flex-1">
-          <h2 className="h2">{done ? "Closed. Count again?" : "Close the day"} · {who?.full_name} · {shortDate(date)}</h2>
+        <form action={closeDay} className="card bg-white rounded-2xl border border-[#E2E8F0] border-t-4 border-t-[#F97316] shadow-sm flex-1">
+          <h2 className="h2 text-[22px] leading-tight font-black text-[#14213D]">{done ? "Closed. Count again?" : "Close the day"} · {who?.full_name} · {shortDate(date)}</h2>
           <input type="hidden" name="date" value={date} /><input type="hidden" name="cashier_id" value={cashier} />
           <div className="grid gap-3 md:grid-cols-3">
-            <label className="field">Cash counted (Rs)<input className="input" name="counted" inputMode="numeric" required defaultValue={done ? Math.round(Number(done.counted_paisa) / 100) : ""} /></label>
-            <label className="field">Deposited (Rs)<input className="input" name="deposited" inputMode="numeric" defaultValue={done ? Math.round(Number(done.deposited_paisa) / 100) : ""} placeholder="To bank or owner" /></label>
-            <label className="field">Deposit slip / reference<input className="input" name="deposit_ref" defaultValue={done?.deposit_ref ?? ""} /></label>
+            <label className="field text-[15px] font-extrabold text-[#14213D]">Cash counted (Rs)<input className="input min-h-[48px] w-full rounded-xl border-2 border-[#CBD5E1] bg-white px-3 text-[16px] font-semibold text-[#14213D]" name="counted" inputMode="numeric" required defaultValue={done ? Math.round(Number(done.counted_paisa) / 100) : ""} /></label>
+            <label className="field text-[15px] font-extrabold text-[#14213D]">Deposited (Rs)<input className="input min-h-[48px] w-full rounded-xl border-2 border-[#CBD5E1] bg-white px-3 text-[16px] font-semibold text-[#14213D]" name="deposited" inputMode="numeric" defaultValue={done ? Math.round(Number(done.deposited_paisa) / 100) : ""} placeholder="To bank or owner" /></label>
+            <label className="field text-[15px] font-extrabold text-[#14213D]">Deposit slip / reference<input className="input min-h-[48px] w-full rounded-xl border-2 border-[#CBD5E1] bg-white px-3 text-[16px] font-semibold text-[#14213D]" name="deposit_ref" defaultValue={done?.deposit_ref ?? ""} /></label>
           </div>
-          <label className="field">Note<input className="input" name="note" defaultValue={done?.note ?? ""} placeholder="Why short or extra, if it is" /></label>
-          <button className="btn self-start" type="submit">{done ? "Save again" : "Close day"}</button>
+          <label className="field text-[15px] font-extrabold text-[#14213D]">Note<input className="input min-h-[48px] w-full rounded-xl border-2 border-[#CBD5E1] bg-white px-3 text-[16px] font-semibold text-[#14213D]" name="note" defaultValue={done?.note ?? ""} placeholder="Why short or extra, if it is" /></label>
+          <button className="btn inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl px-5 text-[16px] font-extrabold self-start" type="submit">{done ? "Save again" : "Close day"}</button>
           {done && (
             <div className={Number(done.difference_paisa) < 0 ? "notice-bad" : "notice-ok"}>
               {Number(done.difference_paisa) === 0 ? "Cash matches." : Number(done.difference_paisa) < 0 ? `Short by ${rupees(-Number(done.difference_paisa))}.` : `Extra ${rupees(Number(done.difference_paisa))}.`}
@@ -79,11 +79,11 @@ export default async function DayClose({ searchParams }: { searchParams: Promise
           {done && ownerPhone && <SendButton channel="whatsapp" phone={ownerPhone} body={summary} kind="day_close" label={`Send summary to ${owner?.full_name} on WhatsApp`} />}
         </form>
 
-        <section className="card flex-1">
-          <h2 className="h2">Last closes</h2>
+        <section className="card bg-white rounded-2xl border border-[#E2E8F0] border-t-4 border-t-[#0F766E] shadow-sm flex-1">
+          <h2 className="h2 text-[22px] leading-tight font-black text-[#14213D]">Last closes</h2>
           {list.length === 0 && <p className="muted">No day closed yet.</p>}
           {list.slice(0, 14).map((x) => (
-            <div key={x.id} className="flex flex-wrap justify-between gap-2 text-sm font-bold">
+            <div key={x.id} className="flex flex-wrap justify-between gap-2 text-[15px] font-bold">
               <span>{shortDate(x.date)}{admin ? ` · ${x.profiles?.full_name ?? ""}` : ""}</span>
               <span className="tabular-nums">counted {rupees(Number(x.counted_paisa))} ·{" "}
                 <span style={{ color: Number(x.difference_paisa) < 0 ? "var(--red-ink)" : Number(x.difference_paisa) > 0 ? "var(--orange-ink)" : "var(--green-ink)" }}>

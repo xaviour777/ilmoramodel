@@ -59,35 +59,35 @@ export default async function Expenses({ searchParams }: { searchParams: Promise
     <>
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <div className="kick">Money</div><h1 className="h1">Expenses</h1>
+          <div className="kick text-[13px] font-black uppercase tracking-[0.14em] text-[#2563EB]">Money</div><h1 className="h1 text-[32px] leading-[1.1] font-black tracking-tight text-[#14213D] border-l-8 border-l-[#14213D] pl-3">Expenses</h1>
           <p className="muted text-base">{monthName(month)}: every expense with its voucher, category totals, and what is left after salaries.</p>
         </div>
         <FeesTabs current="expenses" salaries={me.role === "accountant"} />
       </div>
-      {sp.error && <div className="notice-bad">{sp.error}</div>}
-      {sp.saved && <div className="notice-ok">Saved.</div>}
+      {sp.error && <div className="notice-bad rounded-2xl border-2 border-[#DC2626] bg-white p-4 text-[16px] font-bold text-[#14213D]">{sp.error}</div>}
+      {sp.saved && <div className="notice-ok rounded-2xl border-2 border-[#16A34A] bg-white p-4 text-[16px] font-bold text-[#14213D]">Saved.</div>}
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        <div className="tile"><span className="muted">Fees received</span><b>{rupees(feeIn)}</b><span className="muted text-xs">{monthName(month)}</span></div>
-        <div className="tile"><span className="muted">Salaries paid</span><b>{rupees(salaryOut)}</b><span className="muted text-xs">from Salaries</span></div>
-        <div className="tile"><span className="muted">Other expenses</span><b>{rupees(spent)}</b><span className="muted text-xs">{live.length} entries</span></div>
-        <div className="tile"><span className="muted">Left this month</span><b style={feeIn - salaryOut - spent < 0 ? { color: "var(--red-ink)" } : undefined}>{rupees(feeIn - salaryOut - spent)}</b><span className="muted text-xs">fees − salaries − expenses</span></div>
+        <div className="tile bg-white rounded-2xl border border-[#E2E8F0] border-t-4 border-t-[#14213D] shadow-sm"><span className="muted">Fees received</span><b>{rupees(feeIn)}</b><span className="muted text-[14px]">{monthName(month)}</span></div>
+        <div className="tile bg-white rounded-2xl border border-[#E2E8F0] border-t-4 border-t-[#2563EB] shadow-sm"><span className="muted">Salaries paid</span><b>{rupees(salaryOut)}</b><span className="muted text-[14px]">from Salaries</span></div>
+        <div className="tile bg-white rounded-2xl border border-[#E2E8F0] border-t-4 border-t-[#7C3AED] shadow-sm"><span className="muted">Other expenses</span><b>{rupees(spent)}</b><span className="muted text-[14px]">{live.length} entries</span></div>
+        <div className="tile bg-white rounded-2xl border border-[#E2E8F0] border-t-4 border-t-[#0284C7] shadow-sm"><span className="muted">Left this month</span><b style={feeIn - salaryOut - spent < 0 ? { color: "var(--red-ink)" } : undefined}>{rupees(feeIn - salaryOut - spent)}</b><span className="muted text-[14px]">fees − salaries − expenses</span></div>
       </div>
 
       <div className="flex flex-col gap-5 xl:flex-row xl:items-start">
         <div className="flex flex-[2] flex-col gap-5">
-          <section className="card">
+          <section className="card bg-white rounded-2xl border border-[#E2E8F0] border-t-4 border-t-[#16A34A] shadow-sm">
             <div className="flex flex-wrap items-end justify-between gap-2">
               <form className="flex items-end gap-2">
-                <label className="field">Month<input className="input" type="month" name="month" defaultValue={month} /></label>
-                <button className="btn-ghost" type="submit">Show</button>
+                <label className="field text-[15px] font-extrabold text-[#14213D]">Month<input className="input min-h-[48px] w-full rounded-xl border-2 border-[#CBD5E1] bg-white px-3 text-[16px] font-semibold text-[#14213D]" type="month" name="month" defaultValue={month} /></label>
+                <button className="btn-ghost inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border-2 border-[#CBD5E1] bg-white px-4 text-[15px] font-extrabold text-[#14213D]" type="submit">Show</button>
               </form>
               <div className="flex gap-3">
-                <a href={`/accounts/expenses/export.csv?month=${month}`} className="eyebrow">Download Excel (CSV)</a>
-                <Link href="/accounts/expenses/categories" className="eyebrow">Categories</Link>
+                <a href={`/accounts/expenses/export.csv?month=${month}`} className="eyebrow text-[14px] font-extrabold text-[#475569]">Download Excel (CSV)</a>
+                <Link href="/accounts/expenses/categories" className="eyebrow text-[14px] font-extrabold text-[#475569]">Categories</Link>
               </div>
             </div>
-            <h2 className="h2">By category</h2>
+            <h2 className="h2 text-[22px] leading-tight font-black text-[#14213D]">By category</h2>
             {perGroup.length === 0 && <p className="muted">Nothing spent this month yet.</p>}
             {perGroup.map((g) => (
               <details key={g.id}>
@@ -100,22 +100,22 @@ export default async function Expenses({ searchParams }: { searchParams: Promise
                 </summary>
                 <div className="mt-1 flex flex-col gap-1 pl-4">
                   {g.subs.map((s) => (
-                    <Link key={s.id} href={`/accounts/expenses?month=${month}&category=${s.id}`} className="flex justify-between text-sm font-bold hover:underline"><span>{s.name}</span><span className="tabular-nums">{rupees(s.total)} · {spent ? Math.round((s.total / spent) * 100) : 0}%</span></Link>
+                    <Link key={s.id} href={`/accounts/expenses?month=${month}&category=${s.id}`} className="flex justify-between text-[15px] font-bold hover:underline"><span>{s.name}</span><span className="tabular-nums">{rupees(s.total)} · {spent ? Math.round((s.total / spent) * 100) : 0}%</span></Link>
                   ))}
-                  <Link href={`/accounts/expenses?month=${month}&category=${g.id}`} className="muted text-xs underline">Show these entries</Link>
+                  <Link href={`/accounts/expenses?month=${month}&category=${g.id}`} className="muted text-[14px] underline">Show these entries</Link>
                 </div>
               </details>
             ))}
           </section>
 
-          <section className="card">
+          <section className="card bg-white rounded-2xl border border-[#E2E8F0] border-t-4 border-t-[#F97316] shadow-sm">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <h2 className="h2">Ledger{sp.category ? ` · ${catLabel(sp.category)}` : ""}</h2>
-              {sp.category && <Link href={`/accounts/expenses?month=${month}`} className="eyebrow">Show all</Link>}
+              <h2 className="h2 text-[22px] leading-tight font-black text-[#14213D]">Ledger{sp.category ? ` · ${catLabel(sp.category)}` : ""}</h2>
+              {sp.category && <Link href={`/accounts/expenses?month=${month}`} className="eyebrow text-[14px] font-extrabold text-[#475569]">Show all</Link>}
             </div>
             {shown.length === 0 && <p className="muted">No entries.</p>}
             <div className="overflow-x-auto">
-              <table className="tbl">
+              <table className="tbl w-full text-[15px]">
                 <thead><tr><th scope="col">Date</th><th scope="col">Voucher</th><th scope="col">Category</th><th scope="col">Paid to</th><th scope="col">By</th><th scope="col" className="text-right">Amount</th><th scope="col" /></tr></thead>
                 <tbody>
                   {shown.map((e) => (
@@ -123,17 +123,17 @@ export default async function Expenses({ searchParams }: { searchParams: Promise
                       <td className="whitespace-nowrap">{shortDate(e.spent_on)}</td>
                       <td className="whitespace-nowrap">{e.voucher_no}</td>
                       <td>{catLabel(e.category_id)}</td>
-                      <td>{e.paid_to}{e.note ? <span className="muted block text-xs">{e.note}</span> : null}{e.voided && <span className="muted block text-xs">Voided: {e.void_reason}</span>}</td>
-                      <td>{EXPENSE_MODES[e.mode]}{e.reference ? <span className="muted block text-xs">{e.reference}</span> : null}</td>
+                      <td>{e.paid_to}{e.note ? <span className="muted block text-[14px]">{e.note}</span> : null}{e.voided && <span className="muted block text-[14px]">Voided: {e.void_reason}</span>}</td>
+                      <td>{EXPENSE_MODES[e.mode]}{e.reference ? <span className="muted block text-[14px]">{e.reference}</span> : null}</td>
                       <td className="text-right font-black tabular-nums">{rupees(Number(e.amount_paisa))}</td>
                       <td>
                         {!e.voided && (
                           <details>
-                            <summary className="muted cursor-pointer text-xs underline">Void</summary>
+                            <summary className="muted cursor-pointer text-[14px] underline">Void</summary>
                             <form action={voidExpense} className="mt-1 flex gap-1">
                               <input type="hidden" name="expense_id" value={e.id} /><input type="hidden" name="month" value={month} />
-                              <input className="input min-h-9 w-36 py-1 text-xs" name="reason" placeholder="Why" required aria-label="Reason" />
-                              <button className="btn-ghost min-h-9 px-2 text-xs" type="submit">Void</button>
+                              <input className="input min-h-[48px] rounded-xl border-2 border-[#CBD5E1] bg-white px-3 text-[16px] font-semibold text-[#14213D] min-h-9 w-36 py-1 text-[14px]" name="reason" placeholder="Why" required aria-label="Reason" />
+                              <button className="btn-ghost inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border-2 border-[#CBD5E1] bg-white px-4 text-[15px] font-extrabold text-[#14213D] min-h-9 px-2 text-[14px]" type="submit">Void</button>
                             </form>
                           </details>
                         )}
@@ -148,15 +148,15 @@ export default async function Expenses({ searchParams }: { searchParams: Promise
         </div>
 
         <div className="flex flex-1 flex-col gap-5">
-          <form action={addExpense} className="card">
-            <h2 className="h2">Add an expense</h2>
+          <form action={addExpense} className="card bg-white rounded-2xl border border-[#E2E8F0] border-t-4 border-t-[#0F766E] shadow-sm">
+            <h2 className="h2 text-[22px] leading-tight font-black text-[#14213D]">Add an expense</h2>
             <input type="hidden" name="month" value={month} />
             {cats.groups.length === 0 ? (
               <p className="muted">No categories yet. <Link href="/accounts/expenses/categories" className="underline">Add the standard school categories</Link> first.</p>
             ) : (
               <>
-                <label className="field">Category
-                  <select className="input" name="category_id" required defaultValue="">
+                <label className="field text-[15px] font-extrabold text-[#14213D]">Category
+                  <select className="input min-h-[48px] w-full rounded-xl border-2 border-[#CBD5E1] bg-white px-3 text-[16px] font-semibold text-[#14213D]" name="category_id" required defaultValue="">
                     <option value="" disabled>Choose</option>
                     {cats.groups.filter((g) => g.is_active).map((g) => (
                       <optgroup key={g.id} label={g.name}>
@@ -167,21 +167,21 @@ export default async function Expenses({ searchParams }: { searchParams: Promise
                   </select>
                 </label>
                 <div className="grid grid-cols-2 gap-3">
-                  <label className="field">Amount (Rs)<input className="input" name="amount" inputMode="numeric" required /></label>
-                  <label className="field">Date<input className="input" type="date" name="spent_on" defaultValue={today} max={today} /></label>
-                  <label className="field">Paid by<select className="input" name="mode" defaultValue="cash">{Object.entries(EXPENSE_MODES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
-                  <label className="field">Bill / cheque no<input className="input" name="reference" /></label>
+                  <label className="field text-[15px] font-extrabold text-[#14213D]">Amount (Rs)<input className="input min-h-[48px] w-full rounded-xl border-2 border-[#CBD5E1] bg-white px-3 text-[16px] font-semibold text-[#14213D]" name="amount" inputMode="numeric" required /></label>
+                  <label className="field text-[15px] font-extrabold text-[#14213D]">Date<input className="input min-h-[48px] w-full rounded-xl border-2 border-[#CBD5E1] bg-white px-3 text-[16px] font-semibold text-[#14213D]" type="date" name="spent_on" defaultValue={today} max={today} /></label>
+                  <label className="field text-[15px] font-extrabold text-[#14213D]">Paid by<select className="input min-h-[48px] w-full rounded-xl border-2 border-[#CBD5E1] bg-white px-3 text-[16px] font-semibold text-[#14213D]" name="mode" defaultValue="cash">{Object.entries(EXPENSE_MODES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
+                  <label className="field text-[15px] font-extrabold text-[#14213D]">Bill / cheque no<input className="input min-h-[48px] w-full rounded-xl border-2 border-[#CBD5E1] bg-white px-3 text-[16px] font-semibold text-[#14213D]" name="reference" /></label>
                 </div>
-                <label className="field">Paid to<input className="input" name="paid_to" placeholder="LESCO, Ali Stationers" /></label>
-                <label className="field">Note<input className="input" name="note" /></label>
-                <button className="btn self-start" type="submit">Save expense</button>
+                <label className="field text-[15px] font-extrabold text-[#14213D]">Paid to<input className="input min-h-[48px] w-full rounded-xl border-2 border-[#CBD5E1] bg-white px-3 text-[16px] font-semibold text-[#14213D]" name="paid_to" placeholder="LESCO, Ali Stationers" /></label>
+                <label className="field text-[15px] font-extrabold text-[#14213D]">Note<input className="input min-h-[48px] w-full rounded-xl border-2 border-[#CBD5E1] bg-white px-3 text-[16px] font-semibold text-[#14213D]" name="note" /></label>
+                <button className="btn inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl px-5 text-[16px] font-extrabold self-start" type="submit">Save expense</button>
                 <p className="muted">Cash expenses come off what should be in the drawer at Day close.</p>
               </>
             )}
           </form>
 
-          <section className="card">
-            <h2 className="h2">Last 12 months</h2>
+          <section className="card bg-white rounded-2xl border border-[#E2E8F0] border-t-4 border-t-[#DB2777] shadow-sm">
+            <h2 className="h2 text-[22px] leading-tight font-black text-[#14213D]">Last 12 months</h2>
             <div className="flex h-36 items-end gap-1.5" role="img" aria-label="Expenses in each of the last 12 months">
               {months.map((m) => (
                 <Link key={m} href={`/accounts/expenses?month=${m}`} className="flex flex-1 flex-col items-center gap-1" title={`${monthName(m)}: ${rupees(perMonth.get(m) ?? 0)}`}>

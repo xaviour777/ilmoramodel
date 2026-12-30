@@ -31,34 +31,34 @@ export default async function OnlinePayments({ searchParams }: { searchParams: P
     <>
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <div className="kick">Money</div><h1 className="h1">Online payments</h1>
+          <div className="kick text-[13px] font-black uppercase tracking-[0.14em] text-[#2563EB]">Money</div><h1 className="h1 text-[32px] leading-[1.1] font-black tracking-tight text-[#14213D] border-l-8 border-l-[#16A34A] pl-3">Online payments</h1>
           <p className="muted text-base">Parents pay the school&apos;s JazzCash or Easypaisa and send the transaction ID. Check it in the wallet app, then confirm.</p>
         </div>
         <FeesTabs current="online" salaries={me.role === "accountant"} />
       </div>
-      {sp.error && <div className="notice-bad">{sp.error}</div>}
-      {sp.saved && <div className="notice-ok">{saved[sp.saved] ?? "Saved."}</div>}
+      {sp.error && <div className="notice-bad rounded-2xl border-2 border-[#DC2626] bg-white p-4 text-[16px] font-bold text-[#14213D]">{sp.error}</div>}
+      {sp.saved && <div className="notice-ok rounded-2xl border-2 border-[#16A34A] bg-white p-4 text-[16px] font-bold text-[#14213D]">{saved[sp.saved] ?? "Saved."}</div>}
 
       <div className="flex flex-col gap-5 xl:flex-row xl:items-start">
-        <section className="card flex-[2]">
-          <h2 className="h2">Waiting to check · {list.length} · {rupees(total)}</h2>
+        <section className="card bg-white rounded-2xl border border-[#E2E8F0] border-t-4 border-t-[#16A34A] shadow-sm flex-[2]">
+          <h2 className="h2 text-[22px] leading-tight font-black text-[#14213D]">Waiting to check · {list.length} · {rupees(total)}</h2>
           {list.length === 0 && <p className="muted">Nothing waiting.</p>}
           {list.map((c) => (
             <div key={c.id} className="flex flex-col gap-2 rounded-xl p-3" style={{ background: "var(--page)" }}>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <div className="font-extrabold">{c.families?.name} · <span className="tabular-nums">{rupees(Number(c.amount_paisa))}</span></div>
-                  <div className="muted text-xs">{MODE[c.mode]} · TID <b>{c.txn_id}</b> · paid {shortDate(c.paid_on)}{c.sender_phone ? ` · from ${c.sender_phone}` : ""}{c.invoices ? ` · challan ${c.invoices.challan_no}` : ""}</div>
+                  <div className="muted text-[14px]">{MODE[c.mode]} · TID <b>{c.txn_id}</b> · paid {shortDate(c.paid_on)}{c.sender_phone ? ` · from ${c.sender_phone}` : ""}{c.invoices ? ` · challan ${c.invoices.challan_no}` : ""}</div>
                 </div>
                 <form action={decideClaim}>
                   <input type="hidden" name="claim_id" value={c.id} /><input type="hidden" name="decision" value="confirm" />
-                  <button className="btn" type="submit">Found it · confirm</button>
+                  <button className="btn inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl px-5 text-[16px] font-extrabold" type="submit">Found it · confirm</button>
                 </form>
               </div>
               <form action={decideClaim} className="flex flex-wrap items-end gap-2">
                 <input type="hidden" name="claim_id" value={c.id} /><input type="hidden" name="decision" value="reject" />
-                <label className="field flex-1">Reason if not found<input className="input" name="reason" placeholder="e.g. No payment with this TID" /></label>
-                <button className="btn-ghost" type="submit">Not found</button>
+                <label className="field text-[15px] font-extrabold text-[#14213D] flex-1">Reason if not found<input className="input min-h-[48px] w-full rounded-xl border-2 border-[#CBD5E1] bg-white px-3 text-[16px] font-semibold text-[#14213D]" name="reason" placeholder="e.g. No payment with this TID" /></label>
+                <button className="btn-ghost inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border-2 border-[#CBD5E1] bg-white px-4 text-[15px] font-extrabold text-[#14213D]" type="submit">Not found</button>
               </form>
             </div>
           ))}
@@ -66,33 +66,33 @@ export default async function OnlinePayments({ searchParams }: { searchParams: P
             <div className="flex flex-col gap-1.5">
               <b>Recently checked</b>
               {((done ?? []) as unknown as Done[]).map((c) => (
-                <div key={c.id} className="flex flex-wrap justify-between gap-2 text-sm font-bold">
+                <div key={c.id} className="flex flex-wrap justify-between gap-2 text-[15px] font-bold">
                   <span>{c.families?.name} · {rupees(Number(c.amount_paisa))} · {MODE[c.mode]} TID {c.txn_id}</span>
-                  <span className={`pill ${c.status === "confirmed" ? "pill-green" : "pill-red"}`}>{c.status === "confirmed" ? "Confirmed" : `Not found${c.reason ? `: ${c.reason}` : ""}`}</span>
+                  <span className={`pill inline-flex items-center rounded-full px-3 py-1 text-[13px] font-black ${c.status === "confirmed" ? "pill-green" : "pill-red"}`}>{c.status === "confirmed" ? "Confirmed" : `Not found${c.reason ? `: ${c.reason}` : ""}`}</span>
                 </div>
               ))}
             </div>
           )}
         </section>
 
-        <form action={saveWallets} className="card flex-1">
-          <h2 className="h2">School&apos;s wallet accounts</h2>
+        <form action={saveWallets} className="card bg-white rounded-2xl border border-[#E2E8F0] border-t-4 border-t-[#F97316] shadow-sm flex-1">
+          <h2 className="h2 text-[22px] leading-tight font-black text-[#14213D]">School&apos;s wallet accounts</h2>
           <p className="muted">Parents see these numbers on their Pay screen.</p>
-          <label className="field">JazzCash number<input className="input" name="jazzcash_number" defaultValue={wallet?.jazzcash_number ?? ""} inputMode="tel" /></label>
-          <label className="field">JazzCash account name<input className="input" name="jazzcash_title" defaultValue={wallet?.jazzcash_title ?? ""} /></label>
-          <label className="field">Easypaisa number<input className="input" name="easypaisa_number" defaultValue={wallet?.easypaisa_number ?? ""} inputMode="tel" /></label>
-          <label className="field">Easypaisa account name<input className="input" name="easypaisa_title" defaultValue={wallet?.easypaisa_title ?? ""} /></label>
-          <label className="field">Note for parents (optional)<input className="input" name="note" defaultValue={wallet?.note ?? ""} placeholder="e.g. Write the child's roll number in the message" /></label>
-          <button className="btn" type="submit">Save</button>
+          <label className="field text-[15px] font-extrabold text-[#14213D]">JazzCash number<input className="input min-h-[48px] w-full rounded-xl border-2 border-[#CBD5E1] bg-white px-3 text-[16px] font-semibold text-[#14213D]" name="jazzcash_number" defaultValue={wallet?.jazzcash_number ?? ""} inputMode="tel" /></label>
+          <label className="field text-[15px] font-extrabold text-[#14213D]">JazzCash account name<input className="input min-h-[48px] w-full rounded-xl border-2 border-[#CBD5E1] bg-white px-3 text-[16px] font-semibold text-[#14213D]" name="jazzcash_title" defaultValue={wallet?.jazzcash_title ?? ""} /></label>
+          <label className="field text-[15px] font-extrabold text-[#14213D]">Easypaisa number<input className="input min-h-[48px] w-full rounded-xl border-2 border-[#CBD5E1] bg-white px-3 text-[16px] font-semibold text-[#14213D]" name="easypaisa_number" defaultValue={wallet?.easypaisa_number ?? ""} inputMode="tel" /></label>
+          <label className="field text-[15px] font-extrabold text-[#14213D]">Easypaisa account name<input className="input min-h-[48px] w-full rounded-xl border-2 border-[#CBD5E1] bg-white px-3 text-[16px] font-semibold text-[#14213D]" name="easypaisa_title" defaultValue={wallet?.easypaisa_title ?? ""} /></label>
+          <label className="field text-[15px] font-extrabold text-[#14213D]">Note for parents (optional)<input className="input min-h-[48px] w-full rounded-xl border-2 border-[#CBD5E1] bg-white px-3 text-[16px] font-semibold text-[#14213D]" name="note" defaultValue={wallet?.note ?? ""} placeholder="e.g. Write the child's roll number in the message" /></label>
+          <button className="btn inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl px-5 text-[16px] font-extrabold" type="submit">Save</button>
         </form>
       </div>
-      <section className="card">
-        <h2 className="h2">Paid through JazzCash page</h2>
-        <p className="muted text-sm">These are recorded with a receipt automatically when JazzCash confirms them.</p>
+      <section className="card bg-white rounded-2xl border border-[#E2E8F0] border-t-4 border-t-[#0F766E] shadow-sm">
+        <h2 className="h2 text-[22px] leading-tight font-black text-[#14213D]">Paid through JazzCash page</h2>
+        <p className="muted text-[15px]">These are recorded with a receipt automatically when JazzCash confirms them.</p>
         {(gw ?? []).length === 0 && <p className="muted">None yet.</p>}
         {((gw ?? []) as unknown as { id: string; ref: string; amount_paisa: number; status: string; response_message: string | null; created_at: string; families: { name: string } | null }[]).map((g) => (
-          <div key={g.id} className="row-box"><div className="flex-1"><div className="font-extrabold">{g.families?.name} · {rupees(Number(g.amount_paisa))}</div><div className="muted text-xs">{g.ref} · {shortDate(g.created_at)}{g.response_message ? ` · ${g.response_message}` : ""}</div></div>
-            <span className={`pill ${g.status === "paid" ? "pill-green" : g.status === "failed" ? "pill-red" : "pill-gray"}`}>{g.status}</span></div>
+          <div key={g.id} className="row-box bg-white rounded-2xl border border-[#E2E8F0] shadow-sm"><div className="flex-1"><div className="font-extrabold">{g.families?.name} · {rupees(Number(g.amount_paisa))}</div><div className="muted text-[14px]">{g.ref} · {shortDate(g.created_at)}{g.response_message ? ` · ${g.response_message}` : ""}</div></div>
+            <span className={`pill inline-flex items-center rounded-full px-3 py-1 text-[13px] font-black ${g.status === "paid" ? "pill-green" : g.status === "failed" ? "pill-red" : "pill-gray"}`}>{g.status}</span></div>
         ))}
       </section>
     </>

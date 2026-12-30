@@ -123,8 +123,8 @@ export default async function BulkFeeEntry({ searchParams }: { searchParams: Pro
     <>
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <div className="kick">Money</div>
-          <h1 className="h1">Bulk fee entry</h1>
+          <div className="kick text-[13px] font-black uppercase tracking-[0.14em] text-[#2563EB]">Money</div>
+          <h1 className="h1 text-[32px] leading-[1.1] font-black tracking-tight text-[#14213D] border-l-8 border-l-[#0F766E] pl-3">Bulk fee entry</h1>
           <p className="muted text-base">
             Type the register in, class by class: tick who paid, check the amount, press Save once.
             Every row gets its own numbered receipt.
@@ -133,28 +133,28 @@ export default async function BulkFeeEntry({ searchParams }: { searchParams: Pro
         <FeesTabs current="bulk" salaries={me.role === "accountant"} />
       </div>
 
-      <form method="get" className="card">
+      <form method="get" className="card bg-white rounded-2xl border border-[#E2E8F0] border-t-4 border-t-[#0F766E] shadow-sm">
         <div className="grid gap-3 md:grid-cols-4">
-          <div className="field text-base">
+          <div className="field text-[15px] font-extrabold text-[#14213D] text-base">
             Campus
-            <div className="input flex items-center text-base font-black">{me.campus_name}</div>
-            <span className="muted text-sm font-bold">Your own campus. Fees are taken for this campus only.</span>
+            <div className="input min-h-[48px] w-full rounded-xl border-2 border-[#CBD5E1] bg-white px-3 text-[16px] font-semibold text-[#14213D] flex items-center text-base font-black">{me.campus_name}</div>
+            <span className="muted text-[15px] font-bold">Your own campus. Fees are taken for this campus only.</span>
           </div>
-          <label className="field text-base">
+          <label className="field text-[15px] font-extrabold text-[#14213D] text-base">
             Month
-            <input className="input text-base" type="month" name="month" defaultValue={month} />
-            <span className="muted text-sm font-bold">The challan month, not the payment date.</span>
+            <input className="input min-h-[48px] w-full rounded-xl border-2 border-[#CBD5E1] bg-white px-3 text-[16px] font-semibold text-[#14213D] text-base" type="month" name="month" defaultValue={month} />
+            <span className="muted text-[15px] font-bold">The challan month, not the payment date.</span>
           </label>
-          <label className="field text-base">
+          <label className="field text-[15px] font-extrabold text-[#14213D] text-base">
             Class
-            <select className="input text-base" name="class" defaultValue={cls?.id ?? ""}>
+            <select className="input min-h-[48px] w-full rounded-xl border-2 border-[#CBD5E1] bg-white px-3 text-[16px] font-semibold text-[#14213D] text-base" name="class" defaultValue={cls?.id ?? ""}>
               <option value="">All classes</option>
               {classList.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
           </label>
-          <label className="field text-base">
+          <label className="field text-[15px] font-extrabold text-[#14213D] text-base">
             Section
-            <select className="input text-base" name="section" defaultValue={section?.id ?? ""}>
+            <select className="input min-h-[48px] w-full rounded-xl border-2 border-[#CBD5E1] bg-white px-3 text-[16px] font-semibold text-[#14213D] text-base" name="section" defaultValue={section?.id ?? ""}>
               <option value="">All sections</option>
               {sections.map((s) => (
                 <option key={s.id} value={s.id}>{className.get(s.class_id) ?? ""}-{s.name}</option>
@@ -163,7 +163,7 @@ export default async function BulkFeeEntry({ searchParams }: { searchParams: Pro
           </label>
         </div>
         <div className="flex flex-wrap items-center gap-3">
-          <button type="submit" className="btn min-h-12 px-6 text-base">Show list</button>
+          <button type="submit" className="btn inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl px-5 text-[16px] font-extrabold min-h-12 px-6 text-base">Show list</button>
           <span className="text-base font-extrabold">
             {where} · {monthLabel(month)} · {rows.length} famil{rows.length === 1 ? "y" : "ies"} still to pay ·{" "}
             {rupees(totalOutstanding)} outstanding
@@ -174,7 +174,7 @@ export default async function BulkFeeEntry({ searchParams }: { searchParams: Pro
       </form>
 
       {rows.length === 0 ? (
-        <section className="card">
+        <section className="card bg-white rounded-2xl border border-[#E2E8F0] border-t-4 border-t-[#DB2777] shadow-sm">
           <p className="text-lg font-black">
             Nobody is outstanding for {where} in {monthLabel(month)} at {me.campus_name}.
           </p>

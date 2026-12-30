@@ -52,10 +52,10 @@ export default async function SyllabusPage({ searchParams }: { searchParams: Pro
   const finish = session?.ends_on ? addDays(session.ends_on, -45) : addDays(today, 240);
   return (
     <>
-      <div><h1 className="h1">Lesson plans</h1><p className="muted text-base">The whole book planned to the last period, with targets for 3 months, the next exam and the finish.</p></div>
+      <div><h1 className="h1 text-[32px] leading-[1.1] font-black tracking-tight text-[#14213D] border-l-8 border-l-[#DB2777] pl-3">Lesson plans</h1><p className="muted text-base">The whole book planned to the last period, with targets for 3 months, the next exam and the finish.</p></div>
       <LessonTabs current="syllabus" />
-      {sp.error && <div className="notice-bad">{sp.error}</div>}
-      {sp.saved && <div className="notice-ok">{SAVED[sp.saved] ?? "Saved."}</div>}
+      {sp.error && <div className="notice-bad rounded-2xl border-2 border-[#DC2626] bg-white p-4 text-[16px] font-bold text-[#14213D]">{sp.error}</div>}
+      {sp.saved && <div className="notice-ok rounded-2xl border-2 border-[#16A34A] bg-white p-4 text-[16px] font-bold text-[#14213D]">{SAVED[sp.saved] ?? "Saved."}</div>}
       {pairs.length === 0 && <Empty>No subjects are assigned to you yet. The principal assigns them in Classes → Subjects.</Empty>}
       {pairs.length > 0 && (
         <div className="flex flex-wrap gap-2" role="group" aria-label="Class and subject">
@@ -71,7 +71,7 @@ export default async function SyllabusPage({ searchParams }: { searchParams: Pro
               </Link>
             );
           })}
-          {admin && !sp.all && pairs.length > 40 && <Link className="btn-ghost min-h-10 px-3 text-sm" href="/teacher/plans/syllabus?all=1">All {pairs.length}</Link>}
+          {admin && !sp.all && pairs.length > 40 && <Link className="btn-ghost inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border-2 border-[#CBD5E1] bg-white px-4 text-[15px] font-extrabold text-[#14213D] min-h-10 px-3 text-[15px]" href="/teacher/plans/syllabus?all=1">All {pairs.length}</Link>}
         </div>
       )}
       {pick && !book && (
@@ -107,42 +107,42 @@ function Plan({ book, lessons, today, nextExam, cls, subj, name }: { book: { id:
       </Stats>
       {p.status !== "ok" && <Insight>{name} is {p.behind} lessons behind the plan. Mark what you have taught with &quot;We are here&quot;, then tap Re-plan from today to spread what is left up to {shortDate(book.finish_by)}.</Insight>}
 
-      <section className="card">
-        <h2 className="h2">Targets</h2>
+      <section className="card bg-white rounded-2xl border border-[#E2E8F0] border-t-4 border-t-[#DB2777] shadow-sm">
+        <h2 className="h2 text-[22px] leading-tight font-black text-[#14213D]">Targets</h2>
         <div className="grid gap-3 sm:grid-cols-3">
           {targets.map((t) => (
             <div key={t.label} className="rounded-xl p-3" style={{ background: "var(--page)" }}>
-              <div className="kick">{t.label} · {shortDate(t.d)}</div>
+              <div className="kick text-[13px] font-black uppercase tracking-[0.14em] text-[#2563EB]">{t.label} · {shortDate(t.d)}</div>
               <div className="text-xl font-black">{pct(plannedBy(lessons, t.d))} of the book</div>
-              <div className="muted text-sm">up to {reach(t.d)}</div>
+              <div className="muted text-[15px]">up to {reach(t.d)}</div>
             </div>
           ))}
         </div>
       </section>
 
-      <section className="card" id="week">
-        <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="h2">This week</h2>
-          <form action={replanFromToday}>{ids}<button className="btn-ghost min-h-10 px-3 text-sm" type="submit">Re-plan from today</button></form></div>
+      <section className="card bg-white rounded-2xl border border-[#E2E8F0] border-t-4 border-t-[#475569] shadow-sm" id="week">
+        <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="h2 text-[22px] leading-tight font-black text-[#14213D]">This week</h2>
+          <form action={replanFromToday}>{ids}<button className="btn-ghost inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border-2 border-[#CBD5E1] bg-white px-4 text-[15px] font-extrabold text-[#14213D] min-h-10 px-3 text-[15px]" type="submit">Re-plan from today</button></form></div>
         {week.length === 0 && <Empty>No lessons this week.</Empty>}
         {week.map((l) => (
           <div key={l.id} className="flex flex-wrap items-center gap-2 border-t-2 border-[#f1f5f9] py-2">
-            <span className="w-24 text-sm font-black">{shortDate(l.planned_on)}</span>
-            <span className="min-w-0 flex-1"><b>{l.is_test ? "📝 " : ""}{l.topic}</b>{l.pages ? <span className="muted text-sm"> · p {l.pages}</span> : null}{l.homework ? <span className="muted block text-sm">Homework: {l.homework}</span> : null}</span>
+            <span className="w-24 text-[15px] font-black">{shortDate(l.planned_on)}</span>
+            <span className="min-w-0 flex-1"><b>{l.is_test ? "📝 " : ""}{l.topic}</b>{l.pages ? <span className="muted text-[15px]"> · p {l.pages}</span> : null}{l.homework ? <span className="muted block text-[15px]">Homework: {l.homework}</span> : null}</span>
             {l.done_on ? <>
               <span className="tagx g">done {shortDate(l.done_on)}</span>
-              <form action={markLessons}>{ids}{hidden("lesson_id", l.id)}{hidden("undo", "1")}<button className="btn-ghost min-h-9 px-2 text-xs" type="submit">Undo</button></form>
+              <form action={markLessons}>{ids}{hidden("lesson_id", l.id)}{hidden("undo", "1")}<button className="btn-ghost inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border-2 border-[#CBD5E1] bg-white px-4 text-[15px] font-extrabold text-[#14213D] min-h-9 px-2 text-[14px]" type="submit">Undo</button></form>
             </> : <>
               {!l.done_on && l.planned_on < today && <span className="tagx y">late</span>}
-              <form action={markLessons}>{ids}{hidden("lesson_id", l.id)}<button className="btn min-h-9 px-3 text-sm" type="submit">Done</button></form>
-              <form action={markLessons}>{ids}{hidden("sort", l.sort)}{hidden("upto", "1")}<button className="btn-ghost min-h-9 px-2 text-xs" type="submit" title="Mark this and every lesson before it done">We are here</button></form>
+              <form action={markLessons}>{ids}{hidden("lesson_id", l.id)}<button className="btn inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl px-5 text-[16px] font-extrabold min-h-9 px-3 text-[15px]" type="submit">Done</button></form>
+              <form action={markLessons}>{ids}{hidden("sort", l.sort)}{hidden("upto", "1")}<button className="btn-ghost inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border-2 border-[#CBD5E1] bg-white px-4 text-[15px] font-extrabold text-[#14213D] min-h-9 px-2 text-[14px]" type="submit" title="Mark this and every lesson before it done">We are here</button></form>
             </>}
-            {l.is_test && <Link className="btn-ghost min-h-9 px-2 text-xs" href={`/teacher/paper-check/papers?class=${cls}&subject=${subj}&title=${encodeURIComponent(`${l.chapter} · Chapter ${l.chapter_n} test`)}`}>✨ Make the test paper</Link>}
+            {l.is_test && <Link className="btn-ghost inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border-2 border-[#CBD5E1] bg-white px-4 text-[15px] font-extrabold text-[#14213D] min-h-9 px-2 text-[14px]" href={`/teacher/paper-check/papers?class=${cls}&subject=${subj}&title=${encodeURIComponent(`${l.chapter} · Chapter ${l.chapter_n} test`)}`}>✨ Make the test paper</Link>}
           </div>
         ))}
       </section>
 
-      <section className="card">
-        <h2 className="h2">Chapters</h2>
+      <section className="card bg-white rounded-2xl border border-[#E2E8F0] border-t-4 border-t-[#14213D] shadow-sm">
+        <h2 className="h2 text-[22px] leading-tight font-black text-[#14213D]">Chapters</h2>
         <div className="flex flex-col">
           {[...new Set(lessons.map((l) => l.chapter_n))].map((n) => {
             const mine = lessons.filter((l) => l.chapter_n === n);
@@ -151,7 +151,7 @@ function Plan({ book, lessons, today, nextExam, cls, subj, name }: { book: { id:
             const late = !mine.at(-1)!.done_on && mine.at(-1)!.planned_on < today;
             return (
               <div key={n} className="border-t-2 border-[#f1f5f9] py-2">
-                <div className="flex flex-wrap items-center justify-between gap-2 text-sm font-extrabold">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[15px] font-extrabold">
                   <span>{n}. {mine[0].chapter}</span>
                   <span className="muted">{shortDate(mine[0].planned_on)} – {shortDate(mine.at(-1)!.planned_on)} · {mine.length} periods {r === 1 ? <span className="tagx g">done</span> : late ? <span className="tagx r">late</span> : done ? <span className="tagx b">{pct(r)}</span> : null}</span>
                 </div>
@@ -162,24 +162,24 @@ function Plan({ book, lessons, today, nextExam, cls, subj, name }: { book: { id:
         </div>
       </section>
 
-      <details className="card">
-        <summary className="h2 cursor-pointer">Every lesson, day by day ({lessons.length})</summary>
-        <table className="tbl mt-2 text-sm"><thead><tr><th>Day</th><th>Topic</th><th>Pages</th><th>Done</th></tr></thead><tbody>
+      <details className="card bg-white rounded-2xl border border-[#E2E8F0] border-t-4 border-t-[#2563EB] shadow-sm">
+        <summary className="h2 text-[22px] leading-tight font-black text-[#14213D] cursor-pointer">Every lesson, day by day ({lessons.length})</summary>
+        <table className="tbl w-full text-[15px] mt-2 text-[15px]"><thead><tr><th>Day</th><th>Topic</th><th>Pages</th><th>Done</th></tr></thead><tbody>
           {lessons.map((l) => <tr key={l.id} style={l.planned_on === today ? { background: "#e0f2fe" } : undefined}><td className="whitespace-nowrap">{shortDate(l.planned_on)}</td><td>{l.is_test ? <b>📝 {l.topic}</b> : l.topic}</td><td>{l.pages ?? ""}</td><td>{l.done_on ? "✓" : ""}</td></tr>)}
         </tbody></table>
       </details>
 
-      <details className="card">
-        <summary className="h2 cursor-pointer">Fix chapters or dates</summary>
+      <details className="card bg-white rounded-2xl border border-[#E2E8F0] border-t-4 border-t-[#7C3AED] shadow-sm">
+        <summary className="h2 text-[22px] leading-tight font-black text-[#14213D] cursor-pointer">Fix chapters or dates</summary>
         <form action={saveChapters} className="mt-2 flex flex-col gap-2">{ids}
-          <label className="field">Chapters and topics (one per line)<textarea className="input min-h-64 py-2 font-mono text-sm" name="contents" defaultValue={contentsText(chapters)} /></label>
-          <button className="btn self-start" type="submit">Save chapters and re-plan</button>
+          <label className="field text-[15px] font-extrabold text-[#14213D]">Chapters and topics (one per line)<textarea className="input min-h-[48px] w-full rounded-xl border-2 border-[#CBD5E1] bg-white px-3 text-[16px] font-semibold text-[#14213D] min-h-64 py-2 font-mono text-[15px]" name="contents" defaultValue={contentsText(chapters)} /></label>
+          <button className="btn inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl px-5 text-[16px] font-extrabold self-start" type="submit">Save chapters and re-plan</button>
         </form>
         <form action={moveFinish} className="mt-4 flex flex-wrap items-end gap-2">{ids}
-          <label className="field">Finish by<input className="input" type="date" name="finish_by" defaultValue={book.finish_by} /></label>
-          <button className="btn-ghost" type="submit">Move finish date</button>
+          <label className="field text-[15px] font-extrabold text-[#14213D]">Finish by<input className="input min-h-[48px] w-full rounded-xl border-2 border-[#CBD5E1] bg-white px-3 text-[16px] font-semibold text-[#14213D]" type="date" name="finish_by" defaultValue={book.finish_by} /></label>
+          <button className="btn-ghost inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border-2 border-[#CBD5E1] bg-white px-4 text-[15px] font-extrabold text-[#14213D]" type="submit">Move finish date</button>
         </form>
-        <form action={deleteSyllabus} className="mt-4">{ids}<button className="btn-ghost text-sm text-[#b91c1c]" type="submit">Delete this plan and start again</button></form>
+        <form action={deleteSyllabus} className="mt-4">{ids}<button className="btn-ghost inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border-2 border-[#CBD5E1] bg-white px-4 text-[15px] font-extrabold text-[#14213D] text-[15px] text-[#b91c1c]" type="submit">Delete this plan and start again</button></form>
       </details>
     </>
   );

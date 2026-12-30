@@ -45,40 +45,40 @@ export default async function ChildFees({ searchParams }: { searchParams: Promis
     <>
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <div className="kick">Money</div><h1 className="h1">Each child&apos;s fee</h1>
+          <div className="kick text-[13px] font-black uppercase tracking-[0.14em] text-[#2563EB]">Money</div><h1 className="h1 text-[32px] leading-[1.1] font-black tracking-tight text-[#14213D] border-l-8 border-l-[#2563EB] pl-3">Each child&apos;s fee</h1>
           <p className="muted text-base">Type every child&apos;s monthly fee, one class at a time. Challans and the Collect fee desk use it.</p>
         </div>
         <FeesTabs current="childfees" salaries={me.role === "accountant"} />
       </div>
-      {sp.error && <div className="notice-bad">{sp.error}</div>}
-      {sp.saved && <div className="notice-ok">{sp.saved === "0" ? "Nothing changed." : `Saved for ${sp.saved} child${sp.saved === "1" ? "" : "ren"}.`}</div>}
+      {sp.error && <div className="notice-bad rounded-2xl border-2 border-[#DC2626] bg-white p-4 text-[16px] font-bold text-[#14213D]">{sp.error}</div>}
+      {sp.saved && <div className="notice-ok rounded-2xl border-2 border-[#16A34A] bg-white p-4 text-[16px] font-bold text-[#14213D]">{sp.saved === "0" ? "Nothing changed." : `Saved for ${sp.saved} child${sp.saved === "1" ? "" : "ren"}.`}</div>}
       <p className="font-extrabold">{missing === 0 ? "Every child has a fee." : `${missing} of ${all.length} children have no fee yet.`}</p>
 
       <div className="flex flex-wrap gap-2">
         {withKids.map((c) => {
           const x = count.get(c.id)!;
           return (
-            <Link key={c.id} href={`/accounts/child-fees?class=${c.id}`} className={`pill ${c.id === cls?.id ? "pill-blue" : x.set < x.n ? "pill-orange" : "pill-green"}`}>
+            <Link key={c.id} href={`/accounts/child-fees?class=${c.id}`} className={`pill inline-flex items-center rounded-full px-3 py-1 text-[13px] font-black ${c.id === cls?.id ? "pill-blue" : x.set < x.n ? "pill-orange" : "pill-green"}`}>
               {c.name} · {x.set}/{x.n}
             </Link>
           );
         })}
       </div>
 
-      {!cls && <section className="card"><p className="muted">No children yet. Class teachers add them in My class → Students.</p></section>}
+      {!cls && <section className="card bg-white rounded-2xl border border-[#E2E8F0] border-t-4 border-t-[#2563EB] shadow-sm"><p className="muted">No children yet. Class teachers add them in My class → Students.</p></section>}
       {cls && (
-        <section className="card">
+        <section className="card bg-white rounded-2xl border border-[#E2E8F0] border-t-4 border-t-[#7C3AED] shadow-sm">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <h2 className="h2">{cls.name} · {kids.length} child{kids.length === 1 ? "" : "ren"}</h2>
-            <span className="muted text-sm">Total a month {rupees(total)}</span>
+            <h2 className="h2 text-[22px] leading-tight font-black text-[#14213D]">{cls.name} · {kids.length} child{kids.length === 1 ? "" : "ren"}</h2>
+            <span className="muted text-[15px]">Total a month {rupees(total)}</span>
           </div>
           <form action={saveChildFees} className="flex flex-col gap-3">
             <input type="hidden" name="class_id" value={cls.id} />
-            <label className="field max-w-sm">Same fee for every empty box (Rs)
-              <input className="input" name="fill_all" inputMode="numeric" placeholder="e.g. 2500" />
+            <label className="field text-[15px] font-extrabold text-[#14213D] max-w-sm">Same fee for every empty box (Rs)
+              <input className="input min-h-[48px] w-full rounded-xl border-2 border-[#CBD5E1] bg-white px-3 text-[16px] font-semibold text-[#14213D]" name="fill_all" inputMode="numeric" placeholder="e.g. 2500" />
             </label>
             <div className="overflow-x-auto">
-              <table className="tbl">
+              <table className="tbl w-full text-[15px]">
                 <thead><tr><th>Child</th><th>Section</th><th className="w-40">Monthly fee (Rs)</th></tr></thead>
                 <tbody>
                   {kids.map((k) => {
@@ -87,12 +87,12 @@ export default async function ChildFees({ searchParams }: { searchParams: Promis
                       <tr key={k.id}>
                         <td>
                           <div className="font-bold">{k.full_name}</div>
-                          <div className="muted text-xs">{k.father_name ? `s/o ${k.father_name}` : ""}{k.roll_no ? ` · #${k.roll_no}` : ""}</div>
+                          <div className="muted text-[14px]">{k.father_name ? `s/o ${k.father_name}` : ""}{k.roll_no ? ` · #${k.roll_no}` : ""}</div>
                         </td>
                         <td>{k.sections.name}</td>
                         <td>
                           <input type="hidden" name={`was_${k.id}`} value={k.monthly_fee_paisa == null ? "" : String(Number(k.monthly_fee_paisa))} />
-                          <input className="input min-h-10 py-1 text-right tabular-nums" name={`fee_${k.id}`} inputMode="numeric" placeholder="0"
+                          <input className="input min-h-[48px] w-full rounded-xl border-2 border-[#CBD5E1] bg-white px-3 text-[16px] font-semibold text-[#14213D] min-h-10 py-1 text-right tabular-nums" name={`fee_${k.id}`} inputMode="numeric" placeholder="0"
                             defaultValue={fee} aria-label={`Monthly fee for ${k.full_name}`} />
                         </td>
                       </tr>
@@ -102,8 +102,8 @@ export default async function ChildFees({ searchParams }: { searchParams: Promis
               </table>
             </div>
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="muted text-xs">Write 0 for a child who pays nothing. Then make the month&apos;s challans in Fees and challans.</span>
-              <button className="btn" type="submit">Save fees</button>
+              <span className="muted text-[14px]">Write 0 for a child who pays nothing. Then make the month&apos;s challans in Fees and challans.</span>
+              <button className="btn inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl px-5 text-[16px] font-extrabold" type="submit">Save fees</button>
             </div>
           </form>
         </section>
