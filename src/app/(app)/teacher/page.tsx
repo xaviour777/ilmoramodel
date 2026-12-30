@@ -75,7 +75,7 @@ export default async function TeacherAttendance({ searchParams }: { searchParams
       {/* Prinqo AI: today's tasks first, then attendance. English only, solid colours. */}
       <section className="rounded-[18px] border border-[#e3e7f2] bg-white p-4">
         <div className="mb-2.5 flex items-center justify-between">
-          <h2 className="text-[20px] font-black">Today's 3 tasks</h2>
+          <h2 className="text-[20px] font-black">Today&apos;s 3 tasks</h2>
           <span className="rounded-full bg-[#2563EB] px-3 py-1 text-[12px] font-black tracking-wide text-white">PRINQO AI</span>
         </div>
         <div className="flex flex-col gap-2">
@@ -111,7 +111,7 @@ export default async function TeacherAttendance({ searchParams }: { searchParams
       {(today.length > 0 || subs.length > 0) && (
         <section className="rounded-[18px] border border-[#e3e7f2] bg-white p-4">
           <div className="mb-1 flex items-center justify-between">
-            <h2 className="text-[17px] font-black">Today's periods</h2>
+            <h2 className="text-[17px] font-black">Today&apos;s periods</h2>
             <Link href="/teacher/timetable" className="text-[13px] font-extrabold text-[#0369a1]">Full week →</Link>
           </div>
           {today.map((t) => (
