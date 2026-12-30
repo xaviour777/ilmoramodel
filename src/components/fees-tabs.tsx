@@ -1,12 +1,13 @@
 import Link from "next/link";
 
-type Current = "overview" | "childfees" | "dues" | "desk" | "setup" | "old" | "online" | "messages" | "calls" | "forecast" | "close" | "expenses" | "salaries";
+type Current = "overview" | "bulk" | "childfees" | "dues" | "desk" | "setup" | "old" | "online" | "messages" | "calls" | "forecast" | "close" | "expenses" | "salaries";
 
 // The Fees menu entry: the four things the office does every day as tabs, the rest under "More".
 // Fee reminders live under Messages, the late-payment forecast under Reports.
 export function FeesTabs({ current, salaries }: { current: Current; salaries?: boolean }) {
   const main = [
     { id: "desk", label: "Collect fee", href: "/accounts" },
+    { id: "bulk", label: "Bulk entry", href: "/accounts/bulk-entry" },
     { id: "childfees", label: "Children's fees", href: "/accounts/child-fees" },
     { id: "setup", label: "Challans", href: "/accounts/setup" },
     { id: "dues", label: "Outstanding", href: "/accounts/dues" },

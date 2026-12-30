@@ -5,70 +5,13 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { ensureMonthChallan, insertInvoice, isUniqueConflict } from "@/lib/challan";
 import { requireRole } from "@/lib/me";
-import { todayPK } from "@/lib/format";
 import { feeReminderText, mobilePK } from "@/lib/messages";
 import { allRows, familiesByIds, queueForFamilies, type FamilyContact } from "@/lib/outbox";
 import { deliverQueued, loadMessagingConfig, readyChannels } from "@/lib/deliver";
 import { challanTag } from "@/lib/challan";
+import { claimMoneyLock, insertPayment, PAYMENT_MODES, type Supabase } from "@/lib/payments";
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
-// The school takes fees only in cash or through the two wallets.
-const PAYMENT_MODES = ["cash", "jazzcash", "easypaisa"];
-
-// R-YYMM-00001, continuing from the highest number this month.
-// This read can race another screen, so inserts retry on the unique
-// (campus_id, receipt_no) index (migration 20261230000001) and recompute.
-async function nextReceiptNo(supabase: Awaited<ReturnType<typeof createClient>>) {
-  const tag = `R-${todayPK().slice(2, 4)}${todayPK().slice(5, 7)}-`;
-  let max = 0;
-  for (let from = 0; ; from += 1000) {
-    const { data } = await supabase.from("payments").select("receipt_no").like("receipt_no", `${tag}%`).order("id").range(from, from + 999);
-    for (const r of data ?? []) max = Math.max(max, Number(String(r.receipt_no).slice(tag.length)) || 0);
-    if ((data ?? []).length < 1000) break;
-  }
-  return `${tag}${String(max + 1).padStart(5, "0")}`;
-}
-
-type Supabase = Awaited<ReturnType<typeof createClient>>;
-
-// A short-lived claim so the same money job cannot run twice at once (double
-// tap on Make challans, two fee-desk screens for one family). The table comes
-// from migration 20261230000001; before it has run, this quietly does nothing
-// and the idempotency keys / unique numbers still guard the money. A claim
-// older than 3 minutes is treated as abandoned (the job died) and taken over.
-async function claimMoneyLock(supabase: Supabase, me: { id: string; campus_id: string }, key: string) {
-  const release = async () => { await supabase.from("money_locks").delete().eq("key", key).eq("locked_by", me.id); };
-  const { error } = await supabase.from("money_locks").insert({ key, campus_id: me.campus_id, locked_by: me.id });
-  if (!error) return { busy: false, release };
-  if (!isUniqueConflict(error)) return { busy: false, release: async () => {} }; // table not there yet
-  const { data: held } = await supabase.from("money_locks").select("locked_at").eq("key", key).maybeSingle();
-  const staleBefore = new Date(Date.now() - 3 * 60000).toISOString();
-  if (held && String(held.locked_at) < staleBefore) {
-    const { data: took } = await supabase.from("money_locks")
-      .update({ locked_by: me.id, locked_at: new Date().toISOString() })
-      .eq("key", key).eq("locked_at", held.locked_at).select("key");
-    if ((took ?? []).length) return { busy: false, release };
-  }
-  return { busy: true, release: async () => {} };
-}
-
-// Insert a payment, allocating the receipt number safely: if another screen
-// took the number first, take the next one and try again. A receipt number
-// typed by hand is never changed — if it is already used, that is an error.
-async function insertPayment(supabase: Supabase, row: Record<string, unknown>, manualReceipt: string) {
-  for (let attempt = 0; attempt < 10; attempt++) {
-    const receipt_no = manualReceipt || (await nextReceiptNo(supabase));
-    const { error } = await supabase.from("payments").insert({ ...row, receipt_no });
-    if (!error) return { receipt_no, error: null as string | null, already: false };
-    if (isUniqueConflict(error) && /idempotency_key/.test(error.message)) return { receipt_no, error: null, already: true };
-    if (isUniqueConflict(error) && /receipt_no/.test(error.message)) {
-      if (manualReceipt) return { receipt_no, error: `Receipt no. ${manualReceipt} is already used. Check the receipt book and write the next number.`, already: false };
-      continue;
-    }
-    return { receipt_no, error: error.message, already: false };
-  }
-  return { receipt_no: manualReceipt, error: "Receipt numbers kept colliding with another screen. Press Save again.", already: false };
-}
 
 // Counter discounts above this need the owner's yes first (the existing
 // approvals flow, kind "concession"). The owner can change these per role in
@@ -167,7 +110,7 @@ async function recordPaymentInner(f: FormData, me: Awaited<ReturnType<typeof req
   if (!Number.isFinite(rupees) || rupees < 0) back("Enter the amount received.");
   if (!(rupees > 0) && !(off > 0)) back("Enter the amount received.");
   const mode = str(f, "mode");
-  if (rupees > 0 && !PAYMENT_MODES.includes(mode)) back("Choose Cash, JazzCash or Easypaisa.");
+  if (rupees > 0 && !(PAYMENT_MODES as readonly string[]).includes(mode)) back("Choose Cash, JazzCash or Easypaisa.");
   const key = str(f, "idempotency_key"); // same form submitted twice = one payment and one discount
   if (!key) back("This form is old. Reload the page and enter it again.");
   const offPaisa = off * 100;
