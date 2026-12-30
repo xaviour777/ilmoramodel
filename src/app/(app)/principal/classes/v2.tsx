@@ -47,7 +47,7 @@ const loadMore = cache(async () => {
 // class (collapsible), the open section, then the health map. Gaps sit in an
 // action list beside the groups. Search and filter ride in the URL, so this
 // stays a server component with no client state to go wrong.
-export async function SectionsMode({ secId, lvm, wsTab, sf, q, f }: { secId?: string; lvm?: string; wsTab?: string; sf?: string; q?: string; f?: string }) {
+export async function SectionsMode({ secId, lvm, wsTab, sf, q, f, kind }: { secId?: string; lvm?: string; wsTab?: string; sf?: string; q?: string; f?: string; kind?: string }) {
   const s = await loadSchool();
   const more = await loadMore();
   const gaps = await computeGaps(s);
@@ -68,7 +68,7 @@ export async function SectionsMode({ secId, lvm, wsTab, sf, q, f }: { secId?: st
   const matches = (x: Sec) => !query || `${classTitle(x.cls)} ${x.name} ${x.class_teacher_id ? s.teacherName.get(x.class_teacher_id) ?? "" : ""}`.toLowerCase().includes(query);
   const shown = live.filter((x) => (filter === "all" || (filter === "attention" ? needsAttention(x) : x.cls.lvl === filter)) && matches(x));
   const sel = live.find((x) => x.id === secId) ?? shown[0] ?? live[0];
-  const href = (o: Record<string, string | undefined>) => "/principal/classes?" + new URLSearchParams(Object.entries({ f: filter === "all" ? undefined : filter, q: query || undefined, sec: sel?.id, ws: wsTab, ...o }).filter(([, v]) => v) as [string, string][]);
+  const href = (o: Record<string, string | undefined>) => "/principal/classes?" + new URLSearchParams(Object.entries({ f: filter === "all" ? undefined : filter, q: query || undefined, sec: sel?.id, ws: wsTab, kind, ...o }).filter(([, v]) => v) as [string, string][]);
   const groups = s.classes
     .map((c) => ({ c, secs: shown.filter((x) => x.class_id === c.id), all: live.filter((x) => x.class_id === c.id) }))
     .filter((g) => g.secs.length > 0 || (filter === "all" && !query && g.all.length === 0));
@@ -207,7 +207,7 @@ export async function SectionsMode({ secId, lvm, wsTab, sf, q, f }: { secId?: st
 
       {/* 3. Open section detail */}
       <section id="section-detail" className="scroll-mt-6">
-        {sel ? <Workspace s={s} x={sel} more={more} wsTab={wsTab} sf={sf} href={href} /> : <Empty>No sections yet. Add a class with a section first.</Empty>}
+        {sel ? <Workspace s={s} x={sel} more={more} wsTab={wsTab} sf={sf} href={href} kind={kind} /> : <Empty>No sections yet. Add a class with a section first.</Empty>}
       </section>
 
       {/* 4. Health map below the groups */}
@@ -251,7 +251,7 @@ function MapRow({ x, cells, on, href }: { x: Sec; cells: [string, [string, strin
 }
 
 // ---------- the section workspace ----------
-async function Workspace({ s, x, more, wsTab, sf, href }: { s: School; x: Sec; more: Awaited<ReturnType<typeof loadMore>>; wsTab?: string; sf?: string; href: (o: Record<string, string | undefined>) => string }) {
+async function Workspace({ s, x, more, wsTab, sf, href, kind }: { s: School; x: Sec; more: Awaited<ReturnType<typeof loadMore>>; wsTab?: string; sf?: string; href: (o: Record<string, string | undefined>) => string; kind?: string }) {
   const tab = ["over", "students", "teach", "tt", "syl", "results", "money"].includes(wsTab ?? "") ? wsTab! : "over";
   const sc = s.score(x);
   const ranked = [...s.sections].filter((q) => s.score(q) != null).sort((a, b) => (s.score(b) ?? 0) - (s.score(a) ?? 0));
@@ -285,7 +285,7 @@ async function Workspace({ s, x, more, wsTab, sf, href }: { s: School; x: Sec; m
       {tab === "over" && <Overview s={s} x={x} more={more} />}
       {tab === "students" && <Students x={x} sf={sf} href={(f) => href({ sec: x.id, ws: "students", sf: f })} />}
       {tab === "teach" && <Teach s={s} x={x} more={more} back={back} />}
-      {tab === "tt" && <Timetable s={s} x={x} more={more} />}
+      {tab === "tt" && <Timetable s={s} x={x} more={more} kind={kind} back={back} />}
       {tab === "syl" && <Syllabus s={s} x={x} back={back} />}
       {tab === "results" && <Results x={x} />}
       {tab === "money" && <Money x={x} />}
@@ -405,7 +405,7 @@ async function Teach({ s, x, more, back }: { s: School; x: Sec; more: Awaited<Re
   );
 }
 
-async function Timetable({ s, x, more }: { s: School; x: Sec; more: Awaited<ReturnType<typeof loadMore>> }) {
+async function Timetable({ s, x, more, kind, back }: { s: School; x: Sec; more: Awaited<ReturnType<typeof loadMore>>; kind?: string; back: string }) {
   const supabase = await createClient();
   const [{ data: periods }, { data: slots }, { data: round }] = await Promise.all([
     supabase.from("periods").select("id, name, starts_at, sort, timing_profiles!inner(is_active, name)").eq("timing_profiles.is_active", true).eq("kind", "class").order("sort"),
@@ -423,15 +423,19 @@ async function Timetable({ s, x, more }: { s: School; x: Sec; more: Awaited<Retu
   const prof = (periods ?? [])[0] as unknown as { timing_profiles: { name: string } } | undefined;
   return (
     <div className="flex flex-col gap-3">
+      <BellsMode kind={kind} back={back} embedded />
       <div className="flex flex-wrap items-center gap-2">
+        <span className="text-[16px] font-black text-[#14213D]">2. Timetable</span>
         <span className={`tagx ${problems.length ? "r" : "g"}`}>{problems.length ? `${problems.length} problem${problems.length === 1 ? "" : "s"}` : "No clashes"}</span>
         <span className="muted text-[12px]">{prof ? `${prof.timing_profiles.name} timings` : "no bell timing in use"} · {(periods ?? []).length} periods · {round?.status === "review" ? "sent to teachers" : round ? "published" : "not published"}</span>
         <span className="flex-1" />
+        {(periods ?? []).length > 0 && <>
         <form action={autoFillSection}><input type="hidden" name="section_id" value={x.id} /><button className="btn-ghost" style={sm} type="submit">{problems.length || !list.length ? "Fill free periods" : "Fill gaps"}</button></form>
         <form action={sendTimetableForReview}><input type="hidden" name="message" value="" /><button className="btn-ghost" style={sm} type="submit">Send to teachers</button></form>
         <form action={confirmTimetable}><button className="btn" style={sm} type="submit">Publish to parents</button></form>
+        </>}
       </div>
-      {(periods ?? []).length === 0 ? <Empty>No bell timing in use. Set one on the Bell timings tab.</Empty> : (
+      {(periods ?? []).length === 0 ? <Empty>Save the bell timing above first. The timetable grid will appear here, on this same screen.</Empty> : (
         <div className="overflow-x-auto"><div className="grid min-w-[640px] gap-1.5" style={{ gridTemplateColumns: `80px repeat(${days}, minmax(90px, 1fr))` }}>
           <span />{["Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].slice(0, days).map((d) => <span key={d} className="kick text-center">{d}</span>)}
           {(periods ?? []).map((pr) => (
@@ -683,7 +687,7 @@ export async function RoomsMode({ sort }: { sort?: string }) {
 
 // ================= Bell timings =================
 const KINDS = [["winter", "Winter"], ["summer", "Summer"], ["ramadan", "Ramadan"], ["friday", "Friday"], ["exam", "Exam days"]] as const;
-export async function BellsMode({ kind }: { kind?: string }) {
+export async function BellsMode({ kind, back, embedded }: { kind?: string; back?: string; embedded?: boolean }) {
   const supabase = await createClient();
   const today = todayPK();
   const { data: profs } = await supabase.from("timing_profiles").select("id, name, kind, is_active, active_from, active_to, start_time, period_minutes, periods_per_day, break_after, break_minutes, assembly_minutes").order("name");
@@ -700,15 +704,18 @@ export async function BellsMode({ kind }: { kind?: string }) {
   const { data: periods } = prof ? await supabase.from("periods").select("name, kind, starts_at, ends_at, sort").eq("timing_profile_id", prof.id).order("sort") : { data: [] };
   const { data: papers } = await supabase.from("exam_papers").select("paper_date, starts_at, ends_at, subjects(name), classes(name)").gte("paper_date", today).order("paper_date").limit(8);
   const mins = (a: string, b: string) => (Date.parse(`1970-01-01T${b}Z`) - Date.parse(`1970-01-01T${a}Z`)) / 60000;
+  const { data: activePeriods } = active ? await supabase.from("periods").select("id").eq("timing_profile_id", active.id).eq("kind", "class") : { data: [] };
+  const ready = (activePeriods ?? []).length > 0;
+  const chipHref = (id: string) => back ? `${back}${back.includes("?") ? "&" : "?"}kind=${id}` : `/principal/classes?tab=timetable&kind=${id}`;
   const rng = (q: { active_from: string | null; active_to: string | null }) => q.active_from ? `${shortDate(q.active_from)} – ${q.active_to ? shortDate(q.active_to) : "on"}` : "dates not set";
-  return (
-    <section className="flex flex-wrap items-start gap-5">
-      <div className="card flex min-w-0 flex-[3_1_520px] flex-col gap-3">
-        <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="h2">Bell timings</h2><span className="tagx g">In use: {active?.name ?? "none"}</span></div>
-        <Chips label="Schedule" current={k} items={KINDS.map(([id, label]) => ({ id, label, href: `/principal/classes?tab=bells&kind=${id}` }))} />
+  const card = (
+      <div className="card flex min-w-0 flex-[3_1_520px] flex-col gap-3" style={{ borderTop: "7px solid #F97316" }}>
+        <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="h2">1. Bell timing</h2><span className={`tagx ${ready ? "g" : "y"}`}>{ready ? `In use: ${active?.name} · ${(activePeriods ?? []).length} periods` : "Not set yet"}</span></div>
+        {!ready && <p className="muted text-[14px] font-bold">Step 1: set the school day below and save. Step 2: the timetable grid appears under this card on the same screen. No separate page.</p>}
+        <Chips label="Schedule" current={k} items={KINDS.map(([id, label]) => ({ id, label, href: chipHref(id) }))} />
         {k === "exam" && <p className="rounded-[12px] bg-white p-2.5 text-[13px] font-bold text-[#92400e]">On days with papers on the date sheet, the paper times below come from Exams. This schedule covers the rest of the exam day.</p>}
         <form action={saveBellSchedule} className="flex flex-col gap-3">
-          <input type="hidden" name="kind" value={k} />
+          <input type="hidden" name="kind" value={k} />{back && <input type="hidden" name="back" value={back} />}
           <div className="grid gap-2.5" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(120px, 1fr))" }}>
             <label className="field">School starts<input className="input" type="time" name="start_time" defaultValue={prof?.start_time?.slice(0, 5) ?? "08:00"} required /></label>
             <label className="field">Assembly (min)<input className="input" type="number" min={0} max={60} name="assembly_minutes" defaultValue={prof?.assembly_minutes ?? 15} /></label>
@@ -723,8 +730,8 @@ export async function BellsMode({ kind }: { kind?: string }) {
               <label className="field">Until<input className="input" type="date" name="active_to" defaultValue={prof?.active_to ?? ""} /></label>
             </div>
           )}
-          <label className="flex items-center gap-2.5 text-[14px] font-extrabold"><input type="checkbox" name="use_now" className="h-5 w-5" /> Use this schedule from today</label>
-          <button className="btn self-start" type="submit">Save and work out the day</button>
+          <label className="flex items-center gap-2.5 text-[14px] font-extrabold"><input type="checkbox" name="use_now" className="h-5 w-5" defaultChecked={!ready} /> Use this schedule from today</label>
+          <button className="btn self-start" type="submit">Save bell timing</button>
         </form>
         <div>
           <div className="kick mb-1">The day{prof ? ` · ${prof.name}` : ""}</div>
@@ -735,6 +742,18 @@ export async function BellsMode({ kind }: { kind?: string }) {
           ))}
         </div>
       </div>
+  );
+  if (embedded) {
+    return ready ? (
+      <details className="rounded-[16px] border-2 border-[#CBD5E1] bg-white p-3">
+        <summary className="cursor-pointer text-[16px] font-black text-[#14213D]">1. Bell timing · {active?.name} · {(activePeriods ?? []).length} periods a day · tap to change</summary>
+        <div className="mt-3">{card}</div>
+      </details>
+    ) : card;
+  }
+  return (
+    <section className="flex flex-wrap items-start gap-5">
+      {card}
       <div className="flex min-w-0 flex-[2_1_320px] flex-col gap-5">
         <div className="card">
           <h2 className="h2">Switch automatically</h2>

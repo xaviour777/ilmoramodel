@@ -1,11 +1,10 @@
 import Link from "next/link";
 
-// Tabs under Classes (design/Classes.dc.html): Classes, Timetable, Bell timings, plus board registration.
-// Classes (design/Classes.dc.html): six tabs. Bell timings and board registration sit under Timetable.
+// Tabs under Classes. Bell timing lives inside the Timetable screen: one screen, no separate tab.
 const TABS = [
   { id: "sections", label: "Sections", href: "/principal/classes" },
   { id: "rooms", label: "Classrooms", href: "/principal/classes?tab=rooms" },
-  { id: "bells", label: "Bell timings", href: "/principal/classes?tab=bells" },
+  { id: "timetable", label: "Timetable", href: "/principal/classes?tab=timetable" },
   { id: "promote", label: "Promotion", href: "/principal/classes?tab=promote" },
   { id: "move", label: "Move a student", href: "/principal/classes?tab=move" },
   { id: "gaps", label: "Gaps and checks", href: "/principal/classes?tab=gaps" },
@@ -13,7 +12,7 @@ const TABS = [
 ];
 
 export function ClassesTabs({ current }: { current: string }) {
-  const id = current === "timings" ? "bells" : current === "board" || current === "timetable" || current === "kpi" ? "sections" : current;
+  const id = current === "timings" || current === "bells" ? "timetable" : current === "board" || current === "kpi" ? "sections" : current;
   return <UnderTabs tabs={TABS} current={id} />;
 }
 

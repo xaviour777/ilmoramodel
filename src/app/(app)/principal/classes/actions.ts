@@ -204,7 +204,8 @@ export async function saveBellSchedule(f: FormData) {
   const me = await admin();
   const supabase = await createClient();
   const kind = str(f, "kind");
-  const path = `/principal/classes?tab=bells&kind=${kind}`;
+  const backTo = str(f, "back");
+  const path = backTo.startsWith("/principal/classes") ? `${backTo}${backTo.includes("kind=") ? "" : `${backTo.includes("?") ? "&" : "?"}kind=${kind}`}` : `/principal/classes?tab=timetable&kind=${kind}`;
   const num = (k: string, lo: number, hi: number, d: number) => Math.min(hi, Math.max(lo, Math.round(Number(str(f, k)) || d)));
   const start = str(f, "start_time") || "08:00";
   const len = num("period_minutes", 20, 90, 40), count = num("periods_per_day", 1, 12, 8), after = num("break_after", 0, 12, 4), brk = num("break_minutes", 0, 90, 20), asm = num("assembly_minutes", 0, 60, 0);
@@ -243,7 +244,8 @@ export async function saveBellSchedule(f: FormData) {
     const { count: n } = await supabase.from("timetable_slots").select("id", { count: "exact", head: true }).eq("period_id", p.id);
     if (!n) await supabase.from("periods").delete().eq("id", p.id);
   }
-  if (f.get("use_now") === "on") {
+  const { data: activeNow } = await supabase.from("timing_profiles").select("id").eq("campus_id", me.campus_id).eq("is_active", true).maybeSingle();
+  if (f.get("use_now") === "on" || !activeNow) {
     await supabase.from("timing_profiles").update({ is_active: false }).eq("campus_id", me.campus_id).eq("is_active", true);
     await supabase.from("timing_profiles").update({ is_active: true }).eq("id", prof!.id);
   }
