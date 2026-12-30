@@ -112,30 +112,30 @@ export function Scanner(props: { testId: string; mcqCount: number; optionsPerMcq
   const left = props.students.filter((s) => s.pending && !done.has(s.id)).length;
 
   return (
-    <section className="card">
+    <section className="card bg-white rounded-2xl border border-[#E2E8F0] border-t-4 border-t-[#16A34A] shadow-sm">
       <div className="grid grid-cols-2 gap-3">
-        <button type="button" className="btn" onClick={() => camera.current?.click()}>Take photo</button>
-        <button type="button" className="btn btn-ghost" onClick={() => gallery.current?.click()}>Choose photos</button>
+        <button type="button" className="btn inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl px-5 text-[16px] font-extrabold" onClick={() => camera.current?.click()}>Take photo</button>
+        <button type="button" className="btn inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl px-5 text-[16px] font-extrabold btn-ghost inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border-2 border-[#CBD5E1] bg-white px-4 text-[15px] font-extrabold text-[#14213D]" onClick={() => gallery.current?.click()}>Choose photos</button>
       </div>
       <input ref={camera} type="file" accept="image/*" capture="environment" hidden onChange={(e) => { handleFiles(e.target.files); e.target.value = ""; }} />
       <input ref={gallery} type="file" accept="image/*" multiple hidden onChange={(e) => { handleFiles(e.target.files); e.target.value = ""; }} />
-      <p className="muted text-sm">{left === 0 ? "All papers scanned." : `${left} papers left to scan.`}</p>
+      <p className="muted text-[15px]">{left === 0 ? "All papers scanned." : `${left} papers left to scan.`}</p>
 
       {results.map((r) => (
-        <div key={r.key} className="row-box flex-col items-stretch">
+        <div key={r.key} className="row-box bg-white rounded-2xl border border-[#E2E8F0] shadow-sm flex-col items-stretch">
           {r.state === "working" && <span className="muted">Reading…</span>}
           {r.state === "done" && (
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span><b>{nameOf(r.studentId!)}</b> · {r.text}</span>
-              {r.flags && r.flags.length > 0 && <span className="pill pill-orange">{r.flags.map((f) => FLAG_LABEL[f] ?? f).join(", ")}</span>}
+              {r.flags && r.flags.length > 0 && <span className="pill pill-orange inline-flex items-center rounded-full px-3 py-1 text-[13px] font-black bg-[#F97316] text-white">{r.flags.map((f) => FLAG_LABEL[f] ?? f).join(", ")}</span>}
             </div>
           )}
           {r.state === "error" && <span style={{ color: "var(--red-ink)" }}>{r.error}</span>}
           {r.state === "needs_student" && r.pending && (
             <div className="flex flex-col gap-2">
               <span style={{ color: "var(--orange-ink)" }} className="font-extrabold">QR not readable. Whose paper is this?</span>
-              <span className="muted font-mono text-xs">{r.text}</span>
-              <select className="input" defaultValue="" onChange={async (e) => {
+              <span className="muted font-mono text-[14px]">{r.text}</span>
+              <select className="input min-h-[48px] w-full rounded-xl border-2 border-[#CBD5E1] bg-white px-3 text-[16px] font-semibold text-[#14213D]" defaultValue="" onChange={async (e) => {
                 const sid = e.target.value;
                 if (!sid || !r.pending) return;
                 const p = r.pending;
@@ -150,7 +150,7 @@ export function Scanner(props: { testId: string; mcqCount: number; optionsPerMcq
         </div>
       ))}
       {results.some((r) => r.state === "done") && (
-        <Link href={`/teacher/paper-check/${props.testId}?tab=review`} className="btn">Done: check marks</Link>
+        <Link href={`/teacher/paper-check/${props.testId}?tab=review`} className="btn inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl px-5 text-[16px] font-extrabold">Done: check marks</Link>
       )}
     </section>
   );

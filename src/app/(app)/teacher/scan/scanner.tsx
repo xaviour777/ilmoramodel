@@ -48,19 +48,19 @@ export function Scanner() {
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap gap-2">
-        {(["present", "late"] as const).map((m) => <button key={m} type="button" onClick={() => setMode(m)} className={`pill ${mode === m ? "pill-blue" : "pill-gray"}`}>Mark {m}</button>)}
+        {(["present", "late"] as const).map((m) => <button key={m} type="button" onClick={() => setMode(m)} className={`pill inline-flex items-center rounded-full px-3 py-1 text-[13px] font-black ${mode === m ? "pill-blue" : "pill-gray"}`}>Mark {m}</button>)}
       </div>
       {supported ? (
         <>
           <video ref={video} playsInline muted className="aspect-square w-full max-w-sm rounded-2xl bg-black object-cover" style={{ display: on ? "block" : "none" }} />
-          <button type="button" className="btn self-start" onClick={() => setOn(!on)}>{on ? "Stop camera" : "Start scanning"}</button>
+          <button type="button" className="btn inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl px-5 text-[16px] font-extrabold self-start" onClick={() => setOn(!on)}>{on ? "Stop camera" : "Start scanning"}</button>
         </>
-      ) : <p className="notice-bad">This phone&apos;s browser can&apos;t read QR codes. Use Chrome on Android, or type the ID below.</p>}
+      ) : <p className="notice-bad rounded-2xl border-2 border-[#DC2626] bg-white p-4 text-[16px] font-bold text-[#14213D]">This phone&apos;s browser can&apos;t read QR codes. Use Chrome on Android, or type the ID below.</p>}
       <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); const f = e.currentTarget; const v = (f.elements.namedItem("code") as HTMLInputElement).value; if (v) { seen.current.delete(v); handle(v); f.reset(); } }}>
-        <input className="input flex-1" name="code" placeholder="Student ID, e.g. MS-0012" />
-        <button className="btn-ghost" type="submit">Mark</button>
+        <input className="input min-h-[48px] w-full rounded-xl border-2 border-[#CBD5E1] bg-white px-3 text-[16px] font-semibold text-[#14213D] flex-1" name="code" placeholder="Student ID, e.g. MS-0012" />
+        <button className="btn-ghost inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border-2 border-[#CBD5E1] bg-white px-4 text-[15px] font-extrabold text-[#14213D]" type="submit">Mark</button>
       </form>
-      <div className="flex flex-col gap-1">{log.map((x, i) => <div key={i} className={x.ok ? "notice-ok" : "notice-bad"}>{x.t}</div>)}</div>
+      <div className="flex flex-col gap-1">{log.map((x, i) => <div key={i} className={x.ok ? "notice-ok rounded-2xl border-2 border-[#16A34A] bg-white p-3 text-[16px] font-bold text-[#14213D]" : "notice-bad rounded-2xl border-2 border-[#DC2626] bg-white p-3 text-[16px] font-bold text-[#14213D]"}>{x.t}</div>)}</div>
     </div>
   );
 }

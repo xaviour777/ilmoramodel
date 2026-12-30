@@ -59,14 +59,14 @@ export async function FeesOverview() {
       </Stats>
       <section className="flex flex-wrap items-start gap-5">
         <div className="flex min-w-0 flex-[3_1_520px] flex-col gap-5">
-          <div className="card">
-            <h2 className="h2">Collection by month</h2>
+          <div className="card bg-white rounded-2xl border border-[#E2E8F0] border-t-4 border-t-[#F97316] shadow-sm">
+            <h2 className="h2 text-[22px] leading-tight font-black text-[#14213D]">Collection by month</h2>
             <p className="muted text-[13px]">Share of each month&apos;s challans paid so far</p>
             <div className="mt-4">{trend.length ? <Bars bars={trend.map((t) => ({ label: monthName(t.m), value: Math.round((t.paid / t.due) * 100), note: pct(t.paid / t.due), color: t.paid / t.due >= 0.85 ? "#16a34a" : "#f59e0b" }))} />
               : <Empty>No challans in the last seven months.</Empty>}</div>
           </div>
-          <div className="card">
-            <h2 className="h2">By payment method · {monthName(month, { month: "long" })}</h2>
+          <div className="card bg-white rounded-2xl border border-[#E2E8F0] border-t-4 border-t-[#0F766E] shadow-sm">
+            <h2 className="h2 text-[22px] leading-tight font-black text-[#14213D]">By payment method · {monthName(month, { month: "long" })}</h2>
             {modeTotal ? (
               <>
                 <div className="mt-3 flex h-6 overflow-hidden rounded-full" role="img" aria-label={[...modes.entries()].map(([k, v]) => `${MODE[k]?.[0] ?? k} ${rupees(v)}`).join(", ")}>
@@ -85,28 +85,28 @@ export async function FeesOverview() {
             {payrollDue ? ` Salaries still to pay this month: ${rupees(payrollDue)}${stillToCome < payrollDue ? `, more than the fees still expected, so plan for a ${rupees(payrollDue - stillToCome)} gap` : ""}.` : ""}
             {expTotal ? ` Expenses so far: ${rupees(expTotal)}.` : ""}
           </Insight>
-          <div className="card">
-            <div className="flex items-center justify-between"><h2 className="h2">Fee structure</h2><Link href="/accounts/setup" className="text-[13px] font-black text-[#0369a1]">Change</Link></div>
+          <div className="card bg-white rounded-2xl border border-[#E2E8F0] border-t-4 border-t-[#DB2777] shadow-sm">
+            <div className="flex items-center justify-between"><h2 className="h2 text-[22px] leading-tight font-black text-[#14213D]">Fee structure</h2><Link href="/accounts/setup" className="text-[13px] font-black text-[#0369a1]">Change</Link></div>
             {fee.map(([n, f]) => <Row key={n}><span className="flex-1 font-bold">{n}</span><span className="font-black tabular-nums">{rupees(f.total)} / month</span></Row>)}
             {fee.length === 0 && <div className="mt-2"><Empty>No monthly fees set yet.</Empty></div>}
           </div>
         </div>
       </section>
       <section className="flex flex-wrap items-start gap-5">
-        <div className="card min-w-0 flex-[3_1_520px]">
-          <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="h2">Defaulters · {(owing ?? []).length} families</h2>
-            <div className="flex gap-2"><Link href="/accounts/messages" className="btn-ghost" style={{ minHeight: 36, fontSize: 12 }}>Send reminders</Link><Link href="/accounts/calls" className="btn-ghost" style={{ minHeight: 36, fontSize: 12 }}>Call list</Link></div></div>
-          <div className="tbl mt-2 overflow-x-auto"><table className="w-full">
+        <div className="card bg-white rounded-2xl border border-[#E2E8F0] border-t-4 border-t-[#475569] shadow-sm min-w-0 flex-[3_1_520px]">
+          <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="h2 text-[22px] leading-tight font-black text-[#14213D]">Defaulters · {(owing ?? []).length} families</h2>
+            <div className="flex gap-2"><Link href="/accounts/messages" className="btn-ghost inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border-2 border-[#CBD5E1] bg-white px-4 text-[15px] font-extrabold text-[#14213D]" style={{ minHeight: 44, fontSize: 14 }}>Send reminders</Link><Link href="/accounts/calls" className="btn-ghost inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border-2 border-[#CBD5E1] bg-white px-4 text-[15px] font-extrabold text-[#14213D]" style={{ minHeight: 44, fontSize: 14 }}>Call list</Link></div></div>
+          <div className="tbl w-full text-[15px] mt-2 overflow-x-auto"><table className="w-full">
             <thead><tr><th className="text-left">Family</th><th className="text-left">Amount</th><th /></tr></thead>
             <tbody>{(owing ?? []).slice(0, 8).map((o) => (
               <tr key={o.family_id}><td><b>{o.name}</b></td><td className="tabular-nums">{rupees(Number(o.balance_paisa))}</td>
-                <td className="text-right"><Link href={`/accounts?view=desk&family=${o.family_id}`} className="btn-ghost" style={{ minHeight: 32, padding: "0 10px", fontSize: 12 }}>Collect</Link></td></tr>
+                <td className="text-right"><Link href={`/accounts?view=desk&family=${o.family_id}`} className="btn-ghost inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border-2 border-[#CBD5E1] bg-white px-4 text-[15px] font-extrabold text-[#14213D]" style={{ minHeight: 44, padding: "0 14px", fontSize: 14 }}>Collect</Link></td></tr>
             ))}</tbody>
           </table></div>
           {(owing ?? []).length === 0 && <Empty>No family owes anything.</Empty>}
         </div>
-        <div className="card min-w-0 flex-[2_1_320px]">
-          <div className="flex items-center justify-between"><h2 className="h2">Expenses · {monthName(month, { month: "long" })}</h2><Link href="/accounts/expenses" className="btn" style={{ minHeight: 34, padding: "0 12px", fontSize: 12 }}>Add expense</Link></div>
+        <div className="card bg-white rounded-2xl border border-[#E2E8F0] border-t-4 border-t-[#14213D] shadow-sm min-w-0 flex-[2_1_320px]">
+          <div className="flex items-center justify-between"><h2 className="h2 text-[22px] leading-tight font-black text-[#14213D]">Expenses · {monthName(month, { month: "long" })}</h2><Link href="/accounts/expenses" className="btn inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl px-5 text-[16px] font-extrabold" style={{ minHeight: 44, padding: "0 14px", fontSize: 14 }}>Add expense</Link></div>
           {expByCat.slice(0, 6).map(([n, v], i) => (
             <Row key={n}><span className={`ilm-tile ${["t-b", "t-o", "t-g", "t-v", "t-p", "t-n"][i]} font-black`}>{n[0]}</span><span className="flex-1 font-bold">{n}</span><span className="font-black tabular-nums">{rupees(v)}</span></Row>
           ))}

@@ -13,12 +13,12 @@ export default async function ScanPage({ params }: { params: Promise<{ id: strin
   return (
     <>
       <div>
-        <Link href={`/teacher/paper-check/${id}`} className="muted text-sm underline">{test.title}</Link>
-        <h1 className="h1">Scan papers</h1>
+        <Link href={`/teacher/paper-check/${id}`} className="muted text-[15px] underline">{test.title}</Link>
+        <h1 className="h1 text-[32px] leading-[1.1] font-black tracking-tight text-[#14213D] border-l-8 border-l-[#2563EB] pl-3">Scan papers</h1>
         <p className="muted text-base">Put each sheet flat in good light and take the photo from straight above so all 4 black corners show. You can also pick many photos at once from the gallery.</p>
       </div>
       {test.status !== "checking" ? (
-        <div className="notice-warn">This test is already sent to the principal, so papers can&apos;t be scanned again.</div>
+        <div className="notice-warn rounded-2xl border-2 border-[#F97316] bg-white p-4 text-[16px] font-bold text-[#14213D]">This test is already sent to the principal, so papers can&apos;t be scanned again.</div>
       ) : (
         <Scanner
           testId={test.id}

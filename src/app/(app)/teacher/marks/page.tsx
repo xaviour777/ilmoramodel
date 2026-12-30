@@ -34,19 +34,19 @@ export default async function MarksPage({ searchParams }: { searchParams: Promis
   return (
     <>
       <div>
-        <h1 className="h1">Marks entry</h1>
+        <h1 className="h1 text-[32px] leading-[1.1] font-black tracking-tight text-[#14213D] border-l-8 border-l-[#DB2777] pl-3">Marks entry</h1>
         <p className="muted text-base">Type marks for each student, or A for absent. Saved marks stay editable until the principal locks them.</p>
       </div>
-      <section className="card">
+      <section className="card bg-white rounded-2xl border border-[#E2E8F0] border-t-4 border-t-[#DB2777] shadow-sm">
         <div className="flex flex-col gap-3">
           <div className="flex flex-wrap gap-2">{(exams ?? []).map((e) => (
-            <Link key={e.id} href={link({ exam: e.id })} className="inline-flex min-h-10 items-center rounded-full border-2 px-3.5 text-sm font-extrabold" style={pillStyle(e.id === exam?.id)}>{e.name}</Link>
+            <Link key={e.id} href={link({ exam: e.id })} className="inline-flex min-h-[44px] items-center rounded-full border-2 px-3.5 text-[15px] font-extrabold" style={pillStyle(e.id === exam?.id)}>{e.name}</Link>
           ))}</div>
           <div className="flex flex-wrap gap-2">{sections.map((s) => (
-            <Link key={s.id} href={link({ section: s.id, subject: "" })} className="inline-flex min-h-10 items-center rounded-full border-2 px-3.5 text-sm font-extrabold" style={pillStyle(s.id === section?.id)}>{s.label}</Link>
+            <Link key={s.id} href={link({ section: s.id, subject: "" })} className="inline-flex min-h-[44px] items-center rounded-full border-2 px-3.5 text-[15px] font-extrabold" style={pillStyle(s.id === section?.id)}>{s.label}</Link>
           ))}</div>
           <div className="flex flex-wrap gap-2">{subs.map((s) => (
-            <Link key={s.subject_id} href={link({ subject: s.subject_id })} className="inline-flex min-h-10 items-center rounded-full border-2 px-3.5 text-sm font-extrabold" style={pillStyle(s.subject_id === subject?.subject_id)}>{s.subjects.name}</Link>
+            <Link key={s.subject_id} href={link({ subject: s.subject_id })} className="inline-flex min-h-[44px] items-center rounded-full border-2 px-3.5 text-[15px] font-extrabold" style={pillStyle(s.subject_id === subject?.subject_id)}>{s.subjects.name}</Link>
           ))}</div>
         </div>
         {!exam || !subject ? (
@@ -56,22 +56,22 @@ export default async function MarksPage({ searchParams }: { searchParams: Promis
             <input type="hidden" name="exam_id" value={exam.id} />
             <input type="hidden" name="subject_id" value={subject.subject_id} />
             <input type="hidden" name="section_id" value={section!.id} />
-            <h2 className="h2">{exam.name} · {subject.subjects.name} · {section!.label} <span className="muted">out of {exam.total_marks}</span></h2>
-            {sp.saved && <div className="notice-ok">Marks saved.</div>}
-            {sp.error && <div className="notice-bad">{sp.error}</div>}
+            <h2 className="h2 text-[22px] leading-tight font-black text-[#14213D]">{exam.name} · {subject.subjects.name} · {section!.label} <span className="muted">out of {exam.total_marks}</span></h2>
+            {sp.saved && <div className="notice-ok rounded-2xl border-2 border-[#16A34A] bg-white p-4 text-[16px] font-bold text-[#14213D]">Marks saved.</div>}
+            {sp.error && <div className="notice-bad rounded-2xl border-2 border-[#DC2626] bg-white p-4 text-[16px] font-bold text-[#14213D]">{sp.error}</div>}
             {(students ?? []).map((s: { id: string; full_name: string; roll_no: string }) => {
               const r = m.get(s.id);
               return (
-                <div key={s.id} className="row-box">
+                <div key={s.id} className="row-box bg-white rounded-2xl border border-[#E2E8F0] shadow-sm">
                   <input type="hidden" name="student_id" value={s.id} />
-                  <div className="min-w-0 flex-1"><div className="truncate font-extrabold">{s.full_name}</div><div className="muted text-xs">Roll {s.roll_no}</div></div>
-                  {r?.locked && <span className="pill pill-gray">Locked</span>}
-                  <input className="input w-24 text-center" name={`m_${s.id}`} inputMode="decimal" disabled={r?.locked}
+                  <div className="min-w-0 flex-1"><div className="truncate font-extrabold">{s.full_name}</div><div className="muted text-[14px]">Roll {s.roll_no}</div></div>
+                  {r?.locked && <span className="pill pill-gray inline-flex items-center rounded-full px-3 py-1 text-[13px] font-black bg-[#475569] text-white">Locked</span>}
+                  <input className="input min-h-[48px] rounded-xl border-2 border-[#CBD5E1] bg-white px-3 text-[16px] font-semibold text-[#14213D] w-24 text-center" name={`m_${s.id}`} inputMode="decimal" disabled={r?.locked}
                     defaultValue={r ? (r.is_absent ? "A" : r.obtained ?? "") : ""} aria-label={`Marks for ${s.full_name}`} />
                 </div>
               );
             })}
-            <button className="btn self-end" type="submit">Save marks</button>
+            <button className="btn inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl px-5 text-[16px] font-extrabold self-end" type="submit">Save marks</button>
           </form>
         )}
       </section>

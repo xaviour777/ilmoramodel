@@ -13,7 +13,7 @@ const WAYS = [
 
 function Go() {
   const { pending } = useFormStatus();
-  return <button className="btn" type="submit" disabled={pending}>{pending ? "Reading the book and planning every period…" : "Make the whole-year plan"}</button>;
+  return <button className="btn inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl px-5 text-[16px] font-extrabold" type="submit" disabled={pending}>{pending ? "Reading the book and planning every period…" : "Make the whole-year plan"}</button>;
 }
 
 // Reads the first pages of a PDF in the browser and keeps only the text.
@@ -66,39 +66,39 @@ export function SyllabusSetup({ classId, subjectId, title, starts, finish, ppw, 
   }
 
   return (
-    <form action={createSyllabus} className="card flex flex-col gap-3">
+    <form action={createSyllabus} className="card bg-white rounded-2xl border border-[#E2E8F0] border-t-4 border-t-[#14213D] shadow-sm flex flex-col gap-3">
       <input type="hidden" name="class_id" value={classId} /><input type="hidden" name="subject_id" value={subjectId} />
       <input type="hidden" name="source" value={way} />
       {way !== "typed" && <input type="hidden" name="text" value={text} />}
       <input type="hidden" name="image" value={way === "photo" ? image : ""} />
-      <h2 className="h2">1 · Give the book</h2>
+      <h2 className="h2 text-[22px] leading-tight font-black text-[#14213D]">1 · Give the book</h2>
       <div className="flex flex-wrap gap-2">
         {WAYS.map((w) => (
           <button key={w.id} type="button" onClick={() => { setWay(w.id); setNote(""); }} className={way === w.id ? "btn min-h-10 px-3 text-sm" : "btn-ghost min-h-10 px-3 text-sm"}>{w.label}</button>
         ))}
       </div>
-      <p className="muted text-sm">{WAYS.find((w) => w.id === way)!.help}</p>
-      {!aiReady && way !== "typed" && <div className="notice-warn">AI is not on yet, so only typed contents (or a PDF with a plain contents page) can be read. The principal adds a Gemini, OpenAI or Claude key in Settings → AI.</div>}
+      <p className="muted text-[15px]">{WAYS.find((w) => w.id === way)!.help}</p>
+      {!aiReady && way !== "typed" && <div className="notice-warn rounded-2xl border-2 border-[#F97316] bg-white p-4 text-[16px] font-bold text-[#14213D]">AI is not on yet, so only typed contents (or a PDF with a plain contents page) can be read. The principal adds a Gemini, OpenAI or Claude key in Settings → AI.</div>}
       {(way === "pdf" || way === "photo") && (
-        <label className="field">{way === "pdf" ? "Book PDF" : "Contents page photo"}
-          <input className="input py-2" type="file" accept={way === "pdf" ? "application/pdf" : "image/*"} capture={way === "photo" ? "environment" : undefined} onChange={onFile} />
+        <label className="field text-[15px] font-extrabold text-[#14213D]">{way === "pdf" ? "Book PDF" : "Contents page photo"}
+          <input className="input min-h-[48px] w-full rounded-xl border-2 border-[#CBD5E1] bg-white px-3 text-[16px] font-semibold text-[#14213D] py-2" type="file" accept={way === "pdf" ? "application/pdf" : "image/*"} capture={way === "photo" ? "environment" : undefined} onChange={onFile} />
         </label>
       )}
-      {busy && <p className="text-sm font-bold">Reading…</p>}
-      {note && <p className="text-sm font-bold">{note}</p>}
+      {busy && <p className="text-[15px] font-bold">Reading…</p>}
+      {note && <p className="text-[15px] font-bold">{note}</p>}
       {way === "typed" && (
-        <label className="field">Contents
-          <textarea className="input min-h-48 py-2 font-mono text-sm" name="text" required placeholder={"1 Physical quantities and measurement (p 1-24)\n1.1 Introduction to physics (p 2-4)\n1.2 Physical quantities (p 5-8)\n2 Kinematics (p 25-52)\n2.1 Rest and motion"} />
+        <label className="field text-[15px] font-extrabold text-[#14213D]">Contents
+          <textarea className="input min-h-[48px] w-full rounded-xl border-2 border-[#CBD5E1] bg-white px-3 text-[16px] font-semibold text-[#14213D] min-h-48 py-2 font-mono text-[15px]" name="text" required placeholder={"1 Physical quantities and measurement (p 1-24)\n1.1 Introduction to physics (p 2-4)\n1.2 Physical quantities (p 5-8)\n2 Kinematics (p 25-52)\n2.1 Rest and motion"} />
         </label>
       )}
-      <h2 className="h2">2 · Dates</h2>
+      <h2 className="h2 text-[22px] leading-tight font-black text-[#14213D]">2 · Dates</h2>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <label className="field">Book name<input className="input" name="title" defaultValue={title} /></label>
-        <label className="field">Start teaching<input className="input" type="date" name="starts_on" defaultValue={starts} required /></label>
-        <label className="field">Finish the book by<input className="input" type="date" name="finish_by" defaultValue={finish} required /></label>
-        <label className="field">Periods a week<input className="input" type="number" min={1} max={14} name="periods_per_week" defaultValue={ppw} /></label>
+        <label className="field text-[15px] font-extrabold text-[#14213D]">Book name<input className="input min-h-[48px] w-full rounded-xl border-2 border-[#CBD5E1] bg-white px-3 text-[16px] font-semibold text-[#14213D]" name="title" defaultValue={title} /></label>
+        <label className="field text-[15px] font-extrabold text-[#14213D]">Start teaching<input className="input min-h-[48px] w-full rounded-xl border-2 border-[#CBD5E1] bg-white px-3 text-[16px] font-semibold text-[#14213D]" type="date" name="starts_on" defaultValue={starts} required /></label>
+        <label className="field text-[15px] font-extrabold text-[#14213D]">Finish the book by<input className="input min-h-[48px] w-full rounded-xl border-2 border-[#CBD5E1] bg-white px-3 text-[16px] font-semibold text-[#14213D]" type="date" name="finish_by" defaultValue={finish} required /></label>
+        <label className="field text-[15px] font-extrabold text-[#14213D]">Periods a week<input className="input min-h-[48px] w-full rounded-xl border-2 border-[#CBD5E1] bg-white px-3 text-[16px] font-semibold text-[#14213D]" type="number" min={1} max={14} name="periods_per_week" defaultValue={ppw} /></label>
       </div>
-      <p className="muted text-sm">Periods come from the timetable when it has this subject. Sundays, holidays and this class&apos;s exam days are skipped. Every chapter ends with a short test.</p>
+      <p className="muted text-[15px]">Periods come from the timetable when it has this subject. Sundays, holidays and this class&apos;s exam days are skipped. Every chapter ends with a short test.</p>
       <Go />
     </form>
   );

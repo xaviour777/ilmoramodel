@@ -31,22 +31,22 @@ export default async function TutorReportPage() {
   return (
     <>
       <div>
-        <h1 className="h1">Homework tutor report</h1>
+        <h1 className="h1 text-[32px] leading-[1.1] font-black tracking-tight text-[#14213D] border-l-8 border-l-[#F97316] pl-3">Homework tutor report</h1>
         <p className="muted text-base">Last 7 days. Topics where many students needed the full answer are worth explaining again in class.</p>
       </div>
       <PaperTabs current="tutor" />
-      <section className="card">
+      <section className="card bg-white rounded-2xl border border-[#E2E8F0] border-t-4 border-t-[#F97316] shadow-sm">
         {topics.length === 0 && <p className="muted">No student in your classes used the tutor this week.</p>}
         {topics.map((t) => (
-          <div key={`${t.subject}|${t.topic}`} className="row-box">
+          <div key={`${t.subject}|${t.topic}`} className="row-box bg-white rounded-2xl border border-[#E2E8F0] shadow-sm">
             <div className="min-w-0 flex-1">
               <div className="truncate font-extrabold">{t.subject} · {t.topic}</div>
-              <div className="muted text-xs">
+              <div className="muted text-[14px]">
                 {t.used} students used the tutor{t.scores.length > 0 && ` · practice average ${(t.scores.reduce((a, b) => a + b, 0) / t.scores.length).toFixed(1)}/5`}
                 {t.stuck.length > 0 && ` · stuck: ${t.stuck.slice(0, 8).join(", ")}`}
               </div>
             </div>
-            <span className={`pill ${t.stuck.length ? "pill-red" : "pill-green"}`}>{t.stuck.length} stuck</span>
+            <span className={`pill inline-flex items-center rounded-full px-3 py-1 text-[13px] font-black ${t.stuck.length ? "pill-red" : "pill-green"}`}>{t.stuck.length} stuck</span>
           </div>
         ))}
       </section>

@@ -53,8 +53,8 @@ export default async function FeeDesk({ searchParams }: { searchParams: Promise<
   if (overview) return (
     <>
       <PageHead kick="Money" title="Fees" sub="Make challans, take payments by cash, JazzCash or Easypaisa, and follow up on defaulters.">
-        <Link href="/accounts?view=desk" className="btn-ghost">Collect fee</Link>
-        <Link href="/accounts/setup" className="btn">Make challans</Link>
+        <Link href="/accounts?view=desk" className="btn-ghost inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border-2 border-[#CBD5E1] bg-white px-4 text-[15px] font-extrabold text-[#14213D]">Collect fee</Link>
+        <Link href="/accounts/setup" className="btn inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl px-5 text-[16px] font-extrabold">Make challans</Link>
       </PageHead>
       <FeesTabs current="overview" salaries={me.role === "accountant"} />
       <FeesOverview />
@@ -124,9 +124,9 @@ export default async function FeeDesk({ searchParams }: { searchParams: Promise<
   return (
     <>
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <div><div className="kick">Money</div><h1 className="h1">Fee desk</h1><p className="muted text-base">{shortDate(today)}</p></div>
+        <div><div className="kick text-[13px] font-black uppercase tracking-[0.14em] text-[#2563EB]">Money</div><h1 className="h1 text-[32px] leading-[1.1] font-black tracking-tight text-[#14213D] border-l-8 border-l-[#DB2777] pl-3">Fee desk</h1><p className="muted text-base">{shortDate(today)}</p></div>
         <div className="flex items-center gap-3">
-          <Link href="/accounts/bulk-entry" className="btn">Bulk fee entry</Link>
+          <Link href="/accounts/bulk-entry" className="btn inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl px-5 text-[16px] font-extrabold">Bulk fee entry</Link>
           <FeesTabs current="desk" salaries={me.role === "accountant"} />
           <LiveRefresh tables={["payments"]} />
           {canSend && <AutoSend waiting={waiting ?? 0} />}
@@ -134,8 +134,8 @@ export default async function FeeDesk({ searchParams }: { searchParams: Promise<
       </div>
       {me.role === "accountant" && <GetStarted role="accountant" />}
       {/* Prinqo AI: today tasks first, then the money report, from the real numbers above. */}
-      <section className="card">
-        <h2 className="h2 mb-2.5">Today&apos;s 3 tasks</h2>
+      <section className="card bg-white rounded-2xl border border-[#E2E8F0] border-t-4 border-t-[#DB2777] shadow-sm">
+        <h2 className="h2 text-[22px] leading-tight font-black text-[#14213D] mb-2.5">Today&apos;s 3 tasks</h2>
         <div className="flex flex-col gap-2">
           {[
             cash > 0 && { title: "Deposit the cash in the bank", detail: `${rupees(cash)} cash is at the counter. Deposit it before the deadline.`, href: "/accounts/day-close", action: "Day close", accent: "#8F0709" },
@@ -153,9 +153,9 @@ export default async function FeeDesk({ searchParams }: { searchParams: Promise<
         </div>
       </section>
       <section>
-        <h2 className="h2 mb-2.5">Money report</h2>
+        <h2 className="h2 text-[22px] leading-tight font-black text-[#14213D] mb-2.5">Money report</h2>
         <div className="grid gap-3.5" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))" }}>
-          <div className="card" style={{ borderTop: "6px solid #16A34A" }}>
+          <div className="card bg-white rounded-2xl border border-[#E2E8F0] border-t-4 border-t-[#475569] shadow-sm" style={{ borderTop: "6px solid #16A34A" }}>
             <div className="text-[16px] font-black">💰 How fees came in today</div>
             <div className="mt-3 flex h-4 overflow-hidden rounded-full bg-[#eef1f7]">
               {total > 0 && <div style={{ width: `${(cash / total) * 100}%`, background: "#178a4c" }} />}
@@ -167,7 +167,7 @@ export default async function FeeDesk({ searchParams }: { searchParams: Promise<
               <div className="flex justify-between border-t pt-1"><span>Total today · {todayPayments?.length ?? 0} receipts</span><span className="tabular-nums" style={{ color: "#178a4c" }}>{rupees(total)}</span></div>
             </div>
           </div>
-          <Link href="/accounts/dues" className="card block" style={{ borderTop: "6px solid #DC2626" }}>
+          <Link href="/accounts/dues" className="card bg-white rounded-2xl border border-[#E2E8F0] border-t-4 border-t-[#14213D] shadow-sm block" style={{ borderTop: "6px solid #DC2626" }}>
             <div className="text-[16px] font-black">⚠️ Total outstanding</div>
             <div className="mt-2 text-[32px] leading-10 font-black tabular-nums" style={{ color: owedTotal ? "#b4232a" : "#178a4c" }}>{rupees(owedTotal)}</div>
             <p className="muted mt-1 text-[12.5px]">{owedFamilies ? `${owedFamilies} families still owe fees. The biggest balances are in Largest balances below. Tap to open the call list.` : "No family owes anything. Well done!"}</p>
@@ -175,48 +175,48 @@ export default async function FeeDesk({ searchParams }: { searchParams: Promise<
         </div>
       </section>
       <div className="flex flex-col gap-5 xl:flex-row xl:items-start">
-        <section className="card flex-[2]">
+        <section className="card bg-white rounded-2xl border border-[#E2E8F0] border-t-4 border-t-[#2563EB] shadow-sm flex-[2]">
           <div data-guide="a-find">
             <LiveSearch label="Find a child or family" placeholder="Type a name: child, father, roll no, B-form or phone" keep={{ view: "desk" }} />
           </div>
           {!famId && (results.data ?? []).map((r) => (
-            <Link key={r.id} href={`/accounts?view=desk&family=${r.id}`} className="row-box hover:border-[var(--blue-ring)]"><span className="flex-1"><b>{r.name}</b>{r.kids && <span className="muted block text-sm">{r.kids}</span>}</span><span className="muted">{r.phone}</span></Link>
+            <Link key={r.id} href={`/accounts?view=desk&family=${r.id}`} className="row-box bg-white rounded-2xl border border-[#E2E8F0] shadow-sm hover:border-[var(--blue-ring)]"><span className="flex-1"><b>{r.name}</b>{r.kids && <span className="muted block text-[15px]">{r.kids}</span>}</span><span className="muted">{r.phone}</span></Link>
           ))}
-          {sp.saved === "contact" && <div className="notice-ok">Reminder number saved.</div>}
-          {sp.saved === "discount" && <div className="notice-ok">Discount saved on the challan.</div>}
+          {sp.saved === "contact" && <div className="notice-ok rounded-2xl border-2 border-[#16A34A] bg-white p-4 text-[16px] font-bold text-[#14213D]">Reminder number saved.</div>}
+          {sp.saved === "discount" && <div className="notice-ok rounded-2xl border-2 border-[#16A34A] bg-white p-4 text-[16px] font-bold text-[#14213D]">Discount saved on the challan.</div>}
           {sp.saved && sp.saved !== "contact" && sp.saved !== "discount" && (
-            <div className="notice-ok flex flex-wrap items-center gap-2">
+            <div className="notice-ok rounded-2xl border-2 border-[#16A34A] bg-white p-4 text-[16px] font-bold text-[#14213D] flex flex-wrap items-center gap-2">
               <span className="flex-1">Payment saved.</span>
-              {sp.receipt && <Link href={`/print/receipt/${sp.receipt}`} target="_blank" className="btn min-h-10 px-3 text-sm">Print receipt</Link>}
-              {sp.wa === "1" && <span className="pill pill-green">Receipt sent on WhatsApp ✓</span>}
+              {sp.receipt && <Link href={`/print/receipt/${sp.receipt}`} target="_blank" className="btn inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl px-5 text-[16px] font-extrabold min-h-10 px-3 text-[15px]">Print receipt</Link>}
+              {sp.wa === "1" && <span className="pill pill-green inline-flex items-center rounded-full px-3 py-1 text-[13px] font-black bg-[#16A34A] text-white">Receipt sent on WhatsApp ✓</span>}
               {sp.wa !== "1" && sp.receipt && receiptText && rec?.phone && <SendButton channel="whatsapp" phone={rec.phone} body={receiptText} kind="receipt" familyId={family?.id} label="Receipt on WhatsApp" />}
             </div>
           )}
-          {sp.error && <div className="notice-bad">{sp.error}</div>}
+          {sp.error && <div className="notice-bad rounded-2xl border-2 border-[#DC2626] bg-white p-4 text-[16px] font-bold text-[#14213D]">{sp.error}</div>}
           {family && (
             <>
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 p-3.5" style={{ borderColor: "var(--blue-ring)", background: "var(--blue-soft)" }}>
                 <div className="flex-1">
-                  <div className="text-lg font-black">{family.name} <span className="text-sm font-bold">· {(kids ?? []).length} child{(kids ?? []).length === 1 ? "" : "ren"}</span></div>
-                  <div className="mt-1 flex flex-wrap gap-1.5 text-sm font-bold" style={{ color: "#075A85" }}>
+                  <div className="text-lg font-black">{family.name} <span className="text-[15px] font-bold">· {(kids ?? []).length} child{(kids ?? []).length === 1 ? "" : "ren"}</span></div>
+                  <div className="mt-1 flex flex-wrap gap-1.5 text-[15px] font-bold" style={{ color: "#075A85" }}>
                     {((kids ?? []) as unknown as { full_name: string; roll_no: string | null; sections: { name: string; classes: { name: string } } | null }[]).map((k, i) => (
                       <span key={i} className="rounded-full bg-white px-2.5 py-0.5">{k.full_name}{k.sections ? ` · ${k.sections.classes.name}-${k.sections.name}` : ""}</span>
                     ))}
                   </div>
                 </div>
-                <span className={`pill ${balance > 0 ? "pill-orange" : "pill-green"}`}>{balance > 0 ? `${rupees(balance)} due` : "All paid"}</span>
+                <span className={`pill inline-flex items-center rounded-full px-3 py-1 text-[13px] font-black ${balance > 0 ? "pill-orange" : "pill-green"}`}>{balance > 0 ? `${rupees(balance)} due` : "All paid"}</span>
               </div>
               {((linked ?? []) as Linked[]).map((l) => (
-                <div key={l.other_family} className="row-box text-sm">
+                <div key={l.other_family} className="row-box bg-white rounded-2xl border border-[#E2E8F0] shadow-sm text-[15px]">
                   <span className="flex-1"><b>Also at {l.campus_name}:</b> {l.children || l.other_name}</span>
-                  <span className={`pill ${Number(l.balance_paisa) > 0 ? "pill-orange" : "pill-green"}`}>{Number(l.balance_paisa) > 0 ? `${rupees(Number(l.balance_paisa))} due there` : "All paid there"}</span>
+                  <span className={`pill inline-flex items-center rounded-full px-3 py-1 text-[13px] font-black ${Number(l.balance_paisa) > 0 ? "pill-orange" : "pill-green"}`}>{Number(l.balance_paisa) > 0 ? `${rupees(Number(l.balance_paisa))} due there` : "All paid there"}</span>
                 </div>
               ))}
               {invoice && (
                 <div className="flex flex-col gap-2">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="eyebrow">Challan {invoice.challan_no} · due {shortDate(invoice.due_on)}</span>
-                    <Link href={`/print/challans?month=${invoice.billing_month.slice(0, 7)}&family=${family.id}`} target="_blank" className="btn-ghost min-h-9 px-3 text-sm">Print challan</Link>
+                    <span className="eyebrow text-[14px] font-extrabold text-[#475569]">Challan {invoice.challan_no} · due {shortDate(invoice.due_on)}</span>
+                    <Link href={`/print/challans?month=${invoice.billing_month.slice(0, 7)}&family=${family.id}`} target="_blank" className="btn-ghost inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border-2 border-[#CBD5E1] bg-white px-4 text-[15px] font-extrabold text-[#14213D] min-h-9 px-3 text-[15px]">Print challan</Link>
                   </div>
                   {lines.map((l) => (
                     <div key={l.id} className="flex justify-between gap-3 font-extrabold tabular-nums" style={l.amount_paisa < 0 ? { color: "var(--green-ink)" } : undefined}>
@@ -228,20 +228,20 @@ export default async function FeeDesk({ searchParams }: { searchParams: Promise<
               )}
               {preview.length > 0 && (
                 <div className="flex flex-col gap-2 rounded-2xl border-2 p-3" style={{ borderColor: "var(--line)" }}>
-                  <div className="eyebrow">This month&apos;s fee · challan is made when you save</div>
+                  <div className="eyebrow text-[14px] font-extrabold text-[#475569]">This month&apos;s fee · challan is made when you save</div>
                   {preview.map((l, i) => (
                     <div key={i} className="flex justify-between gap-3 font-extrabold tabular-nums"><span>{l.child}</span><span>{rupees(l.amount_paisa)}</span></div>
                   ))}
                   <div className="flex justify-between border-t-2 pt-2 text-lg font-black" style={{ borderColor: "var(--line)" }}><span>To pay now{balance > 0 ? " (with old balance)" : ""}</span><span>{rupees(balance + previewTotal)}</span></div>
                 </div>
               )}
-              {needMonth && !preview.length && <p className="muted text-sm">No monthly fee is set for these children yet. The class teacher can write it in My class → Students, or set class fees in Fees and challans. You can still take money now; it is kept as advance.</p>}
+              {needMonth && !preview.length && <p className="muted text-[15px]">No monthly fee is set for these children yet. The class teacher can write it in My class → Students, or set class fees in Fees and challans. You can still take money now; it is kept as advance.</p>}
               <form action={recordPayment} className="flex flex-col gap-3">
                 <input type="hidden" name="family_id" value={family.id} />
                 <input type="hidden" name="invoice_id" value={preview.length ? "" : invoice?.id ?? ""} />
                 {preview.length > 0 && <input type="hidden" name="this_month" value="1" />}
                 <input type="hidden" name="idempotency_key" value={randomUUID()} />
-                <fieldset className="field"><legend className="mb-1.5">Paid by</legend>
+                <fieldset className="field text-[15px] font-extrabold text-[#14213D]"><legend className="mb-1.5">Paid by</legend>
                   <div className="flex flex-wrap gap-2">
                     {MODES.map(([v, l], i) => (
                       <label key={v} className="seg p"><input type="radio" name="mode" value={v} defaultChecked={i === 0} /><span className="px-3.5">{l}</span></label>
@@ -250,23 +250,23 @@ export default async function FeeDesk({ searchParams }: { searchParams: Promise<
                 </fieldset>
                 <DeskAmount due={Math.max(0, Math.round((balance + previewTotal) / 100))} canDiscount={!!invoice || preview.length > 0} />
                 <div className="grid gap-3 md:grid-cols-2">
-                  <label className="field">Receipt no.<input className="input" name="receipt_no" placeholder="Made by itself if empty" /></label>
-                  <label className="field">Reference<input className="input" name="reference" placeholder="JazzCash or Easypaisa transaction ID" /></label>
+                  <label className="field text-[15px] font-extrabold text-[#14213D]">Receipt no.<input className="input min-h-[48px] w-full rounded-xl border-2 border-[#CBD5E1] bg-white px-3 text-[16px] font-semibold text-[#14213D]" name="receipt_no" placeholder="Made by itself if empty" /></label>
+                  <label className="field text-[15px] font-extrabold text-[#14213D]">Reference<input className="input min-h-[48px] w-full rounded-xl border-2 border-[#CBD5E1] bg-white px-3 text-[16px] font-semibold text-[#14213D]" name="reference" placeholder="JazzCash or Easypaisa transaction ID" /></label>
                 </div>
-                <button className="btn self-start" type="submit">Save payment</button>
+                <button className="btn inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl px-5 text-[16px] font-extrabold self-start" type="submit">Save payment</button>
                 <p className="rounded-[14px] border border-[#c9e6f8] bg-[#eef6fd] p-3 text-[12.5px] font-semibold text-[#174a66]">Rule: a saved payment cannot be edited. If there is a mistake, a reversal entry is made and the old record stays. Pressing Save twice still saves only one payment.</p>
               </form>
               {rec && (
                 <div className="flex flex-col gap-2.5 rounded-2xl border-2 p-3.5" style={{ borderColor: "var(--line)" }}>
                   <div className="flex flex-wrap items-baseline justify-between gap-2">
                     <h3 className="font-black">Fee reminder</h3>
-                    {rec.channel && <span className="pill pill-green">Prinqo suggests {CHANNEL_LABEL[rec.channel]}</span>}
+                    {rec.channel && <span className="pill pill-green inline-flex items-center rounded-full px-3 py-1 text-[13px] font-black bg-[#16A34A] text-white">Prinqo suggests {CHANNEL_LABEL[rec.channel]}</span>}
                   </div>
                   <p className="muted">{rec.reason}{rec.phone ? ` To ${showPhone(rec.phone)}.` : ""}</p>
-                  {rec.recentlySent && <p className="text-sm font-extrabold" style={{ color: "var(--orange-ink)" }}>{rec.recentlySent}</p>}
+                  {rec.recentlySent && <p className="text-[15px] font-extrabold" style={{ color: "var(--orange-ink)" }}>{rec.recentlySent}</p>}
                   {rec.phone && reminder && (
                     <>
-                      <p className="rounded-xl p-3 text-sm font-semibold" style={{ background: "var(--page)" }}>{reminder}</p>
+                      <p className="rounded-xl p-3 text-[15px] font-semibold" style={{ background: "var(--page)" }}>{reminder}</p>
                       <div className="flex flex-wrap gap-2">
                         {(["whatsapp", "sms"] as Channel[]).map((c) => (
                           <SendButton key={c} channel={c} phone={rec.phone!} body={reminder} kind="fee_reminder" familyId={family!.id} primary={c === rec.channel} />
@@ -277,28 +277,28 @@ export default async function FeeDesk({ searchParams }: { searchParams: Promise<
                   {rec.phone && !reminder && <p className="muted">Nothing is due, so no reminder is needed.</p>}
                   <form action={setReminderContact} className="grid items-end gap-2 md:grid-cols-[1fr_1fr_auto]">
                     <input type="hidden" name="family_id" value={family.id} />
-                    <label className="field">Reminder number<input className="input" name="reminder_phone" inputMode="tel" defaultValue={family.reminder_phone ?? ""} placeholder={family.phone ?? "03001234567"} /></label>
-                    <label className="field">Send reminders by
-                      <select className="input" name="reminder_channel" defaultValue={family.reminder_channel}>
+                    <label className="field text-[15px] font-extrabold text-[#14213D]">Reminder number<input className="input min-h-[48px] w-full rounded-xl border-2 border-[#CBD5E1] bg-white px-3 text-[16px] font-semibold text-[#14213D]" name="reminder_phone" inputMode="tel" defaultValue={family.reminder_phone ?? ""} placeholder={family.phone ?? "03001234567"} /></label>
+                    <label className="field text-[15px] font-extrabold text-[#14213D]">Send reminders by
+                      <select className="input min-h-[48px] w-full rounded-xl border-2 border-[#CBD5E1] bg-white px-3 text-[16px] font-semibold text-[#14213D]" name="reminder_channel" defaultValue={family.reminder_channel}>
                         {Object.entries(CHOICE_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
                       </select>
                     </label>
-                    <button className="btn-ghost" type="submit">Save</button>
+                    <button className="btn-ghost inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border-2 border-[#CBD5E1] bg-white px-4 text-[15px] font-extrabold text-[#14213D]" type="submit">Save</button>
                   </form>
                 </div>
               )}
               {history.length > 0 && <h3 className="font-black">Recent payments</h3>}
               {history.map((p) => (
-                <div key={p.id} className="flex justify-between text-sm font-bold"><span>{new Date(p.received_at).toLocaleDateString("en-GB", { timeZone: "Asia/Karachi" })} · {MODE_LABEL[p.mode] ?? p.mode} {p.receipt_no ?? ""} · <Link href={`/print/receipt/${p.id}`} target="_blank" className="underline">receipt</Link></span><span>{rupees(Number(p.amount_paisa))}</span></div>
+                <div key={p.id} className="flex justify-between text-[15px] font-bold"><span>{new Date(p.received_at).toLocaleDateString("en-GB", { timeZone: "Asia/Karachi" })} · {MODE_LABEL[p.mode] ?? p.mode} {p.receipt_no ?? ""} · <Link href={`/print/receipt/${p.id}`} target="_blank" className="underline">receipt</Link></span><span>{rupees(Number(p.amount_paisa))}</span></div>
               ))}
             </>
           )}
-          {results.error && <div className="notice-bad">Search failed: {results.error}</div>}
+          {results.error && <div className="notice-bad rounded-2xl border-2 border-[#DC2626] bg-white p-4 text-[16px] font-bold text-[#14213D]">Search failed: {results.error}</div>}
           {sp.q && !results.error && !(results.data ?? []).length && <p className="muted">Nobody found for &ldquo;{sp.q}&rdquo;. Try part of the name, the roll no or the phone number.</p>}
           {!family && !sp.q && <p className="muted">Start typing. The family opens with all its children, this month&apos;s fee and the amount to take.</p>}
         </section>
-        {(owing ?? []).length > 0 && <section className="card flex-1">
-          <h2 className="h2">Largest balances</h2>
+        {(owing ?? []).length > 0 && <section className="card bg-white rounded-2xl border border-[#E2E8F0] border-t-4 border-t-[#7C3AED] shadow-sm flex-1">
+          <h2 className="h2 text-[22px] leading-tight font-black text-[#14213D]">Largest balances</h2>
           {(owing ?? []).map((o) => (
             <Link key={o.family_id} href={`/accounts?view=desk&family=${o.family_id}`} className="flex justify-between gap-2 font-extrabold hover:underline">
               <span>{o.name}</span><span className="tabular-nums">{rupees(Number(o.balance_paisa))}</span>
