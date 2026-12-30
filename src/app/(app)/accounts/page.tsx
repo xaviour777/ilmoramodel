@@ -126,12 +126,11 @@ export default async function FeeDesk({ searchParams }: { searchParams: Promise<
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div><div className="kick text-[13px] font-black uppercase tracking-[0.14em] text-[#2563EB]">Money</div><h1 className="h1 text-[32px] leading-[1.1] font-black tracking-tight text-[#14213D] border-l-8 border-l-[#DB2777] pl-3">Fee desk</h1><p className="muted text-base">{shortDate(today)}</p></div>
         <div className="flex items-center gap-3">
-          <Link href="/accounts/bulk-entry" className="btn inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl px-5 text-[16px] font-extrabold">Bulk fee entry</Link>
-          <FeesTabs current="desk" salaries={me.role === "accountant"} />
           <LiveRefresh tables={["payments"]} />
           {canSend && <AutoSend waiting={waiting ?? 0} />}
         </div>
       </div>
+      <FeesTabs current="desk" salaries={me.role === "accountant"} />
       {me.role === "accountant" && <GetStarted role="accountant" />}
       {/* Prinqo AI: today tasks first, then the money report, from the real numbers above. */}
       <section className="card bg-white rounded-2xl border border-[#E2E8F0] border-t-4 border-t-[#DB2777] shadow-sm">
