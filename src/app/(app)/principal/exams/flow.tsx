@@ -11,20 +11,12 @@ export type FlowSearch = { term?: string; exam?: string; step?: string; tpl?: st
 
 const KIND: Record<string, string> = { class_test: "Class test", monthly: "Monthly test", term: "Term exam", sendup: "Send-up", final: "Final", other: "Other" };
 const STATUS: Record<string, [string, string]> = { draft: ["Draft", ""], date_sheet: ["Date sheet out", "b"], marks_entry: ["Marks entry", "y"], results: ["Results out", "g"] };
-// One tap fills the form; every box can still be changed.
-const TEMPLATES = [
-  { id: "weekly", label: "Weekly test", name: "Weekly test", kind: "class_test", total: 20, weight: 5, days: 1 },
-  { id: "monthly", label: "Monthly test", name: "Monthly test", kind: "monthly", total: 50, weight: 10, days: 7 },
-  { id: "mid", label: "Mid-term", name: "Mid-term exam", kind: "term", total: 100, weight: 30, days: 10 },
-  { id: "sendup", label: "Send-up (9–10)", name: "Send-up exam", kind: "sendup", total: 100, weight: 20, days: 12 },
-  { id: "final", label: "Final exam", name: "Final exam", kind: "final", total: 100, weight: 50, days: 12 },
-];
 const STEPS = [
-  { id: "setup", n: 1, label: "Make the exam" },
-  { id: "sheet", n: 2, label: "Date sheet" },
-  { id: "day", n: 3, label: "Papers & exam days" },
-  { id: "marks", n: 4, label: "Marks" },
-  { id: "result", n: 5, label: "Result" },
+  { id: "sheet", n: 1, label: "Date sheet" },
+  { id: "import", n: 2, label: "Import marks" },
+  { id: "tally", n: 3, label: "Tally check" },
+  { id: "result", n: 4, label: "Publish" },
+  { id: "cards", n: 5, label: "Result cards" },
 ] as const;
 const sm = { minHeight: 48, padding: "0 12px", fontSize: 15 };
 const NONE = ["00000000-0000-0000-0000-000000000000"];
@@ -64,13 +56,14 @@ export async function ExamFlow({ sp }: { sp: FlowSearch }) {
     <>
       {note && <div className="notice-ok">{note}</div>}
       {(terms ?? []).length === 0 ? <TermSetup session={session ?? null} today={today} /> : (
-        <div className="flex flex-wrap items-center gap-2">
-          {(terms ?? []).map((t) => (
-            <Link key={t.id} href={`/principal/exams?term=${t.id}`} className={`tagx ${t.id === term?.id ? "b" : ""}`} style={{ fontSize: 12, padding: "6px 12px" }}>
-              {t.name} · {t.exams.length}
-            </Link>
-          ))}
-        </div>
+        <form className="flex flex-wrap items-end gap-2">
+          <label className="field">Term
+            <select className="input" name="term" defaultValue={term?.id} style={{ minHeight: 54, fontSize: 17, fontWeight: 800 }}>
+              {(terms ?? []).map((t) => <option key={t.id} value={t.id}>{t.name} ({t.exams.length} exams)</option>)}
+            </select>
+          </label>
+          <button className="btn-ghost" type="submit" style={{ minHeight: 54, fontSize: 16 }}>Show</button>
+        </form>
       )}
 
       {term && (
@@ -90,17 +83,9 @@ export async function ExamFlow({ sp }: { sp: FlowSearch }) {
         </nav>
       )}
 
-      {creating && term && <CreateCard termId={term.id} tpl={sp.tpl} classes={classes ?? []} scales={scales ?? []} base={base} today={today} />}
+      {creating && term && <CreateCard termId={term.id} terms={terms ?? []} classes={classes ?? []} scales={scales ?? []} />}
       {exam && term && <Steps exam={exam} termId={term.id} step={sp.step} base={base} today={today} />}
 
-      <form id="report-cards" action="/print/report-cards" target="_blank" className="card flex flex-row flex-wrap items-end gap-3 scroll-mt-6">
-        <div className="min-w-[220px] flex-1">
-          <h2 className="h2">Report cards</h2>
-          <p className="muted text-[13px]">All published exams this session, grade, position and attendance for one section. A4.</p>
-        </div>
-        <SectionSelect />
-        <button className="btn" type="submit">Open report cards</button>
-      </form>
     </>
   );
 }
@@ -148,56 +133,53 @@ function TermSetup({ session, today }: { session: { id: string; name: string; st
   );
 }
 
-async function SectionSelect({ only }: { only?: string[] }) {
-  const supabase = await createClient();
-  const { data } = await supabase.from("sections").select("id, name, classes(name, sort)");
-  const list = ((data ?? []) as unknown as { id: string; name: string; classes: { name: string; sort: number } }[])
-    .filter((s) => !only || only.includes(s.id)).sort((a, b) => a.classes.sort - b.classes.sort || a.name.localeCompare(b.name));
-  return <label className="field">Section<select className="input" name="section" required>{list.map((s) => <option key={s.id} value={s.id}>{s.classes.name}-{s.name}</option>)}</select></label>;
-}
-
-function CreateCard({ termId, tpl, classes, scales, base, today }: {
-  termId: string; tpl?: string; classes: { id: string; name: string }[]; scales: { id: string; name: string }[];
-  base: (o: Record<string, string | undefined>) => string; today: string;
+function CreateCard({ termId, terms, classes, scales }: {
+  termId: string; terms: { id: string; name: string }[]; classes: { id: string; name: string }[]; scales: { id: string; name: string }[];
 }) {
-  const t = TEMPLATES.find((x) => x.id === tpl) ?? TEMPLATES[1];
-  const start = addDays(today, 7);
   return (
-    <form id="create" action={createExam} className="card flex scroll-mt-6 flex-col gap-3" key={t.id}>
-      <div>
-        <h2 className="h2">New exam</h2>
-        <p className="muted text-[13px]">Pick a kind. It fills the boxes; change anything.</p>
-      </div>
-      <div className="flex flex-wrap gap-2">
-        {TEMPLATES.map((x) => (
-          <Link key={x.id} href={base({ new: "1", tpl: x.id }) + "#create"} scroll={false}
-            className={`inline-flex min-h-[48px] items-center rounded-xl border-2 px-4 text-[14px] font-extrabold ${x.id === t.id ? "border-[#14213D] bg-[#14213D] text-white" : "border-[#CBD5E1] bg-white"}`}>
-            {x.label} · {x.total}
-          </Link>
-        ))}
-      </div>
-      <input type="hidden" name="term_id" value={termId} /><input type="hidden" name="back" value="exams" /><input type="hidden" name="kind" value={t.kind} />
-      <div className="grid gap-3" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))" }}>
-        <label className="field" style={{ gridColumn: "span 2" }}>Name<input className="input" name="name" required defaultValue={t.name} /></label>
-        <label className="field">First paper<input className="input" type="date" name="starts_on" defaultValue={start} /></label>
-        <label className="field">Last paper<input className="input" type="date" name="ends_on" defaultValue={addDays(start, t.days - 1)} /></label>
-        <label className="field">Marks per paper<input className="input" type="number" name="total_marks" defaultValue={t.total} min={1} /></label>
-        <label className="field">Counts in final %<input className="input" type="number" name="weight_percent" defaultValue={t.weight} min={0} max={100} /></label>
-      </div>
+    <form id="create" action={createExam} className="card flex scroll-mt-6 flex-col gap-4" style={{ borderTop: "7px solid #16A34A" }}>
+      <h2 className="text-[26px] font-black">New exam</h2>
+      <input type="hidden" name="back" value="exams" />
+      <input type="hidden" name="kind" value="term" />
+      <input type="hidden" name="weight_percent" value="50" />
+      {scales[0] && <input type="hidden" name="grading_scale_id" value={scales[0].id} />}
+      <label className="field" style={{ fontSize: 17 }}>Exam name
+        <input className="input" name="name" required placeholder="Final Term Exam" style={{ minHeight: 58, fontSize: 19, fontWeight: 800 }} />
+      </label>
+      <label className="field" style={{ fontSize: 17 }}>Term
+        <select className="input" name="term_id" defaultValue={termId} style={{ minHeight: 58, fontSize: 18, fontWeight: 800 }}>
+          {terms.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+        </select>
+      </label>
       <fieldset className="field">
-        <legend className="mb-1.5">Classes</legend>
+        <legend className="mb-2" style={{ fontSize: 17 }}>Marks per paper</legend>
         <div className="flex flex-wrap gap-2">
-          {classes.map((c) => (
-            <label key={c.id} className="flex items-center gap-1.5 rounded-xl border-2 border-[#CBD5E1] bg-white px-3 py-1.5 text-sm font-bold">
-              <input type="checkbox" name="class_id" value={c.id} defaultChecked={t.id !== "sendup" || /(9|10)\b/.test(c.name)} /> {c.name}
+          {[30, 50, 100].map((m) => (
+            <label key={m} className="flex min-h-[58px] cursor-pointer items-center gap-2 rounded-[14px] border-2 border-[#14213D] bg-white px-6 text-[20px] font-black">
+              <input type="radio" name="total_marks" value={m} defaultChecked={m === 30} className="h-5 w-5" /> {m}
             </label>
           ))}
         </div>
       </fieldset>
-      {classes.length < 10 && <p className="muted text-[13px]">Only {classes.length} classes are set up. <button formAction={addStandardClasses} formNoValidate className="underline" type="submit">Add Class 1 to Class 10</button></p>}
-      {scales.length > 1 && <label className="field">Grading<select className="input" name="grading_scale_id">{scales.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}</select></label>}
-      {scales.length === 1 && <input type="hidden" name="grading_scale_id" value={scales[0].id} />}
-      <button className="btn self-start" type="submit">Make exam, then the date sheet</button>
+      <fieldset className="field">
+        <legend className="mb-2" style={{ fontSize: 17 }}>Classes <span className="muted font-bold">(all are on — tap to remove)</span></legend>
+        <div className="flex flex-wrap gap-2">
+          {classes.map((c) => (
+            <label key={c.id} className="flex min-h-[54px] cursor-pointer items-center gap-2 rounded-[14px] border-2 border-[#CBD5E1] bg-white px-4 text-[17px] font-black">
+              <input type="checkbox" name="class_id" value={c.id} defaultChecked className="h-5 w-5" /> {c.name}
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      <details className="rounded-[14px] border-2 border-[#eef2f7] p-3">
+        <summary className="cursor-pointer text-[16px] font-black">More options (dates, optional)</summary>
+        <div className="mt-3 grid gap-3" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))" }}>
+          <label className="field">First paper date<input className="input" type="date" name="starts_on" /></label>
+          <label className="field">Last paper date<input className="input" type="date" name="ends_on" /></label>
+        </div>
+        {classes.length < 10 && <p className="muted mt-2 text-[14px]">Only {classes.length} classes are set up. <button formAction={addStandardClasses} formNoValidate className="underline" type="submit">Add Class 1 to Class 10</button></p>}
+      </details>
+      <button className="btn self-start" type="submit" style={{ minHeight: 60, fontSize: 19, padding: "0 34px" }}>Create exam</button>
     </form>
   );
 }
@@ -242,15 +224,14 @@ async function Steps({ exam, termId, step, base, today }: { exam: Exam; termId: 
   const have = cells.reduce((t, c) => t + c.have, 0);
   const marksDone = need ? have / need : 0;
 
-  const done = {
-    setup: true,
-    sheet: papers.length > 0 && exam.status !== "draft",
-    day: !!exam.ends_on && exam.ends_on < today,
-    marks: need > 0 && marksDone >= 1,
+  const done: Record<string, boolean> = {
+    sheet: papers.length > 0,
+    import: need > 0 && marksDone >= 1,
+    tally: need > 0 && marksDone >= 1,
     result: exam.status === "results",
+    cards: exam.status === "results",
   };
-  const firstOpen = STEPS.find((s) => !done[s.id])?.id ?? "result";
-  const current = STEPS.some((s) => s.id === step) ? step! : firstOpen;
+  const current = ["sheet", "day", "marks", "result"].includes(step ?? "") ? step! : papers.length ? "marks" : "sheet";
   const late = exam.ends_on && exam.ends_on < today && marksDone < 1;
   const href = (s: string) => base({ exam: exam.id, step: s });
   const statusForm = (status: string, label: string, primary = true) => (
@@ -282,28 +263,39 @@ async function Steps({ exam, termId, step, base, today }: { exam: Exam; termId: 
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <h2 className="h2">{exam.name}</h2>
-          <p className="muted text-[13px]">{KIND[exam.kind]} · {classes.map((c) => c.name.replace("Class ", "")).join(", ") ? `Classes ${classes.map((c) => c.name.replace("Class ", "")).join(", ")}` : "No classes"} · {kids.length} students · out of {exam.total_marks} per paper · counts {Number(exam.weight_percent)}%</p>
+          <p className="muted text-[13px]">{KIND[exam.kind]} · {classes.map((c) => c.name.replace("Class ", "")).join(", ") ? `Classes ${classes.map((c) => c.name.replace("Class ", "")).join(", ")}` : "No classes"} · {kids.length} students · out of {exam.total_marks} per paper</p>
         </div>
         <span className={`tagx ${STATUS[exam.status][1]}`}>{STATUS[exam.status][0]}</span>
       </div>
 
-      <ol className="grid gap-2" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(120px, 1fr))" }} aria-label="Steps">
-        {STEPS.map((s) => {
-          const on = s.id === current; const ok = done[s.id];
-          const sub = s.id === "sheet" ? (papers.length ? `${papers.length} papers` : "not made") : s.id === "day" ? (exam.starts_on ? `${shortDate(exam.starts_on)}${exam.ends_on ? ` – ${shortDate(exam.ends_on)}` : ""}` : "no dates")
-            : s.id === "marks" ? (need ? pct(marksDone) : "—") : s.id === "result" ? (ok ? "published" : "not yet") : "done";
+      <ol className="grid gap-2" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))" }} aria-label="Steps">
+        {STEPS.map((st) => {
+          const link = st.id === "import" ? `/principal/exams/import?exam=${exam.id}`
+            : st.id === "tally" ? `/principal/exams/tally?exam=${exam.id}`
+            : st.id === "cards" ? `/principal/exams/result-card?exam=${exam.id}&all=1`
+            : href(st.id);
+          const on = st.id === current || (st.id === "result" && current === "marks");
           return (
-            <li key={s.id}>
-              <Link href={href(s.id)} scroll={false} aria-current={on ? "step" : undefined}
-                className="flex h-full items-center gap-2.5 rounded-[14px] border-2 p-2.5"
-                style={on ? { borderColor: "#0284c7", background: "#ffffff", boxShadow: "0 3px 0 #7dd3fc" } : ok ? { borderColor: "#bbf7d0", background: "#ffffff" } : { borderColor: "#e5e7eb" }}>
-                <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-[14px] font-black text-white" style={{ background: ok ? "#16a34a" : on ? "#0284c7" : "#cbd5e1" }}>{ok ? "✓" : s.n}</span>
-                <span className="min-w-0"><span className="block text-[13px] leading-tight font-black">{s.label}</span><span className="muted block text-[11px]">{sub}</span></span>
+            <li key={st.id}>
+              <Link href={link} scroll={false} aria-current={on ? "step" : undefined}
+                className="flex h-full min-h-[64px] items-center gap-3 rounded-[14px] border-2 p-3"
+                style={on ? { borderColor: "#14213D", background: "#ffffff", boxShadow: "0 4px 0 #14213D" } : { borderColor: "#CBD5E1", background: "#ffffff" }}>
+                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full text-[17px] font-black text-white" style={{ background: done[st.id] ? "#16A34A" : "#14213D" }}>{done[st.id] ? "✓" : st.n}</span>
+                <span className="text-[17px] leading-tight font-black">{st.label}</span>
               </Link>
             </li>
           );
         })}
       </ol>
+      <details>
+        <summary className="cursor-pointer text-[15px] font-black">More for this exam</summary>
+        <div className="mt-2 flex flex-wrap gap-2">
+          <Link href={href("day")} className="btn-ghost">Exam day prints</Link>
+          <Link href={`/principal/exams/whatsapp?exam=${exam.id}`} className="btn-ghost">WhatsApp result</Link>
+          <Link href="/principal/exams/promote" className="btn-ghost">Promotion</Link>
+          <Link href="/principal/exams/marks-sheet" className="btn-ghost">Marks sheet</Link>
+        </div>
+      </details>
 
       {current === "setup" && (
         <div className="flex flex-col gap-2">
@@ -530,7 +522,7 @@ async function ResultPanel({ exam, secs, kids, marks, hidden, expectedBySection 
         <form action={sendResults}>{hidden}<button className="btn" type="submit">Send each parent their child&apos;s result</button></form>
         <Link href={`/principal/exams?tab=results&exam=${exam.id}&view=student&show=low`} className="btn-ghost">Who needs help</Link>
         <Link href={`/principal/exams?tab=results&exam=${exam.id}`} className="btn-ghost">Full analysis</Link>
-        <Link href="#report-cards" className="btn-ghost">Report cards</Link>
+        <Link href={`/principal/exams/result-card?exam=${exam.id}&all=1`} className="btn-ghost">Result cards</Link>
       </div>
       <form action={unlockExamMarks} className="flex flex-col gap-2 rounded-[14px] border-2 border-[#DC2626] bg-white p-3">
         {hidden}

@@ -19,20 +19,24 @@ export default async function ExamsPage({ searchParams }: { searchParams: Promis
   const q = (o: Record<string, string | undefined>) => "/principal/exams?" + new URLSearchParams(Object.entries({ ...o }).filter(([, v]) => v) as [string, string][]);
   return (
     <>
-      <PageHead kick="School · Examination" title="Examination" sub="Marks sheet, test schedule, date sheet and result card — plus the full exam steps below.">
-        <Link href={q({ tab: "plan" }) + "#report-cards"} className="btn-ghost">Report cards</Link>
+      <PageHead kick="School · Examination" title="Examination" sub="Four simple things. Pick one, or make a new exam.">
         <Link href="/principal/exams?new=1#create" className="btn">New exam</Link>
       </PageHead>
       <ExaminationCards />
-      <UnderTabs current={tab} tabs={[
-        { id: "plan", label: "Exam steps", href: q({ tab: "plan" }) },
-        { id: "road", label: "Road to final", href: q({ tab: "road" }) },
-        { id: "results", label: "Results & reports", href: q({ tab: "results" }) },
-        { id: "board", label: "BISE board prep · 9–12", href: q({ tab: "board" }) },
-        { id: "day", label: "Exam day", href: q({ tab: "day" }) },
-        { id: "gaps", label: "Gaps and checks", href: q({ tab: "gaps" }) },
-        { id: "log", label: "Marks log", href: q({ tab: "log" }) },
-      ]} />
+      <details className="card" open={tab !== "plan"}>
+        <summary className="cursor-pointer text-[18px] font-black">More options</summary>
+        <div className="mt-3">
+          <UnderTabs current={tab} tabs={[
+            { id: "plan", label: "Exams", href: q({ tab: "plan" }) },
+            { id: "results", label: "Results and reports", href: q({ tab: "results" }) },
+            { id: "road", label: "Road to final", href: q({ tab: "road" }) },
+            { id: "board", label: "Board prep 9-12", href: q({ tab: "board" }) },
+            { id: "day", label: "Exam day", href: q({ tab: "day" }) },
+            { id: "gaps", label: "Checks", href: q({ tab: "gaps" }) },
+            { id: "log", label: "Marks log", href: q({ tab: "log" }) },
+          ]} />
+        </div>
+      </details>
       {sp.error && <div className="notice-bad">{sp.error}</div>}
       {sp.saved && tab !== "plan" && <div className="notice-ok">Saved.</div>}
       {tab === "plan" && <ExamFlow sp={sp} />}
