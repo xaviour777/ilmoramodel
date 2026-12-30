@@ -203,16 +203,24 @@ export async function saveOverhead(f: FormData) {
 export async function saveBellSchedule(f: FormData) {
   const me = await admin();
   const supabase = await createClient();
-  const kind = str(f, "kind");
+  const kind = ["winter", "summer", "ramadan", "friday", "exam"].includes(str(f, "kind")) ? str(f, "kind") : "winter";
+  const simple = str(f, "simple") === "1";
   const backTo = str(f, "back");
   const path = backTo.startsWith("/principal/classes") ? `${backTo}${backTo.includes("kind=") ? "" : `${backTo.includes("?") ? "&" : "?"}kind=${kind}`}` : `/principal/classes?tab=timetable&kind=${kind}`;
   const num = (k: string, lo: number, hi: number, d: number) => Math.min(hi, Math.max(lo, Math.round(Number(str(f, k)) || d)));
   const start = str(f, "start_time") || "08:00";
   const len = num("period_minutes", 20, 90, 40), count = num("periods_per_day", 1, 12, 8), after = num("break_after", 0, 12, 4), brk = num("break_minutes", 0, 90, 20), asm = num("assembly_minutes", 0, 60, 0);
   const names: Record<string, string> = { winter: "Winter", summer: "Summer", ramadan: "Ramadan", friday: "Friday", exam: "Exam days" };
-  let { data: prof } = await supabase.from("timing_profiles").select("id").eq("kind", kind).order("is_active", { ascending: false }).limit(1).maybeSingle();
-  const fields = { start_time: start, period_minutes: len, periods_per_day: count, break_after: after, break_minutes: brk, assembly_minutes: asm,
-    active_from: str(f, "active_from") || null, active_to: str(f, "active_to") || null };
+  let { data: prof } = await supabase.from("timing_profiles").select("id, break_after, break_minutes, assembly_minutes, active_from, active_to").eq("kind", kind).order("is_active", { ascending: false }).limit(1).maybeSingle();
+  // Simple form (3 boxes): keep the hidden advanced values as they were.
+  const fields = simple
+    ? { start_time: start, period_minutes: len, periods_per_day: count,
+        break_after: prof?.break_after ?? 4,
+        break_minutes: f.get("break_on") === "on" ? (prof?.break_minutes || 20) : 0,
+        assembly_minutes: prof?.assembly_minutes ?? 0,
+        active_from: prof?.active_from ?? null, active_to: prof?.active_to ?? null }
+    : { start_time: start, period_minutes: len, periods_per_day: count, break_after: after, break_minutes: brk, assembly_minutes: asm,
+        active_from: str(f, "active_from") || null, active_to: str(f, "active_to") || null };
   if (!prof) {
     const ins = await supabase.from("timing_profiles").insert({ campus_id: me.campus_id, name: names[kind] ?? "Timing", kind, ...fields }).select("id").single();
     if (ins.error) back(path, ins.error.message);
@@ -226,10 +234,10 @@ export async function saveBellSchedule(f: FormData) {
   const hhmm = (m: number) => `${String(Math.floor(m / 60) % 24).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
   let t = toMin(start);
   const plan: { name: string; kind: string; starts_at: string; ends_at: string; sort: number }[] = [];
-  if (asm) { plan.push({ name: "Assembly", kind: "assembly", starts_at: hhmm(t), ends_at: hhmm(t + asm), sort: 0 }); t += asm; }
+  if (fields.assembly_minutes) { plan.push({ name: "Assembly", kind: "assembly", starts_at: hhmm(t), ends_at: hhmm(t + fields.assembly_minutes), sort: 0 }); t += fields.assembly_minutes; }
   for (let i = 1; i <= count; i++) {
     plan.push({ name: `Period ${i}`, kind: "class", starts_at: hhmm(t), ends_at: hhmm(t + len), sort: i * 10 }); t += len;
-    if (i === after && brk) { plan.push({ name: "Break", kind: "break", starts_at: hhmm(t), ends_at: hhmm(t + brk), sort: i * 10 + 5 }); t += brk; }
+    if (i === fields.break_after && fields.break_minutes) { plan.push({ name: "Break", kind: "break", starts_at: hhmm(t), ends_at: hhmm(t + fields.break_minutes), sort: i * 10 + 5 }); t += fields.break_minutes; }
   }
   const { data: existing } = await supabase.from("periods").select("id, kind, sort").eq("timing_profile_id", prof!.id).order("sort");
   const pool = { class: (existing ?? []).filter((p) => p.kind === "class"), break: (existing ?? []).filter((p) => p.kind === "break"), assembly: (existing ?? []).filter((p) => p.kind === "assembly") };
