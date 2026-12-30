@@ -52,7 +52,8 @@ export function PrincipalSidebar(props: {
 }) {
   // Principal and director share the solid navy department-accordion sidebar:
   // solid colour tiles, big icons/fonts, names on one line, menu search.
-  const { variant: _v, ...rest } = props;
+  const { variant, ...rest } = props;
+  void variant;
   return <DirectorSidebar {...rest} groups={props.groups ?? PRINCIPAL_GROUPS} />;
 }
 
