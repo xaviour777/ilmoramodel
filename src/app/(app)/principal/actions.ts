@@ -156,12 +156,56 @@ export async function setSlot(f: FormData) {
       .eq("section_id", section).eq("weekday", Number(str(f, "weekday"))).eq("period_id", str(f, "period_id"));
     return back(path, error?.message, "slot");
   }
+  const teacher = str(f, "teacher_id");
+  if (teacher) {
+    const { data: clashRow } = await supabase.from("timetable_slots")
+      .select("section_id, profiles(full_name), sections(name, classes(name))")
+      .eq("teacher_id", teacher).eq("weekday", Number(str(f, "weekday"))).eq("period_id", str(f, "period_id"))
+      .neq("section_id", section).maybeSingle();
+    if (clashRow) {
+      const c = clashRow as unknown as { profiles: { full_name: string } | null; sections: { name: string; classes: { name: string } } | null };
+      return back(path, `Conflict: ${c.profiles?.full_name ?? "That teacher"} already teaches ${c.sections ? `${c.sections.classes.name}-${c.sections.name}` : "another class"} in this period. Pick another teacher or period. Nothing was changed.`);
+    }
+  }
   const { error } = await supabase.from("timetable_slots").upsert({
     campus_id: me.campus_id, section_id: section, weekday: Number(str(f, "weekday")), period_id: str(f, "period_id"),
     subject_id: subject, teacher_id: str(f, "teacher_id") || null,
   }, { onConflict: "section_id,weekday,period_id" });
   const clash = error?.message.includes("timetable_slots_teacher_id_weekday_period_id_key");
   back(path, clash ? "That teacher already has a class in this period. Pick another teacher or period." : error?.message, "slot");
+}
+
+// Copy one day of a section week onto other days, or the whole week to
+// another section. Teacher clashes are skipped and counted, never forced.
+export async function copyTimetable(f: FormData) {
+  const me = await admin();
+  const supabase = await createClient();
+  const section = str(f, "section_id");
+  const path = `/principal/classes?tab=timetable&section=${section}`;
+  const mode = str(f, "mode");
+  const { data: slots } = await supabase.from("timetable_slots")
+    .select("weekday, period_id, subject_id, teacher_id").eq("section_id", section);
+  type Slot = { weekday: number; period_id: string; subject_id: string; teacher_id: string | null };
+  const mine = (slots ?? []) as Slot[];
+  let rows: (Slot & { campus_id: string; section_id: string })[] = [];
+  if (mode === "day") {
+    const from = Number(str(f, "from_day"));
+    const toDays = f.getAll("to_day").map(Number).filter((d) => d >= 1 && d <= 6 && d !== from);
+    if (!toDays.length) return back(path, "Tick at least one day to copy onto.");
+    rows = mine.filter((x) => x.weekday === from)
+      .flatMap((x) => toDays.map((d) => ({ ...x, weekday: d, campus_id: me.campus_id, section_id: section })));
+  } else {
+    const target = str(f, "target_section");
+    if (!target || target === section) return back(path, "Pick another section to copy this week to.");
+    rows = mine.map((x) => ({ ...x, campus_id: me.campus_id, section_id: target }));
+  }
+  if (!rows.length) return back(path, "Nothing to copy yet. Fill some periods first.");
+  let done = 0, skipped = 0;
+  for (const r of rows) {
+    const { error } = await supabase.from("timetable_slots").upsert(r, { onConflict: "section_id,weekday,period_id" });
+    if (error) skipped += 1; else done += 1;
+  }
+  back(path, skipped ? `Copied ${done} periods. ${skipped} skipped: the teacher already has a class in that period.` : undefined, `copied-${done}`);
 }
 
 // ---------- Exams ----------

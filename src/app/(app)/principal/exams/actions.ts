@@ -292,3 +292,41 @@ export async function addScheduledTest(f: FormData) {
   if (paperError) back(to, `The test was made but its paper date could not be saved: ${paperError.message}. Open it on the Exam steps page to fix it.`);
   back(to, undefined, "test");
 }
+
+// ---------- Date sheet editor: date, time and syllabus per paper ----------
+const MIGRATION_HINT = "Run supabase/migrations/20261230000011_date_sheet_syllabus.sql in Supabase first, then save again. Nothing was changed.";
+
+export async function savePaperSheet(f: FormData) {
+  await requireRole("principal", "owner", "accountant");
+  const supabase = await createClient();
+  const examId = str(f, "exam_id");
+  const cls = str(f, "cls");
+  const to = `/principal/exams/date-sheet?exam=${examId}${cls ? `&cls=${cls}` : ""}`;
+  const ids = f.getAll("paper_id").map(String);
+  for (const id of ids) {
+    const date = str(f, `date_${id}`);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return back(to, "Every paper needs a date. Nothing was changed.");
+    const { error } = await supabase.from("exam_papers").update({
+      paper_date: date,
+      starts_at: str(f, `starts_${id}`) || null,
+      ends_at: str(f, `ends_${id}`) || null,
+      syllabus: str(f, `syllabus_${id}`) || null,
+    }).eq("id", id);
+    if (error) return back(to, /syllabus|column|schema cache/i.test(error.message) ? MIGRATION_HINT : error.message);
+  }
+  back(to, undefined, "sheet");
+}
+
+export async function saveExamNotes(f: FormData) {
+  await requireRole("principal", "owner", "accountant");
+  const supabase = await createClient();
+  const examId = str(f, "exam_id");
+  const cls = str(f, "cls");
+  const to = `/principal/exams/date-sheet?exam=${examId}${cls ? `&cls=${cls}` : ""}`;
+  const { error } = await supabase.from("exams").update({
+    instructions: str(f, "instructions") || null,
+    parent_note: str(f, "parent_note") || null,
+  }).eq("id", examId);
+  if (error) return back(to, /instructions|parent_note|column|schema cache/i.test(error.message) ? MIGRATION_HINT : error.message);
+  back(to, undefined, "notes");
+}
