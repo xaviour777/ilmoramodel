@@ -5,7 +5,7 @@ import { pct, shortDate, time, todayPK } from "@/lib/format";
 import { Empty } from "@/components/ilm";
 import { dayLabel, hours, positions, timeSaved } from "@/lib/exam-flow";
 import { addPaper, addStandardClasses, createExam, setExamStatus, unlockExamMarks } from "../actions";
-import { autoDateSheet, remindLateTeachers, sendDateSheet, sendResults } from "./actions";
+import { autoDateSheet, quickSetupTerms, remindLateTeachers, sendDateSheet, sendResults } from "./actions";
 
 export type FlowSearch = { term?: string; exam?: string; step?: string; tpl?: string; new?: string; saved?: string };
 
@@ -36,6 +36,7 @@ function savedNote(s?: string) {
   if (p[0] === "sent") return `${p[1]} families queued on WhatsApp or SMS${Number(p[2]) ? `, ${p[2]} have no mobile number` : ""}. ${Number(p[3]) ? `${p[3]} sent now, the rest go out` : "They go out"} from Settings → WhatsApp.`;
   if (p[0] === "reminded") return `Reminder sent to ${p[1]} teacher${p[1] === "1" ? "" : "s"}${p[2] === "0" ? " (they see it when they open the app)" : ""}.`;
   if (p[0] === "datesheet") return "Date sheet made. Check it, then publish it and send it to parents.";
+  if (p[0] === "terms") return "Terms are ready. Now make your first exam below.";
   return "Saved.";
 }
 
@@ -43,10 +44,11 @@ function savedNote(s?: string) {
 export async function ExamFlow({ sp }: { sp: FlowSearch }) {
   const supabase = await createClient();
   const today = todayPK();
-  const [{ data: terms }, { data: classes }, { data: scales }] = await Promise.all([
+  const [{ data: terms }, { data: classes }, { data: scales }, { data: session }] = await Promise.all([
     supabase.from("terms").select("id, name, starts_on, ends_on, exams(id), academic_sessions!inner(is_current)").eq("academic_sessions.is_current", true).order("sort"),
     supabase.from("classes").select("id, name").order("sort"),
     supabase.from("grading_scales").select("id, name"),
+    supabase.from("academic_sessions").select("id, name, starts_on, ends_on").eq("is_current", true).maybeSingle(),
   ]);
   const term = (terms ?? []).find((t) => t.id === sp.term) ?? (terms ?? []).find((t) => t.starts_on <= today && t.ends_on >= today) ?? (terms ?? [])[0];
   const { data: exams } = term
@@ -61,7 +63,7 @@ export async function ExamFlow({ sp }: { sp: FlowSearch }) {
   return (
     <>
       {note && <div className="notice-ok">{note}</div>}
-      {(terms ?? []).length === 0 ? <Empty>No terms in the current session. Add them in Settings → School year first.</Empty> : (
+      {(terms ?? []).length === 0 ? <TermSetup session={session ?? null} today={today} /> : (
         <div className="flex flex-wrap items-center gap-2">
           {(terms ?? []).map((t) => (
             <Link key={t.id} href={`/principal/exams?term=${t.id}`} className={`tagx ${t.id === term?.id ? "b" : ""}`} style={{ fontSize: 12, padding: "6px 12px" }}>
@@ -100,6 +102,49 @@ export async function ExamFlow({ sp }: { sp: FlowSearch }) {
         <button className="btn" type="submit">Open report cards</button>
       </form>
     </>
+  );
+}
+
+// No terms yet: set them up right here so New exam is never a dead button.
+// Dates are prefilled (session split in three, or April to March) and editable.
+function TermSetup({ session, today }: { session: { id: string; name: string; starts_on: string; ends_on: string } | null; today: string }) {
+  const y = Number(today.slice(0, 4)) - (Number(today.slice(5, 7)) >= 4 ? 0 : 1);
+  const start = session?.starts_on ?? `${y}-04-01`;
+  const end = session?.ends_on ?? `${y + 1}-03-31`;
+  const span = Math.max(3, Math.round((Date.parse(end) - Date.parse(start)) / 86400000));
+  const third = Math.floor(span / 3);
+  const rows = [
+    { name: "First term", from: start, to: addDays(start, third - 1), color: "#2563EB" },
+    { name: "Second term", from: addDays(start, third), to: addDays(start, third * 2 - 1), color: "#F97316" },
+    { name: "Final term", from: addDays(start, third * 2), to: end, color: "#16A34A" },
+  ];
+  return (
+    <form id="create" action={quickSetupTerms} className="card flex scroll-mt-6 flex-col gap-3" style={{ borderTop: "7px solid #F97316" }}>
+      <div>
+        <div className="kick">Step 1 · One time only</div>
+        <h2 className="h2">First, set up the terms</h2>
+        <p className="muted text-[14px] font-bold">Exams are made inside a term, and this school year has no terms yet. Check the dates below, change anything, and save. Then the New exam form opens here.</p>
+      </div>
+      {!session && (
+        <div className="grid gap-3" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))" }}>
+          <label className="field">School year name<input className="input" name="session_name" required defaultValue={`${y}-${String(y + 1).slice(2)}`} /></label>
+          <label className="field">Year starts<input className="input" type="date" name="session_starts_on" required defaultValue={start} /></label>
+          <label className="field">Year ends<input className="input" type="date" name="session_ends_on" required defaultValue={end} /></label>
+        </div>
+      )}
+      {session && <p className="text-[14px] font-black">Current school year: {session.name} · {shortDate(session.starts_on)} to {shortDate(session.ends_on)}</p>}
+      {rows.map((r, i) => (
+        <div key={r.name} className="grid items-end gap-3 rounded-[14px] border-2 bg-white p-3" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", borderColor: r.color }}>
+          <label className="field">Term name<input className="input" name={`term${i + 1}_name`} required defaultValue={r.name} /></label>
+          <label className="field">Starts<input className="input" type="date" name={`term${i + 1}_starts_on`} required defaultValue={r.from} /></label>
+          <label className="field">Ends<input className="input" type="date" name={`term${i + 1}_ends_on`} required defaultValue={r.to} /></label>
+        </div>
+      ))}
+      <div className="flex flex-wrap items-center gap-2">
+        <button className="btn" type="submit">Save terms and make an exam</button>
+        <Link href="/settings/year" className="btn-ghost">Open Settings → School year</Link>
+      </div>
+    </form>
   );
 }
 

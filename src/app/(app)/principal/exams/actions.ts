@@ -20,6 +20,43 @@ const back = (path: string, error?: string, ok?: string): never => {
   redirect(`${path}${ok ? `${sep}saved=${ok}` : ""}`);
 };
 
+// Inline term setup from the Exams page, so New exam is never a dead button
+// when the current session has no terms. Creates the session too if needed.
+export async function quickSetupTerms(f: FormData) {
+  const me = await requireRole("principal", "owner");
+  const supabase = await createClient();
+  const isDate = (d: string) => /^\d{4}-\d{2}-\d{2}$/.test(d);
+  const fail = (error: string): never => back("/principal/exams?new=1#create", error);
+  const wanted = [1, 2, 3].map((i) => ({
+    name: str(f, `term${i}_name`), starts_on: str(f, `term${i}_starts_on`), ends_on: str(f, `term${i}_ends_on`),
+  })).filter((t) => t.name);
+  if (!wanted.length || wanted.some((t) => !isDate(t.starts_on) || !isDate(t.ends_on) || t.ends_on < t.starts_on)) {
+    fail("Give every term a name and dates, with the end date on or after the start date.");
+  }
+  let { data: session } = await supabase.from("academic_sessions").select("id").eq("is_current", true).maybeSingle();
+  if (!session) {
+    const [starts, ends] = [str(f, "session_starts_on"), str(f, "session_ends_on")];
+    if (!str(f, "session_name") || !isDate(starts) || !isDate(ends) || ends <= starts) fail("Give the school year a name, and an end date after the start date.");
+    const made = await supabase.from("academic_sessions")
+      .insert({ campus_id: me.campus_id, name: str(f, "session_name"), starts_on: starts, ends_on: ends, is_current: true })
+      .select("id").single();
+    if (made.error || !made.data) fail(made.error?.message ?? "Could not save the school year.");
+    session = made.data;
+  }
+  const { data: existing } = await supabase.from("terms").select("name, sort").eq("session_id", session!.id);
+  const have = new Set((existing ?? []).map((t) => t.name.trim().toLowerCase()));
+  let sort = Math.max(0, ...(existing ?? []).map((t) => t.sort ?? 0));
+  for (const t of wanted) {
+    if (have.has(t.name.toLowerCase())) continue;
+    sort += 1;
+    const { error } = await supabase.from("terms").insert({
+      campus_id: me.campus_id, session_id: session!.id, name: t.name, starts_on: t.starts_on, ends_on: t.ends_on, sort,
+    });
+    if (error) fail(error.message);
+  }
+  back("/principal/exams?new=1#create", undefined, "terms");
+}
+
 export async function setInvigilator(f: FormData) {
   await requireRole("principal", "owner");
   const supabase = await createClient();
