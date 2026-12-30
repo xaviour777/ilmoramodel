@@ -1,5 +1,6 @@
 import type { createClient } from "@/lib/supabase/server";
 import { todayPK } from "@/lib/format";
+import { familyMath, loadDiscountSettings, loadFamilyDiscounts, siblingPercentFor } from "@/lib/discounts";
 
 type Supabase = Awaited<ReturnType<typeof createClient>>;
 type DbError = { message: string; code?: string } | null;
@@ -77,7 +78,7 @@ export async function firstChallan(supabase: Supabase, me: { campus_id: string; 
     supabase.from("fee_heads").select("id, name"),
     invoiceForMonth(supabase, p.familyId, billing),
   ]);
-  const { data: structures } = await supabase.from("fee_structures").select("fee_head_id, amount_paisa").eq("class_id", sec?.class_id ?? "");
+  const { data: structures } = await supabase.from("fee_structures").select("fee_head_id, amount_paisa, monthly").eq("class_id", sec?.class_id ?? "");
   if (!structures?.length) return { error: "No fee is set for this class yet (Fees → Fees and challans), so no challan was made." };
   let invoiceId = existing?.id;
   if (invoiceId && await invoiceHasLines(supabase, invoiceId, p.studentId)) return { invoiceId };
@@ -93,10 +94,36 @@ export async function firstChallan(supabase: Supabase, me: { campus_id: string; 
     if (made.existing && await invoiceHasLines(supabase, invoiceId, p.studentId)) return { invoiceId };
   }
   const name = new Map((heads ?? []).map((h) => [h.id, h.name]));
-  const { error } = await supabase.from("invoice_lines").insert(structures.map((s) => ({
-    campus_id: me.campus_id, invoice_id: invoiceId, student_id: p.studentId, fee_head_id: s.fee_head_id,
+  const firstLines = structures.map((s) => ({
+    campus_id: me.campus_id, invoice_id: invoiceId as string, student_id: p.studentId, fee_head_id: s.fee_head_id as string | null,
     description: `${name.get(s.fee_head_id)}, ${p.studentName}`, amount_paisa: Number(s.amount_paisa),
-  })));
+  }));
+  // Same discount order as monthly challans, on the monthly heads only. Before
+  // migration 20261230000002 this quietly adds nothing, as before.
+  try {
+    const [settings, famMap, sibs] = await Promise.all([
+      loadDiscountSettings(supabase, me.campus_id),
+      loadFamilyDiscounts(supabase, [p.familyId]),
+      supabase.from("students").select("id, admitted_on, monthly_fee_paisa, custom_fee")
+        .eq("family_id", p.familyId).eq("status", "enrolled").order("admitted_on").order("id"),
+    ]);
+    const fam = famMap.get(p.familyId);
+    const monthlyBase = structures
+      .filter((x) => (x as { monthly?: boolean }).monthly)
+      .reduce((t, x) => t + Number(x.amount_paisa), 0);
+    const rows = (sibs.data ?? []).map((k) => ({
+      id: k.id as string,
+      basePaisa: k.id === p.studentId ? monthlyBase : Number(k.monthly_fee_paisa) || 0,
+      custom: !!(k as { custom_fee?: boolean }).custom_fee,
+    }));
+    const mine = familyMath(rows, siblingPercentFor(fam, settings.siblingPercent), fam?.familyPercent ?? 0)
+      .find((r) => r.id === p.studentId);
+    if (mine && mine.siblingOffPaisa > 0)
+      firstLines.push({ campus_id: me.campus_id, invoice_id: invoiceId as string, student_id: p.studentId, fee_head_id: null, description: `Sibling discount ${siblingPercentFor(fam, settings.siblingPercent)}%, ${p.studentName}`, amount_paisa: -mine.siblingOffPaisa });
+    if (mine && mine.familyOffPaisa > 0)
+      firstLines.push({ campus_id: me.campus_id, invoice_id: invoiceId as string, student_id: p.studentId, fee_head_id: null, description: `Family discount ${fam?.familyPercent}%, ${p.studentName}`, amount_paisa: -mine.familyOffPaisa });
+  } catch { /* discounts not switched on yet */ }
+  const { error } = await supabase.from("invoice_lines").insert(firstLines);
   return { error: error?.message, invoiceId };
 }
 
@@ -105,9 +132,14 @@ export async function firstChallan(supabase: Supabase, me: { campus_id: string; 
 // takes money before any challan was made for the month.
 // Children are ordered by admission date, then id, so the list is the same on every screen.
 export async function monthFeeLines(supabase: Supabase, familyId: string) {
-  const { data: kids } = await supabase.from("students").select("id, full_name, section_id, monthly_fee_paisa, admitted_on, sections(class_id, name, classes(name))")
+  // custom_fee arrives with migration 20261230000002; retry without it before then.
+  let kidsRes = await supabase.from("students").select("id, full_name, section_id, monthly_fee_paisa, admitted_on, custom_fee, sections(class_id, name, classes(name))")
     .eq("family_id", familyId).eq("status", "enrolled").order("admitted_on").order("id");
-  type K = { id: string; full_name: string; section_id: string | null; monthly_fee_paisa: number | null; sections: { class_id: string; name: string; classes: { name: string } } | null };
+  if (kidsRes.error)
+    kidsRes = await supabase.from("students").select("id, full_name, section_id, monthly_fee_paisa, admitted_on, sections(class_id, name, classes(name))")
+      .eq("family_id", familyId).eq("status", "enrolled").order("admitted_on").order("id") as typeof kidsRes;
+  const kids = kidsRes.data;
+  type K = { id: string; full_name: string; section_id: string | null; monthly_fee_paisa: number | null; custom_fee?: boolean; sections: { class_id: string; name: string; classes: { name: string } } | null };
   const list = (kids ?? []) as unknown as K[];
   const classIds = [...new Set(list.map((k) => k.sections?.class_id).filter(Boolean))] as string[];
   const [{ data: structures }, { data: heads }] = classIds.length
@@ -118,16 +150,35 @@ export async function monthFeeLines(supabase: Supabase, familyId: string) {
     : [{ data: [] }, { data: [] }];
   const headName = new Map((heads ?? []).map((h) => [h.id, h.name as string]));
   const lines: { student_id: string; fee_head_id: string | null; description: string; amount_paisa: number; child: string }[] = [];
-  for (const k of list) {
+  // Discounts in the same order as monthly challans (lib/discounts). The
+  // campus comes from the family row; before the migration this adds nothing.
+  const { data: famRow } = await supabase.from("families").select("campus_id").eq("id", familyId).maybeSingle();
+  const [settings, famMap] = await Promise.all([
+    loadDiscountSettings(supabase, (famRow?.campus_id as string) ?? ""),
+    loadFamilyDiscounts(supabase, [familyId]),
+  ]);
+  const fam = famMap.get(familyId);
+  const math = familyMath(list.map((k) => ({
+    id: k.id,
+    basePaisa: k.monthly_fee_paisa != null ? Number(k.monthly_fee_paisa)
+      : (structures ?? []).filter((x) => x.class_id === k.sections?.class_id).reduce((t, x) => t + Number(x.amount_paisa), 0),
+    custom: !!k.custom_fee,
+  })), siblingPercentFor(fam, settings.siblingPercent), fam?.familyPercent ?? 0);
+  list.forEach((k, idx) => {
     const child = `${k.full_name}${k.sections ? ` (${k.sections.classes.name}-${k.sections.name})` : ""}`;
     if (k.monthly_fee_paisa != null) {
       if (Number(k.monthly_fee_paisa) > 0) lines.push({ student_id: k.id, fee_head_id: null, description: `Monthly fee, ${k.full_name}`, amount_paisa: Number(k.monthly_fee_paisa), child });
-      continue;
+    } else {
+      for (const s of (structures ?? []).filter((x) => x.class_id === k.sections?.class_id)) {
+        lines.push({ student_id: k.id, fee_head_id: s.fee_head_id, description: `${headName.get(s.fee_head_id) ?? "Fee"}, ${k.full_name}`, amount_paisa: Number(s.amount_paisa), child });
+      }
     }
-    for (const s of (structures ?? []).filter((x) => x.class_id === k.sections?.class_id)) {
-      lines.push({ student_id: k.id, fee_head_id: s.fee_head_id, description: `${headName.get(s.fee_head_id) ?? "Fee"}, ${k.full_name}`, amount_paisa: Number(s.amount_paisa), child });
-    }
-  }
+    const r = math[idx];
+    if (r.siblingOffPaisa > 0)
+      lines.push({ student_id: k.id, fee_head_id: null, description: `Sibling discount ${siblingPercentFor(fam, settings.siblingPercent)}%, ${k.full_name}`, amount_paisa: -r.siblingOffPaisa, child });
+    if (r.familyOffPaisa > 0)
+      lines.push({ student_id: k.id, fee_head_id: null, description: `Family discount ${fam?.familyPercent}%, ${k.full_name}`, amount_paisa: -r.familyOffPaisa, child });
+  });
   return lines;
 }
 

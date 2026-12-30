@@ -5,6 +5,8 @@ import { FeesTabs } from "@/components/fees-tabs";
 import { allRows } from "@/lib/outbox";
 import { rupees } from "@/lib/format";
 import { saveChildFees } from "../money-actions";
+import { BAND_LABEL, bandForClass, loadDiscountSettings, type Band } from "@/lib/discounts";
+import { applyFeeBands } from "../discount-actions";
 
 type Search = { class?: string; saved?: string; error?: string };
 type Kid = { id: string; full_name: string; father_name: string | null; roll_no: string | null; monthly_fee_paisa: number | null; section_id: string; sections: { name: string; class_id: string } };
@@ -17,10 +19,10 @@ export default async function ChildFees({ searchParams }: { searchParams: Promis
   const supabase = await createClient();
 
   const [{ data: classes }, all] = await Promise.all([
-    supabase.from("classes").select("id, name").eq("campus_id", me.campus_id).order("sort").order("name"),
-    allRows<{ monthly_fee_paisa: number | null; sections: { class_id: string } }>((a, b) =>
-      supabase.from("students").select("monthly_fee_paisa, sections!inner(class_id)").eq("status", "enrolled").eq("campus_id", me.campus_id)
-        .order("id").range(a, b) as unknown as PromiseLike<{ data: { monthly_fee_paisa: number | null; sections: { class_id: string } }[] | null; error: { message: string } | null }>),
+    supabase.from("classes").select("id, name, level").eq("campus_id", me.campus_id).order("sort").order("name"),
+    allRows<{ id: string; monthly_fee_paisa: number | null; sections: { class_id: string } }>((a, b) =>
+      supabase.from("students").select("id, monthly_fee_paisa, sections!inner(class_id)").eq("status", "enrolled").eq("campus_id", me.campus_id)
+        .order("id").range(a, b) as unknown as PromiseLike<{ data: { id: string; monthly_fee_paisa: number | null; sections: { class_id: string } }[] | null; error: { message: string } | null }>),
   ]);
   // per class: children, and how many have a fee
   const count = new Map<string, { n: number; set: number }>();
@@ -41,18 +43,94 @@ export default async function ChildFees({ searchParams }: { searchParams: Promis
   kids.sort((a, b) => a.sections.name.localeCompare(b.sections.name) || a.full_name.localeCompare(b.full_name));
   const total = kids.reduce((t, k) => t + (Number(k.monthly_fee_paisa) || 0), 0);
 
+  // The three fee categories at the top (Shahid, 2026-12-30): Play to 4th,
+  // 5th to 8th, Pre 9th + Matric. One Apply per category sets every child in
+  // it, custom-flagged children keep their agreed fee.
+  const settings = await loadDiscountSettings(supabase, me.campus_id);
+  const classBand = new Map<string, Band | null>((classes ?? []).map((c) => [c.id, bandForClass(c.name, c.level)]));
+  const customIds = new Set<string>();
+  if (settings.ready) {
+    const rows = await allRows<{ id: string }>((a, b) =>
+      supabase.from("students").select("id").eq("status", "enrolled").eq("campus_id", me.campus_id).eq("custom_fee", true)
+        .order("id").range(a, b) as unknown as PromiseLike<{ data: { id: string }[] | null; error: { message: string } | null }>).catch(() => []);
+    for (const r of rows) customIds.add(r.id);
+  }
+  type AllKid = { id: string; monthly_fee_paisa: number | null; sections: { class_id: string } };
+  const allKids = all as unknown as AllKid[];
+  const categories = (["low", "mid", "high"] as Band[]).map((band) => {
+    const inBand = allKids.filter((k) => classBand.get(k.sections.class_id) === band);
+    const amount = settings.bands[band];
+    const changed = inBand.filter((k) => !customIds.has(k.id) && Number(k.monthly_fee_paisa ?? -1) !== amount).length;
+    const kept = inBand.filter((k) => customIds.has(k.id)).length;
+    const noFee = inBand.filter((k) => !(Number(k.monthly_fee_paisa) > 0)).length;
+    const beforeTotal = inBand.reduce((t, k) => t + (Number(k.monthly_fee_paisa) || 0), 0);
+    const afterTotal = inBand.reduce((t, k) => t + (customIds.has(k.id) ? Number(k.monthly_fee_paisa) || 0 : amount), 0);
+    const classNames = (classes ?? []).filter((c) => classBand.get(c.id) === band && count.get(c.id)?.n).map((c) => c.name);
+    return { band, amount, n: inBand.length, changed, kept, noFee, beforeTotal, afterTotal, classNames };
+  });
+  const bandColour: Record<Band, string> = { low: "#2563EB", mid: "#16A34A", high: "#7C3AED" };
+  const canApply = me.role !== "accountant" || me.is_owner;
+
   return (
     <>
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <div className="kick text-[13px] font-black uppercase tracking-[0.14em] text-[#2563EB]">Money</div><h1 className="h1 text-[32px] leading-[1.1] font-black tracking-tight text-[#14213D] border-l-8 border-l-[#2563EB] pl-3">Each child&apos;s fee</h1>
-          <p className="muted text-base">Type every child&apos;s monthly fee, one class at a time. Challans and the Collect fee desk use it.</p>
-        </div>
-        <FeesTabs current="childfees" salaries={me.role === "accountant"} />
+      <div>
+        <div className="kick text-[13px] font-black uppercase tracking-[0.14em] text-[#2563EB]">Money</div>
+        <h1 className="h1 text-[32px] leading-[1.1] font-black tracking-tight text-[#14213D] border-l-8 border-l-[#2563EB] pl-3">Children&apos;s fees</h1>
       </div>
       {sp.error && <div className="notice-bad rounded-2xl border-2 border-[#DC2626] bg-white p-4 text-[16px] font-bold text-[#14213D]">{sp.error}</div>}
-      {sp.saved && <div className="notice-ok rounded-2xl border-2 border-[#16A34A] bg-white p-4 text-[16px] font-bold text-[#14213D]">{sp.saved === "0" ? "Nothing changed." : `Saved for ${sp.saved} child${sp.saved === "1" ? "" : "ren"}.`}</div>}
-      <p className="font-extrabold">{missing === 0 ? "Every child has a fee." : `${missing} of ${all.length} children have no fee yet.`}</p>
+      {sp.saved && <div className="notice-ok rounded-2xl border-2 border-[#16A34A] bg-white p-4 text-[16px] font-bold text-[#14213D]">{/^\d+$/.test(sp.saved) ? (sp.saved === "0" ? "Nothing changed." : `Saved for ${sp.saved} child${sp.saved === "1" ? "" : "ren"}.`) : sp.saved}</div>}
+      {!settings.ready && (
+        <div className="rounded-2xl border-4 border-[#DC2626] bg-white p-4 text-[17px] font-bold text-[#14213D]">
+          Fee categories are not switched on yet. Run 20261230000002_discounts.sql in Supabase, then refresh. Apply buttons stay off until then.
+        </div>
+      )}
+
+      {/* Only the three fee categories at the top. Class detail is below. */}
+      <div className="grid w-full gap-4 md:grid-cols-3">
+        {categories.map((c) => (
+          <section key={c.band} className="rounded-3xl border border-[#E2E8F0] bg-white p-5 shadow-sm" style={{ borderTop: `10px solid ${bandColour[c.band]}` }}>
+            <h2 className="text-[24px] font-black leading-tight text-[#14213D]">{BAND_LABEL[c.band]}</h2>
+            <p className="muted text-[15px] font-bold">{c.classNames.join(", ") || "No class in this category yet"}</p>
+            <form action={applyFeeBands} className="flex flex-col gap-3">
+              <input type="hidden" name="band" value={c.band} />
+              <input type="hidden" name="return_to" value="child-fees" />
+              <label className="field text-[15px] font-extrabold text-[#14213D]">Monthly fee for every child (Rs)
+                <input className="input min-h-[60px] w-full rounded-2xl border-2 px-3 text-[30px] font-black text-[#14213D]"
+                  style={{ borderColor: bandColour[c.band] }}
+                  name={`band_${c.band}`} inputMode="numeric" defaultValue={Math.round(c.amount / 100)} />
+              </label>
+              <div className="grid grid-cols-2 gap-2 text-[16px] font-bold text-[#14213D]">
+                <div className="rounded-xl bg-[#F1F5F9] p-3">Children<br /><span className="text-[26px] font-black">{c.n}</span></div>
+                <div className="rounded-xl bg-[#F1F5F9] p-3">No fee yet<br /><span className="text-[26px] font-black" style={{ color: c.noFee ? "#DC2626" : "#16A34A" }}>{c.noFee}</span></div>
+                <div className="rounded-xl bg-[#F1F5F9] p-3">Will change<br /><span className="text-[26px] font-black">{c.changed}</span></div>
+                <div className="rounded-xl bg-[#F1F5F9] p-3">Custom fees kept<br /><span className="text-[26px] font-black">{c.kept}</span></div>
+              </div>
+              <p className="text-[17px] font-extrabold text-[#14213D]">
+                Monthly total {rupees(c.beforeTotal)} now, {rupees(c.afterTotal)} after Apply.
+              </p>
+              <p className="muted text-[15px]">Apply sets every child in this category, including a child now on a lower fee. Custom fees stay as agreed.</p>
+              {canApply ? (
+                <>
+                  <label className="flex items-center gap-3 text-[16px] font-extrabold text-[#14213D]">
+                    <input type="checkbox" name="confirm" className="h-7 w-7" required />
+                    Yes, apply to all {c.n} children
+                  </label>
+                  <button className="inline-flex min-h-[60px] items-center justify-center rounded-2xl px-5 text-[20px] font-black text-white"
+                    style={{ background: bandColour[c.band] }} type="submit" disabled={!settings.ready || c.n === 0}>
+                    Apply {rupees(c.amount)} to all
+                  </button>
+                </>
+              ) : (
+                <p className="muted text-[15px]">Only the principal or owner can apply a category fee.</p>
+              )}
+            </form>
+          </section>
+        ))}
+      </div>
+
+      <FeesTabs current="childfees" salaries={me.role === "accountant"} compact />
+      <p className="font-extrabold text-[17px]">{missing === 0 ? "Every child has a fee." : `${missing} of ${all.length} children have no fee yet. Apply the three categories above, no need to go class by class.`}</p>
+      <p className="muted text-[16px]">Class detail below is only for checking one class or setting one child fee by hand. Sibling percent, family percent and custom fees are in Discounts.</p>
 
       <div className="flex flex-wrap gap-2">
         {withKids.map((c) => {
