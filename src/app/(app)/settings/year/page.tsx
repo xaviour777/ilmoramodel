@@ -3,18 +3,18 @@ import { requireRole } from "@/lib/me";
 import { createClient } from "@/lib/supabase/server";
 import { shortDate } from "@/lib/format";
 import { DEFAULT_BANDS } from "@/lib/report-card";
-import { addSession, addTerm, deleteTerm, promoteStudents, saveGradingScale, setCurrentSession } from "./actions";
+import { addSession, addTerm, deleteTerm, promoteStudents, saveGradingScale, setCurrentSession, setup2027AllCampuses } from "./actions";
 
-type Search = { saved?: string; error?: string; term_name?: string; term_starts?: string; term_ends?: string };
+type Search = { saved?: string; error?: string; term_name?: string; term_starts?: string; term_ends?: string; sess_name?: string; sess_starts?: string; sess_ends?: string };
 type Band = { grade: string; min: number };
 
 export default async function SchoolYearPage({ searchParams }: { searchParams: Promise<Search> }) {
-  await requireRole("principal", "owner");
+  const me = await requireRole("principal", "owner");
   const sp = await searchParams;
   const supabase = await createClient();
   const [{ data: sessions }, { data: terms }, { data: scales }, { data: sections }, { data: counts }] = await Promise.all([
-    supabase.from("academic_sessions").select("id, name, starts_on, ends_on, is_current").order("starts_on", { ascending: false }),
-    supabase.from("terms").select("id, session_id, name, starts_on, ends_on, sort").order("sort"),
+    supabase.from("academic_sessions").select("id, name, starts_on, ends_on, is_current").eq("campus_id", me.campus_id).order("starts_on", { ascending: false }),
+    supabase.from("terms").select("id, session_id, name, starts_on, ends_on, sort").eq("campus_id", me.campus_id).order("sort"),
     supabase.from("grading_scales").select("id, name, bands").order("name"),
     supabase.from("sections").select("id, name, classes(name, sort)"),
     supabase.from("students").select("section_id").eq("status", "enrolled").limit(20000),
@@ -47,7 +47,10 @@ export default async function SchoolYearPage({ searchParams }: { searchParams: P
   }
   const bandText = (b: Band[]) => b.map((x) => `${x.grade} ${x.min}`).join(", ");
   const promoted = sp.saved?.startsWith("promoted-") ? sp.saved.slice(9) : null;
-  const y = new Date().getFullYear();
+  const setupDone = sp.saved?.startsWith("setup2027-") ? sp.saved.slice(10) : null;
+  // School session runs January to December. Default the form to the next
+  // January year after the current session starts (2026-27 Apr-Mar -> 2027).
+  const nextYear = current ? Number(current.starts_on.slice(0, 4)) + 1 : new Date().getFullYear() + 1;
 
   return (
     <>
@@ -56,11 +59,18 @@ export default async function SchoolYearPage({ searchParams }: { searchParams: P
         <div className="flex min-w-0 flex-[4_1_520px] flex-col gap-5">
         <div>
           <div className="kick">Settings</div><h1 className="h1">School Year &amp; Terms</h1>
-          <p className="muted text-base">Start here. Set the session first, then its terms. Exams, report cards and promotion all use this page.</p>
+          <p className="muted text-base">Start here. Set the session first, then its terms. Exams, report cards and promotion all use this page. Sessions are per campus: this page shows {me.campus_name}. Setting up one campus does not change the others.</p>
         </div>
       {sp.error && <div className="notice-bad">{sp.error}</div>}
-      {promoted ? <div className="notice-ok">{promoted} students moved up.</div> : sp.saved && <div className="notice-ok">Saved.</div>}
+      {promoted ? <div className="notice-ok">{promoted} students moved up.</div> : setupDone ? <div className="notice-ok">2027 is set up and current on {setupDone} campuses, with First, Second and Final terms. Old sessions stay as history.</div> : sp.saved && <div className="notice-ok">Saved.</div>}
 
+      {me.is_owner && !(current?.name === "2027" && sortedTerms.length >= 3) && (
+        <form action={setup2027AllCampuses} className="card" style={{ borderTop: "6px solid #16A34A" }}>
+          <h2 className="h2" style={{ fontSize: 24 }}>Set up 2027 for every campus</h2>
+          <p className="muted mt-1 text-[15px]">One click makes session 2027 (1 Jan to 31 Dec 2027) with First term (Jan-Apr), Second term (May-Sep) and Final term (Oct-Dec) on Kids, Boys, Girls and Kanganpur, and makes 2027 current everywhere. The 2026 and 2026-27 sessions stay as history; nothing is deleted.</p>
+          <button className="btn mt-3 self-start" type="submit">Set up 2027 for every campus</button>
+        </form>
+      )}
       <div className="grid gap-5 2xl:grid-cols-2 2xl:items-start">
         <section className="card" id="session" style={{ borderTop: "6px solid #F97316" }}>
           <div className="flex items-baseline justify-between gap-2">
@@ -76,9 +86,9 @@ export default async function SchoolYearPage({ searchParams }: { searchParams: P
           ))}
           <form action={addSession} className="flex flex-col gap-3" data-guide="year">
             <div className="grid grid-cols-3 gap-3">
-              <label className="field">Name<input className="input" name="name" required placeholder={`${y}-${String(y + 1).slice(2)}`} /></label>
-              <label className="field">Starts<input className="input" type="date" name="starts_on" required defaultValue={`${y}-04-01`} /></label>
-              <label className="field">Ends<input className="input" type="date" name="ends_on" required defaultValue={`${y + 1}-03-31`} /></label>
+              <label className="field">Name<input className="input" name="name" required placeholder={String(nextYear)} defaultValue={sp.sess_name ?? String(nextYear)} /></label>
+              <label className="field">Starts<input className="input" type="date" name="starts_on" required defaultValue={sp.sess_starts || `${nextYear}-01-01`} /></label>
+              <label className="field">Ends<input className="input" type="date" name="ends_on" required defaultValue={sp.sess_ends || `${nextYear}-12-31`} /></label>
             </div>
             <label className="flex items-center gap-2.5 text-sm font-extrabold"><input type="checkbox" name="current" className="h-5 w-5" /> Make it the current year</label>
             <button className="btn-ghost self-start" type="submit">Add a session</button>

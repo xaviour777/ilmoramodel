@@ -31,9 +31,11 @@ function parseDate(raw: string): string {
   return `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
 }
 
-// only one session can be current, so the old one is switched off first
-async function makeCurrent(supabase: Awaited<ReturnType<typeof createClient>>, id: string) {
-  const { error } = await supabase.from("academic_sessions").update({ is_current: false }).eq("is_current", true).neq("id", id);
+// One current session per campus, so switch off only this campus old one.
+async function makeCurrent(supabase: Awaited<ReturnType<typeof createClient>>, id: string, campusId?: string) {
+  let off = supabase.from("academic_sessions").update({ is_current: false }).eq("is_current", true).neq("id", id);
+  if (campusId) off = off.eq("campus_id", campusId);
+  const { error } = await off;
   if (error) return error.message;
   return (await supabase.from("academic_sessions").update({ is_current: true }).eq("id", id)).error?.message;
 }
@@ -42,20 +44,46 @@ export async function addSession(f: FormData) {
   const me = await admin();
   const supabase = await createClient();
   const [starts, ends] = [parseDate(str(f, "starts_on")), parseDate(str(f, "ends_on"))];
-  if (!str(f, "name")) back("Give the year a name, like 2027.");
-  if (!starts) back("Pick the session start date.");
-  if (!ends) back("Pick the session end date.");
-  if (ends <= starts) back("The session end date must be after the start date.");
+  const keep = `&sess_name=${encodeURIComponent(str(f, "name"))}&sess_starts=${encodeURIComponent(starts)}&sess_ends=${encodeURIComponent(ends)}`;
+  const fail = (msg: string): never => redirect(`/settings/year?error=${encodeURIComponent(msg)}${keep}#session`);
+  if (!str(f, "name")) fail("Give the year a name, like 2027.");
+  if (!starts) fail("Pick the session start date. The Starts box was empty or not a real date.");
+  if (!ends) fail("Pick the session end date. The Ends box was empty or not a real date.");
+  if (ends <= starts) fail(`The session end date (${ends}) must be after the start date (${starts}). For 2027 use Starts 01/01/2027 and Ends 12/31/2027.`);
+  const { data: dup } = await supabase.from("academic_sessions").select("id, name, is_current")
+    .eq("campus_id", me.campus_id).ilike("name", str(f, "name")).maybeSingle();
+  if (dup) fail(`Session ${dup.name} already exists on this campus${dup.is_current ? " and is current" : ""}. Use Make current on it instead of adding it again.`);
   const { data, error } = await supabase.from("academic_sessions")
     .insert({ campus_id: me.campus_id, name: str(f, "name"), starts_on: starts, ends_on: ends }).select("id").single();
   if (error || !data) back(error?.message ?? "Could not save.");
-  back(f.get("current") === "on" ? await makeCurrent(supabase, data!.id) : undefined, "session");
+  back(f.get("current") === "on" ? await makeCurrent(supabase, data!.id, me.campus_id) : undefined, "session");
 }
 
 export async function setCurrentSession(f: FormData) {
-  await admin();
+  const me = await admin();
   const supabase = await createClient();
-  back(await makeCurrent(supabase, str(f, "session_id")), "session");
+  back(await makeCurrent(supabase, str(f, "session_id"), me.campus_id), "session");
+}
+
+// One click: 2027 session (1 Jan to 31 Dec) + First/Second/Final terms on
+// every campus, made current everywhere. Old sessions stay as history.
+export async function setup2027AllCampuses() {
+  const me = await admin();
+  if (!me.is_owner) back("Only the school owner can set up 2027 for every campus. On this campus, use Add a session below.");
+  const supabase = await createClient();
+  const terms = [
+    { name: "First term", starts_on: "2027-01-01", ends_on: "2027-04-30", sort: 1 },
+    { name: "Second term", starts_on: "2027-05-01", ends_on: "2027-09-30", sort: 2 },
+    { name: "Final term", starts_on: "2027-10-01", ends_on: "2027-12-31", sort: 3 },
+  ];
+  const { data, error } = await supabase.rpc("setup_session_all_campuses", {
+    p_name: "2027", p_starts: "2027-01-01", p_ends: "2027-12-31", p_terms: terms,
+  });
+  if (error) {
+    back(`Could not set up every campus: ${error.message}. If this says the function does not exist, run supabase/migrations/20261230000009_session_all_campuses.sql in Supabase SQL editor once, then press the button again.`);
+  }
+  const rows = (data as { campus: string; terms_added: number }[] | null) ?? [];
+  back(undefined, `setup2027-${rows.length}`);
 }
 
 export async function addTerm(f: FormData) {
