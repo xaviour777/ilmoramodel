@@ -11,6 +11,7 @@ import { deliverQueued } from "@/lib/deliver";
 import { pushTo } from "@/lib/push";
 import { dayLabel, ordinal, positions, schoolDays } from "@/lib/exam-flow";
 import { examCompleteness, lockedMarksError } from "@/lib/marks-guard";
+import { matchImport } from "@/lib/marks-import";
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 const back = (path: string, error?: string, ok?: string): never => {
@@ -329,4 +330,49 @@ export async function saveExamNotes(f: FormData) {
   }).eq("id", examId);
   if (error) return back(to, /instructions|parent_note|column|schema cache/i.test(error.message) ? MIGRATION_HINT : error.message);
   back(to, undefined, "notes");
+}
+
+// ---------- Import marks from a CSV / pasted list ----------
+// One exam, one class-section, all subjects at once (the handwritten award
+// list typed in Excel). The preview already matched every line; here the
+// same matching runs again on the server, locked marks refuse the whole
+// import, and saving is an upsert — importing the same file twice is safe.
+export async function importMarks(f: FormData) {
+  const me = await requireRole("principal", "owner");
+  const supabase = await createClient();
+  const examId = str(f, "exam_id");
+  const sectionId = str(f, "section_id");
+  const to = `/principal/exams/import?exam=${examId}&section=${sectionId}`;
+  const text = str(f, "csv");
+  if (!text) back(to, "Paste the marks list or choose the CSV file first. Nothing was saved.");
+  const { data: exam } = await supabase.from("exams").select("id, name, total_marks, status").eq("id", examId).maybeSingle();
+  if (!exam) back(to, "That exam was not found. Nothing was saved.");
+  if (exam!.status === "results") back(to, "Results are published and these marks are locked. Nothing was saved. Unlock the exam on the Exam steps page, Result step, then import again.");
+  const { data: section } = await supabase.from("sections").select("id, class_id").eq("id", sectionId).maybeSingle();
+  if (!section) back(to, "That class-section was not found. Nothing was saved.");
+  const [{ data: ss }, { data: papers }, { data: students }] = await Promise.all([
+    supabase.from("section_subjects").select("subject_id, subjects(name)").eq("section_id", sectionId),
+    supabase.from("exam_papers").select("subject_id, subjects(name)").eq("exam_id", examId).eq("class_id", section!.class_id),
+    supabase.from("students").select("id, full_name, roll_no").eq("section_id", sectionId).eq("status", "enrolled"),
+  ]);
+  type Sub = { subject_id: string; subjects: { name: string } };
+  const own = ((ss ?? []) as unknown as Sub[]).map((x) => ({ id: x.subject_id, name: x.subjects.name }));
+  const fromPapers = ((papers ?? []) as unknown as Sub[]).map((x) => ({ id: x.subject_id, name: x.subjects.name }));
+  const subjects = [...new Map((own.length ? own : fromPapers).map((s) => [s.id, s])).values()];
+  if (!subjects.length) back(to, "No subjects for this section yet. Set subject teachers on Classes, or make the date sheet first. Nothing was saved.");
+  const result = matchImport(text, students ?? [], subjects, exam!.total_marks);
+  const good = result.rows.filter((r) => r.studentId && !r.errors.length && r.cells.length);
+  if (!good.length) back(to, "No line could be saved. Fix the red lines in the preview and try again. Nothing was saved.");
+  // Locked marks refuse the whole import, same rule as typing marks.
+  for (const subject of result.subjectsUsed) {
+    const lockedError = await lockedMarksError(supabase, examId, subject.id, good.map((r) => r.studentId!));
+    if (lockedError) back(to, lockedError);
+  }
+  const rows = good.flatMap((r) => r.cells.map((c) => ({
+    campus_id: me.campus_id, exam_id: examId, subject_id: c.subjectId, student_id: r.studentId!,
+    obtained: c.absent ? null : c.obtained, is_absent: c.absent, entered_by: me.id,
+  })));
+  const { error } = await supabase.from("marks").upsert(rows, { onConflict: "exam_id,subject_id,student_id" });
+  if (error) back(to, `The import did not save: ${error.message}`);
+  back(`/principal/exams/tally?exam=${examId}&section=${sectionId}`, undefined, `imported-${good.length}-${rows.length}-${result.errorRows}`);
 }

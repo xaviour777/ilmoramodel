@@ -43,7 +43,7 @@ export default async function CheckHomework({ params, searchParams }: { params: 
                 <div className="muted text-[14px]">{s?.submitted_at ? `handed in ${new Date(s.submitted_at).toLocaleString("en-GB", { timeZone: "Asia/Karachi", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}` : "not handed in"}{s?.note ? ` · "${s.note}"` : ""}</div></div>
               {s?.photo_path && url.get(s.photo_path) && (
                 // eslint-disable-next-line @next/next/no-img-element
-                <a href={url.get(s.photo_path)} target="_blank" rel="noreferrer"><img src={url.get(s.photo_path)} alt={`${k.full_name}'s homework`} className="h-16 w-16 rounded-lg object-cover" /></a>
+                <a href={url.get(s.photo_path) ?? undefined} target="_blank" rel="noreferrer"><img src={url.get(s.photo_path) ?? undefined} alt={`${k.full_name}'s homework`} className="h-16 w-16 rounded-lg object-cover" /></a>
               )}
               {s ? <>
                 <input type="hidden" name="submission_id" value={s.id} />
