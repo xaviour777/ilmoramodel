@@ -8,28 +8,30 @@ import { printSchool } from "@/lib/print-school";
 import { PageHead, Empty } from "@/components/ilm";
 import { ResultIntimationCard } from "@/components/result-intimation-card";
 import { PrintButton } from "@/app/print/paper-check/[id]/print-button";
+import { saveResultRemark } from "../actions";
 import { ExaminationCards, ExamChips, SectionChips, loadExams, loadSheet, PRINT_AREA_CSS } from "../examination";
 
-type Search = { exam?: string; section?: string; student?: string; all?: string; per?: string };
+type Search = { exam?: string; section?: string; student?: string; all?: string; per?: string; saved?: string; error?: string };
 
 const remarkFor = (percent: number) =>
-  percent >= 0.9 ? "Excellent work. Keep it up."
-  : percent >= 0.8 ? "Very good work."
-  : percent >= 0.7 ? "Good work. Aim higher."
-  : percent >= 0.6 ? "Fair. More practice is needed."
-  : percent >= 0.5 ? "Needs more effort and practice."
+  percent >= 0.9 ? "Good effort and steady progress. Continue practicing daily."
+  : percent >= 0.8 ? "Very good work. Keep it up and aim higher."
+  : percent >= 0.7 ? "Good work. More practice will bring a higher grade."
+  : percent >= 0.6 ? "Fair progress. Regular practice is needed."
+  : percent >= 0.5 ? "Needs more effort and daily practice."
+  : percent >= 0.4 ? "Needs serious attention. Please meet the class teacher."
   : "Needs serious attention. Please meet the class teacher.";
 
 // Printed card follows the school Result Intimation Card template: photo on
 // the right, father name, achievement, grade system, admin office note.
 // Print the whole class one card per A4 page, or two cards per A4 page.
 const BATCH_CSS = `@media print {
-  @page { size: A4 portrait; margin: 8mm; }
-  .result-card { break-inside: avoid; page-break-inside: avoid; }
-  .per1 .result-card { break-after: page; page-break-after: always; }
-  .per1 .result-card:last-child { break-after: auto; page-break-after: auto; }
-  .per2 .result-card { height: 136mm; overflow: hidden; }
-  .per2 .result-card:nth-child(2n) { break-after: page; page-break-after: always; }
+  @page { size: A4 portrait; margin: 0; }
+  html, body { margin: 0 !important; padding: 0 !important; }
+  #print-area { position: absolute; left: 0; top: 0; width: 210mm; gap: 0 !important; }
+  .result-card { width: 190mm !important; height: 277mm; margin: 10mm auto !important; break-inside: avoid; page-break-inside: avoid; break-after: page; page-break-after: always; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  .result-card:last-child { break-after: auto; page-break-after: auto; }
+  .result-card * { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
 }`;
 
 export default async function ResultCardPage({ searchParams }: { searchParams: Promise<Search> }) {
@@ -41,7 +43,6 @@ export default async function ResultCardPage({ searchParams }: { searchParams: P
   const sheet = exam ? await loadSheet(supabase, exam, sp.section ?? "") : null;
   const section = sheet?.section;
   const all = sp.all === "1";
-  const per2 = sp.per === "2";
   const row = sheet?.rows.find((r) => r.student.id === sp.student) ?? sheet?.rows[0];
   const published = exam?.status === "results";
   const brand = await printSchool(me.campus_name);
@@ -69,23 +70,31 @@ export default async function ResultCardPage({ searchParams }: { searchParams: P
       }
     }
   }
+  const remarksByStudent = new Map<string, string>();
+  let classRemark = "";
+  if (exam && section) {
+    const { data: savedRemarks } = await supabase.from("result_remarks")
+      .select("student_id, remark").eq("exam_id", exam.id).eq("section_id", section.id);
+    for (const r of (savedRemarks ?? []) as { student_id: string | null; remark: string }[]) {
+      if (r.student_id) remarksByStudent.set(r.student_id, r.remark);
+      else classRemark = r.remark;
+    }
+  }
   const shown = all ? sheet?.rows ?? [] : row ? [row] : [];
   const base = exam && section ? `/principal/exams/result-card?exam=${exam.id}&section=${section.id}` : "";
 
   return (
     <>
       <style>{PRINT_AREA_CSS + BATCH_CSS}</style>
-      <PageHead kick="Examination" title="Result Card" sub="School Result Intimation Card with the student photo. Print one card per A4 page, or two cards per page for the whole class.">
+      <PageHead kick="Examination" title="Result Card" sub="Exact school report card with student photo. First Term light blue, Mid Term light cream, Final Term white. One card per A4 page.">
         <Link href="/principal/exams" className="btn-ghost">Exam steps</Link>
         {exam && section && !all && (
           <>
-            <Link href={`${base}&all=1&per=1`} className="btn-ghost">Print all {sheet?.rows.length ?? 0} cards, 1 per page</Link>
-            <Link href={`${base}&all=1&per=2`} className="btn-ghost">Print all, 2 per page</Link>
+            <Link href={`${base}&all=1`} className="btn-ghost">Print all {sheet?.rows.length ?? 0} cards</Link>
           </>
         )}
         {exam && section && all && (
           <>
-            <Link href={`${base}&all=1&per=${per2 ? "1" : "2"}`} className="btn-ghost">{per2 ? "One card per page" : "Two cards per page"}</Link>
             <Link href={base} className="btn-ghost">One student</Link>
           </>
         )}
@@ -109,21 +118,50 @@ export default async function ResultCardPage({ searchParams }: { searchParams: P
         )}
         {all && sheet && (
           <p className="text-[16px] font-black text-[#14213D]">
-            {sheet.rows.length} cards for {section?.className}-{section?.name}, {per2 ? `two on each A4 page (${Math.ceil(sheet.rows.length / 2)} pages)` : `one card on each A4 page (${sheet.rows.length} pages)`}.
+            {sheet.rows.length} cards for {section?.className}-{section?.name}, one card on each A4 page ({sheet.rows.length} pages).
             {" "}{published ? "Results are published." : "Not published yet — every card is marked DRAFT."}
             {" "}Press Print, choose A4 portrait, margins None, background graphics ON, check the first page, then print the rest.
           </p>
         )}
+        {sp.saved && <p className="rounded-[13px] border-2 border-[#16A34A] bg-[#DCFCE7] p-3 text-[15px] font-black text-[#14532D]">Remarks saved. Print the card to see them.</p>}
+        {sp.error && <p className="rounded-[13px] border-2 border-[#DC2626] bg-[#FEE2E2] p-3 text-[15px] font-black text-[#7F1D1D]">{sp.error}</p>}
+        {exam && section && sheet && (
+          <section className="rounded-[16px] border-2 border-[#14213D] bg-white p-4">
+            <h2 className="text-[20px] font-black text-[#14213D]">Remarks</h2>
+            <p className="text-[14px] font-bold text-[#475569]">Leave blank to use the automatic remark for the grade. A student remark replaces the class remark for that child only.</p>
+            <div className="mt-3 grid gap-4 md:grid-cols-2">
+              <form action={saveResultRemark} className="flex flex-col gap-2">
+                <input type="hidden" name="exam_id" value={exam.id} />
+                <input type="hidden" name="section_id" value={section.id} />
+                <input type="hidden" name="back_to" value={all ? `${base}&all=1` : row ? `${base}&student=${row.student.id}` : base} />
+                <label className="text-[15px] font-black" htmlFor="class-remark">Class remark for {section.className}-{section.name}</label>
+                <textarea id="class-remark" name="remark" defaultValue={classRemark} rows={3} maxLength={300} className="rounded-[12px] border-2 border-[#94A3B8] p-3 text-[15px] font-bold" placeholder="Example: Good effort and steady progress. Continue practicing daily." />
+                <button className="btn-ghost" type="submit">Save class remark</button>
+              </form>
+              {!all && row && (
+                <form action={saveResultRemark} className="flex flex-col gap-2">
+                  <input type="hidden" name="exam_id" value={exam.id} />
+                  <input type="hidden" name="section_id" value={section.id} />
+                  <input type="hidden" name="student_id" value={row.student.id} />
+                  <input type="hidden" name="back_to" value={`${base}&student=${row.student.id}`} />
+                  <label className="text-[15px] font-black" htmlFor="student-remark">Remark for {row.student.full_name}</label>
+                  <textarea id="student-remark" name="remark" defaultValue={remarksByStudent.get(row.student.id) ?? ""} rows={3} maxLength={300} className="rounded-[12px] border-2 border-[#94A3B8] p-3 text-[15px] font-bold" placeholder={row.entered ? remarkFor(row.percent) : "No marks entered yet."} />
+                  <button className="btn-ghost" type="submit">Save student remark</button>
+                </form>
+              )}
+            </div>
+          </section>
+        )}
       </div>
       {exam && section && sheet && shown.length > 0 && (
-        <div id="print-area" className={`flex flex-col gap-4 ${all ? (per2 ? "per2" : "per1") : ""}`}>
+        <div id="print-area" className="flex flex-col gap-4">
           {shown.map((r) => {
             const incomplete = r.entered < sheet.subjects.length;
             const achievement = r.position
               ? `${ordinal(r.position)} position in class of ${sheet.rows.length}${r.position <= 3 ? " — excellent achievement" : ""}`
               : "–";
             return (
-              <ResultIntimationCard key={r.student.id} compact={all && per2} d={{
+              <ResultIntimationCard key={r.student.id} d={{
                 school: brand.name || "Model Science School",
                 campus: brand.campus,
                 logo: brand.logo ?? null,
@@ -139,12 +177,13 @@ export default async function ResultCardPage({ searchParams }: { searchParams: P
                 subjects: sheet.subjects.map((s, i) => ({ name: s.name, max: exam.total_marks, obtained: r.cells[i] })),
                 totalObtained: r.entered ? r.total : null,
                 totalMax: r.outOf,
-                percentText: r.entered ? pct(r.percent, 1) : "–",
+                percentText: r.entered ? `${(r.percent * 100).toFixed(2)}%` : "–",
+                position: r.position ? ordinal(r.position) : "–",
                 grade: r.grade,
                 status: !r.entered ? "–" : incomplete ? "Incomplete" : r.percent >= 0.4 ? "Passed" : "Failed",
                 achievement,
                 attendance: attendance.get(r.student.id) ?? "–",
-                remarks: r.entered ? remarkFor(r.percent) : "No marks entered yet.",
+                remarks: remarksByStudent.get(r.student.id) || classRemark || (r.entered ? remarkFor(r.percent) : "No marks entered yet."),
                 incompleteNote: incomplete ? `Incomplete result: ${r.entered} of ${sheet.subjects.length} subject marks entered. Missing subjects count as 0.` : null,
                 draft: !published,
                 classIncharge: "",
