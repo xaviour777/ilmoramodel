@@ -1,78 +1,30 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { GUIDE_VIDEO, ROLE_VIDEO, TOURS, type Step } from "@/lib/guide";
-import { setupStillOpen } from "@/app/(app)/guide-actions";
+import { TOURS, type Step } from "@/lib/guide";
 
 type Role = keyof typeof TOURS;
-// "-v2" for roles with the new video, so everyone sees it once more
-const KEY = (role: string) => `prinqo-guide-${role}${role in ROLE_VIDEO ? "-v2" : ""}`;
-const read = (k: string) => { try { return localStorage.getItem(k); } catch { return "1"; } };
-const write = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* private mode */ } };
 
-// First visit: a welcome video, then a short tour that points at the real menu items.
-// The ? button brings either back. Seen-state is kept on this device only.
-// loginAt (principal only): the video comes back once after every login until the school setup is done.
-export function Guide({ role, loginAt }: { role: string; loginAt?: string }) {
+// Manual help only: the ? button starts a short tour. Nothing opens on login.
+export function Guide({ role }: { role: string }) {
   const steps = TOURS[role as Role] ?? [];
-  const [mode, setMode] = useState<"off" | "video" | "tour" | "menu">("off");
+  const [mode, setMode] = useState<"off" | "tour" | "menu">("off");
   const [i, setI] = useState(0);
+  const done = useCallback(() => setMode("off"), []);
+  const startTour = () => { setI(0); setMode(steps.length ? "tour" : "off"); };
 
-  useEffect(() => {
-    const k = `prinqo-guide-login-${role}`;
-    if (!read(KEY(role))) { if (loginAt) write(k, loginAt); setMode("video"); return; }
-    if (!loginAt) return;
-    let seen: string | null = loginAt;
-    try { seen = localStorage.getItem(k); } catch { /* private mode: don't ask again */ }
-    if (seen === loginAt) return;
-    write(k, loginAt);
-    let live = true;
-    setupStillOpen().then((open) => { if (live && open) setMode("video"); }).catch(() => {});
-    return () => { live = false; };
-  }, [role, loginAt]);
-  const done = useCallback(() => { write(KEY(role), "1"); setMode("off"); }, [role]);
-  const startTour = () => { setI(0); setMode(steps.length ? "tour" : "off"); write(KEY(role), "1"); };
-
+  if (!steps.length) return null;
   return (
     <>
-      <button type="button" data-guide-help onClick={() => setMode(mode === "menu" ? "off" : "menu")} aria-label="Help: video and tour"
+      <button type="button" data-guide-help onClick={() => setMode(mode === "menu" ? "off" : "menu")} aria-label="Help: take the tour"
         className="fixed bottom-24 left-4 z-40 flex h-12 w-12 items-center justify-center rounded-full bg-white text-xl font-black shadow-[0_6px_18px_rgba(0,0,0,.18)] ring-2 ring-[#e5e7eb] lg:bottom-6">?</button>
       {mode === "menu" && (
         <div className="fixed bottom-40 left-4 z-40 flex w-56 flex-col gap-1 rounded-2xl bg-white p-2 shadow-[0_10px_30px_rgba(0,0,0,.2)] ring-2 ring-[#e5e7eb] lg:bottom-20">
-          <button className="rounded-xl px-3 py-2.5 text-left font-black hover:bg-[#f1f5f9]" onClick={() => setMode("video")}>▶ Watch the video</button>
-          {steps.length > 0 && <button className="rounded-xl px-3 py-2.5 text-left font-black hover:bg-[#f1f5f9]" onClick={startTour}>➜ Take the tour</button>}
+          <button className="rounded-xl px-3 py-2.5 text-left font-black hover:bg-[#f1f5f9]" onClick={startTour}>➜ Take the tour</button>
         </div>
       )}
-      {mode === "video" && <Video src={ROLE_VIDEO[role as Role]} onClose={done} onTour={steps.length ? startTour : undefined} />}
       {mode === "tour" && <Tour steps={steps} i={i} setI={setI} onClose={done} />}
     </>
-  );
-}
-
-function Video({ src, onClose, onTour }: { src?: string; onClose: () => void; onTour?: () => void }) {
-  useEffect(() => {
-    const k = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
-    addEventListener("keydown", k); return () => removeEventListener("keydown", k);
-  }, [onClose]);
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[rgba(15,23,42,.6)] p-4" role="dialog" aria-modal="true" aria-label="Welcome video" onClick={onClose}>
-      <div className="w-full max-w-3xl overflow-hidden rounded-2xl bg-white" onClick={(e) => e.stopPropagation()}>
-        <div className="flex items-center justify-between gap-3 px-4 py-3">
-          <b className="text-[17px]">Welcome! Watch this short guide</b>
-          <button type="button" onClick={onClose} aria-label="Close" className="flex h-10 w-10 items-center justify-center rounded-full text-2xl font-black hover:bg-[#f1f5f9]">×</button>
-        </div>
-        <div className="relative aspect-video bg-black">
-          {src
-            ? <video className="absolute inset-0 h-full w-full" src={src} poster={src.replace(/\.mp4$/, ".jpg")} controls playsInline preload="metadata" title="Guide video" />
-            : <iframe className="absolute inset-0 h-full w-full" src={`https://www.youtube-nocookie.com/embed/${GUIDE_VIDEO}?rel=0`} title="Guide video"
-                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowFullScreen />}
-        </div>
-        <div className="flex flex-wrap justify-end gap-2 px-4 py-3">
-          <button type="button" className="btn-ghost" onClick={onClose}>Close</button>
-          {onTour && <button type="button" className="btn" onClick={onTour}>Show me around</button>}
-        </div>
-      </div>
-    </div>
   );
 }
 

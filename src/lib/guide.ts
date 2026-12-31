@@ -1,12 +1,7 @@
-// First-visit welcome video and step-by-step tour, per role.
-// Replace GUIDE_VIDEO with the school's own YouTube guide (the id after watch?v=),
-// or set NEXT_PUBLIC_GUIDE_VIDEO in Vercel. The default is a placeholder video.
-export const GUIDE_VIDEO = process.env.NEXT_PUBLIC_GUIDE_VIDEO || "aqz-KE-bpKQ";
+// Manual step-by-step tour, per role. Opened only from the ? help button.
 
 type Role = "owner" | "principal" | "accountant" | "teacher" | "parent" | "student";
 
-// Our own guide videos (in public/guide), shown instead of the YouTube one for these roles.
-export const ROLE_VIDEO: Partial<Record<Role, string>> = { principal: "/guide/principal.mp4", owner: "/guide/principal.mp4" };
 
 export type Step = { sel?: string; title: string; body: string };
 
@@ -23,7 +18,7 @@ export const TOURS: Record<Role, Step[]> = {
     { sel: P("/principal/staff"), title: "Staff & pay", body: "Add teachers and press Create login to give them their sign-in." },
     { sel: P("/accounts/messages"), title: "Messages", body: "Fee reminders and WhatsApp to parents, all in one place." },
     { sel: P("/settings"), title: "Settings", body: "School details, AI, extra modules and your own password." },
-    { sel: "[data-guide-help]", title: "Help is here", body: "Press ? to watch the video or take this tour again." },
+    { sel: "[data-guide-help]", title: "Help is here", body: "Press ? to take this tour again." },
   ],
   owner: [],
   accountant: [
