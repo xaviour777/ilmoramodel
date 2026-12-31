@@ -4,23 +4,21 @@ import { fetchAll } from "@/lib/fetch-all";
 import { DEFAULT_BANDS, gradeFor } from "@/lib/report-card";
 import { effectivePapers } from "@/lib/section-exam";
 
-// Examination: the four things Shahid named — Marks Sheet, Test Schedule,
-// Date Sheet, Result Card — as clear solid cards on top of the existing exam
+// Examination: three clear solid cards on top of the existing exam
 // system (exams, exam_sections, exam_papers, marks). No new tables.
-
-// Simple flow: 1 Date Sheet, 2 Marks Sheet, 3 Result Card. Test Schedule last.
+// Simple flow: 1 Date Sheet, 2 Marks Sheet, 3 Result Card.
+// Test Schedule was removed on Shahid order: it had no use.
 export const EXAMINATION = [
   { id: "date-sheet", label: "1. Date Sheet", href: "/principal/exams/date-sheet", color: "#7C3AED", sub: "Choose class and section. Subjects come from the class. Pick dates, print." },
   { id: "marks-sheet", label: "2. Marks Sheet", href: "/principal/exams/marks-sheet", color: "#2563EB", sub: "Choose class and subject. Add every student marks, save, print." },
   { id: "result-card", label: "3. Result Card", href: "/principal/exams/result-card", color: "#16A34A", sub: "Publish one section, print cards, send on WhatsApp." },
-  { id: "test-schedule", label: "Test Schedule", href: "/principal/exams/test-schedule", color: "#F97316", sub: "Coming tests by class, subject and date. Add a test in one form." },
 ] as const;
 
 export function ExaminationCards({ current }: { current?: string }) {
   return (
     <section aria-label="Examination">
       <div className="kick">Examination</div>
-      <div className="mt-2 grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="mt-2 grid grid-cols-1 gap-3 sm:grid-cols-3">
         {EXAMINATION.map((c) => (
           <Link key={c.id} href={c.href} aria-current={c.id === current ? "page" : undefined}
             className="block min-h-[112px] rounded-[16px] p-4 text-white shadow-[0_4px_0_#020617]"

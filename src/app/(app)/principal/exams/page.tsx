@@ -19,7 +19,7 @@ export default async function ExamsPage({ searchParams }: { searchParams: Promis
   const q = (o: Record<string, string | undefined>) => "/principal/exams?" + new URLSearchParams(Object.entries({ ...o }).filter(([, v]) => v) as [string, string][]);
   return (
     <>
-      <PageHead kick="School · Examination" title="Examination" sub="Four simple things. Pick one, or make a new exam.">
+      <PageHead kick="School · Examination" title="Examination" sub="Three simple things: Date Sheet, Marks Sheet, Result Card.">
         <Link href="/principal/exams?new=1#create" className="btn">New exam</Link>
       </PageHead>
       <ExaminationCards />

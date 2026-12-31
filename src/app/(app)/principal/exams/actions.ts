@@ -152,6 +152,7 @@ export async function sendDateSheet(f: FormData) {
   const supabase = await createClient();
   const examId = str(f, "exam_id");
   const onlySection = str(f, "section_id");
+  const onlyClass = str(f, "class_id");
   const papersRes = await supabase.from("exam_papers")
     .select("class_id, section_id, subject_id, paper_date, starts_at, syllabus, subjects(name)")
     .eq("exam_id", examId).order("paper_date");
@@ -169,7 +170,7 @@ export async function sendDateSheet(f: FormData) {
   const publishedSecs = publishRows
     ? new Set(publishRows.filter((r) => r.date_sheet_published_at).map((r) => r.section_id))
     : new Set(exam?.status !== "draft" ? secs.map((x) => x.id) : []);
-  const targetSecs = secs.filter((x) => publishedSecs.has(x.id) && (!onlySection || x.id === onlySection));
+  const targetSecs = secs.filter((x) => publishedSecs.has(x.id) && (!onlySection || x.id === onlySection) && (!onlyClass || x.classId === onlyClass));
   if (!targetSecs.length) back(flowBack(f), onlySection
     ? "Publish this section date sheet first, then send it to its parents."
     : "No section date sheet is published yet. Publish a section first, then send.");
@@ -241,6 +242,7 @@ export async function sendResults(f: FormData) {
   const supabase = await createClient();
   const examId = str(f, "exam_id");
   const onlySection = str(f, "section_id");
+  const onlyClass = str(f, "class_id");
   const [{ data: exam }, { secs: allSecs, kids: allKids }] = await Promise.all([
     supabase.from("exams").select("name, total_marks, status").eq("id", examId).single(),
     examPeople(supabase, examId),
@@ -578,6 +580,202 @@ export async function setSectionDateSheetPublished(f: FormData) {
     await supabase.from("exams").update({ status: "date_sheet" }).eq("id", examId).eq("status", "draft");
   }
   back(to, undefined, publish ? "date-published" : "date-unpublished");
+}
+
+
+// ---------- Smooth date sheet: class first, exam made for you ----------
+// Shahid approved flow: choose Exam (term), Class, Section; subjects
+// auto-pick from the class, add/remove any subject, pick the date (day
+// comes automatically), Save / Print / WhatsApp parents. Saving for any
+// class creates or links the term exam, its sections and its papers —
+// no exam setup first. Existing sheets (Nursery) are only replaced for
+// the exact section saved, or for every section when "All sections same"
+// is chosen on purpose.
+type SmoothSaved = { examId: string; classId: string; sectionId: string; targetSectionIds: string[]; backTo: string };
+
+async function saveSmoothSheet(f: FormData): Promise<SmoothSaved | { error: string; backTo: string }> {
+  const me = await requireRole("principal", "owner", "accountant");
+  const supabase = await createClient();
+  const termId = str(f, "term_id");
+  const classId = str(f, "class_id");
+  const sectionId = str(f, "section_id"); // section id or "all"
+  const backTo = `/principal/exams/date-sheet?term=${termId}&cls=${classId}&section=${sectionId}`;
+  const fail = (error: string) => ({ error, backTo });
+  if (!termId || !classId || !sectionId) return fail("Choose the exam, class and section first. Nothing was saved.");
+
+  const subjectIds = f.getAll("row_subject").map(String);
+  const newNames = f.getAll("row_new").map((x) => String(x).trim());
+  const dates = f.getAll("row_date").map(String);
+  const syllabi = f.getAll("row_syllabus").map((x) => String(x).trim());
+  const rows = subjectIds.map((subject_id, i) => ({
+    subject_id, newName: newNames[i] ?? "", date: dates[i] ?? "", syllabus: syllabi[i] ?? "",
+  })).filter((r) => r.subject_id || r.newName || r.date || r.syllabus);
+  if (!rows.length) return fail("Add at least one subject. Nothing was saved.");
+  for (const r of rows) {
+    if (!r.subject_id || (r.subject_id === "__new" && !r.newName)) return fail("Choose a subject on every line, or remove the empty line. Nothing was saved.");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(r.date)) return fail("Choose a date for every subject. Nothing was saved.");
+  }
+  const seen = new Set<string>();
+  for (const r of rows) {
+    const key = r.subject_id === "__new" ? `new:${r.newName.toLowerCase()}` : r.subject_id;
+    if (seen.has(key)) return fail("One subject is on the sheet twice. Remove one line. Nothing was saved.");
+    seen.add(key);
+  }
+
+  const [{ data: term }, { data: classRow }, { data: classSections }] = await Promise.all([
+    supabase.from("terms").select("id, name").eq("id", termId).maybeSingle(),
+    supabase.from("classes").select("id, name").eq("id", classId).maybeSingle(),
+    supabase.from("sections").select("id, name").eq("class_id", classId).order("name"),
+  ]);
+  if (!term || !classRow) return fail("That exam term or class was not found. Nothing was saved.");
+  const sections = classSections ?? [];
+  if (!sections.length) return fail(`${classRow.name} has no sections yet. Add a section on Classes first. Nothing was saved.`);
+  const targetSections = sectionId === "all" ? sections : sections.filter((s) => s.id === sectionId);
+  if (!targetSections.length) return fail("That section is not in this class. Nothing was saved.");
+
+  // Manual subjects: reuse by name, else create for the campus.
+  for (const r of rows) {
+    if (r.subject_id !== "__new") continue;
+    const { data: have } = await supabase.from("subjects").select("id").ilike("name", r.newName).maybeSingle();
+    if (have) { r.subject_id = have.id; continue; }
+    const { data: made, error } = await supabase.from("subjects")
+      .insert({ campus_id: me.campus_id, name: r.newName }).select("id").single();
+    if (error || !made) return fail(`Subject "${r.newName}" could not be added: ${error?.message ?? "unknown error"}. Nothing was saved.`);
+    r.subject_id = made.id;
+  }
+  if (new Set(rows.map((r) => r.subject_id)).size !== rows.length) {
+    return fail("One subject is on the sheet twice. Remove one line. Nothing was saved.");
+  }
+
+  // Exam for this term: the one already holding this class sheet, else
+  // the term exam that exists, else make it now. Never a second exam
+  // when one is already there, so Nursery marks stay where they are.
+  let examId = str(f, "exam_id");
+  if (examId) {
+    const { data: given } = await supabase.from("exams").select("id, term_id").eq("id", examId).maybeSingle();
+    if (!given || given.term_id !== termId) examId = "";
+  }
+  if (!examId) {
+    const { data: termExams } = await supabase.from("exams")
+      .select("id, starts_on").eq("term_id", termId)
+      .order("starts_on", { ascending: false, nullsFirst: false });
+    const candidates = (termExams ?? []).map((e) => e.id);
+    if (candidates.length) {
+      const { data: classPapers } = await supabase.from("exam_papers")
+        .select("exam_id").eq("class_id", classId).in("exam_id", candidates).limit(1);
+      examId = classPapers?.[0]?.exam_id ?? candidates[0];
+    }
+  }
+  if (!examId) {
+    const { data: scales } = await supabase.from("grading_scales").select("id").limit(1);
+    const { data: made, error } = await supabase.from("exams").insert({
+      campus_id: me.campus_id, term_id: termId, name: `${term.name} Exam`, kind: "term",
+      status: "draft", total_marks: 30, weight_percent: 50,
+      grading_scale_id: scales?.[0]?.id ?? null,
+      starts_on: rows.map((r) => r.date).sort()[0],
+      ends_on: rows.map((r) => r.date).sort().at(-1),
+    }).select("id").single();
+    if (error || !made) return fail(`The exam could not be made: ${error?.message ?? "unknown error"}. Nothing was saved.`);
+    examId = made.id;
+  }
+
+  // Link the target sections to the exam (only the missing ones).
+  const { data: linked } = await supabase.from("exam_sections")
+    .select("section_id").eq("exam_id", examId).in("section_id", targetSections.map((s) => s.id));
+  const linkedIds = new Set((linked ?? []).map((x) => x.section_id));
+  const missingLinks = targetSections.filter((s) => !linkedIds.has(s.id));
+  if (missingLinks.length) {
+    const { error } = await supabase.from("exam_sections")
+      .insert(missingLinks.map((s) => ({ exam_id: examId, section_id: s.id, campus_id: me.campus_id })));
+    if (error) return fail(`Sections could not be linked to the exam: ${error.message}. Nothing was saved.`);
+  }
+
+  const papers = await allPapers(supabase, examId);
+  if (!papers) return fail(MIGRATION_HINT);
+  const scope = sectionId === "all"
+    ? papers.filter((p) => !p.section_id && p.class_id === classId)
+    : papers.filter((p) => p.section_id === sectionId);
+  // Keep paper times already on the sheet; new papers use school exam time.
+  const timeOf = new Map(effectivePapers(papers, sectionId === "all" ? targetSections[0].id : sectionId, classId)
+    .map((p) => [p.subject_id, { starts_at: p.starts_at, ends_at: p.ends_at }]));
+  const wanted = new Set(rows.map((r) => r.subject_id));
+  for (const r of rows) {
+    const t = timeOf.get(r.subject_id);
+    const row = {
+      campus_id: me.campus_id, exam_id: examId, class_id: classId,
+      section_id: sectionId === "all" ? null : sectionId,
+      subject_id: r.subject_id, paper_date: r.date,
+      starts_at: t?.starts_at ?? "08:30", ends_at: t?.ends_at ?? "11:00",
+      syllabus: r.syllabus || null,
+    };
+    const existing = scope.find((p) => p.subject_id === r.subject_id);
+    const { error } = existing
+      ? await supabase.from("exam_papers").update(row).eq("id", existing.id)
+      : await supabase.from("exam_papers").insert(row);
+    if (error) return fail(/section_id|syllabus|column|schema cache/i.test(error.message) ? MIGRATION_HINT : `Date sheet could not be saved: ${error.message}`);
+  }
+  // Subjects removed on screen leave this sheet only.
+  for (const p of scope) {
+    if (wanted.has(p.subject_id)) continue;
+    const { error } = await supabase.from("exam_papers").delete().eq("id", p.id);
+    if (error) return fail(`A removed subject could not be taken off the sheet: ${error.message}`);
+  }
+  if (sectionId === "all") {
+    // All sections same, chosen on purpose: old own-section sheets of
+    // this class go, so every section reads the one shared sheet.
+    const { error } = await supabase.from("exam_papers").delete()
+      .eq("exam_id", examId).eq("class_id", classId).in("section_id", sections.map((s) => s.id));
+    if (error) return fail(`Old section sheets could not be cleared: ${error.message}`);
+  }
+
+  // Instructions print under the sheet.
+  const notes = {
+    date_instructions: str(f, "instructions") || null,
+    date_parent_note: str(f, "parent_note") || null,
+  };
+  const { error: notesError } = await supabase.from("exam_sections").update(notes)
+    .eq("exam_id", examId).in("section_id", targetSections.map((s) => s.id));
+  if (notesError && !/date_instructions|date_parent_note|column|schema cache/i.test(notesError.message)) {
+    return fail(`Sheet saved, but instructions could not be saved: ${notesError.message}`);
+  }
+  if (notesError) return fail(MIGRATION_HINT);
+
+  // Exam dates widen to cover these papers; never shrink over other classes.
+  const { data: examRow } = await supabase.from("exams").select("starts_on, ends_on").eq("id", examId).maybeSingle();
+  const first = rows.map((r) => r.date).sort()[0];
+  const last = rows.map((r) => r.date).sort().at(-1)!;
+  await supabase.from("exams").update({
+    starts_on: examRow?.starts_on && examRow.starts_on < first ? examRow.starts_on : first,
+    ends_on: examRow?.ends_on && examRow.ends_on > last ? examRow.ends_on : last,
+  }).eq("id", examId);
+
+  return { examId, classId, sectionId, targetSectionIds: targetSections.map((s) => s.id), backTo };
+}
+
+export async function saveSmoothDateSheet(f: FormData) {
+  const saved = await saveSmoothSheet(f);
+  if ("error" in saved) back(saved.backTo, saved.error);
+  back(`${saved.backTo}&exam=${saved.examId}`, undefined, "sheet");
+}
+
+// WhatsApp parents: save, publish this sheet, then send to these parents
+// only (this section, or every section of this class when all same).
+export async function saveAndSendDateSheet(f: FormData) {
+  await requireRole("principal", "owner");
+  const saved = await saveSmoothSheet(f);
+  if ("error" in saved) back(saved.backTo, saved.error);
+  const supabase = await createClient();
+  const { error } = await supabase.from("exam_sections")
+    .update({ date_sheet_published_at: new Date().toISOString() })
+    .eq("exam_id", saved.examId).in("section_id", saved.targetSectionIds);
+  if (error) back(saved.backTo, /date_sheet_published|column|schema cache/i.test(error.message) ? MIGRATION_HINT : error.message);
+  await supabase.from("exams").update({ status: "date_sheet" }).eq("id", saved.examId).eq("status", "draft");
+  const send = new FormData();
+  send.set("exam_id", saved.examId);
+  send.set("class_id", saved.classId);
+  if (saved.sectionId !== "all") send.set("section_id", saved.sectionId);
+  send.set("back_to", `${saved.backTo}&exam=${saved.examId}`);
+  await sendDateSheet(send);
 }
 
 // ---------- Import marks from a CSV / pasted list ----------
