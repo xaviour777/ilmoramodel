@@ -9,7 +9,7 @@ import { addStudentSimple, moveStudentSimple, removeStudentSimple, saveAttendanc
 // No health map, no gaps list on this screen.
 type Cls = { id: string; name: string; program: string | null; sort: number };
 type Sec = { id: string; name: string; class_id: string; class_teacher_id: string | null };
-type Stu = { id: string; full_name: string; roll_no: string | null; section_id: string; family_id: string };
+type Stu = { id: string; full_name: string; father_name: string | null; roll_no: string | null; admission_no: string | null; section_id: string; family_id: string };
 
 const COLORS = ["#2563EB", "#7C3AED", "#16A34A", "#F59E0B", "#DB2777", "#0891B2"];
 
@@ -28,7 +28,7 @@ export async function SimpleClasses({ classId, secId, report }: { classId?: stri
 
   const students: Stu[] = [];
   for (let from = 0; ; from += 1000) {
-    const { data } = await supabase.from("students").select("id, full_name, roll_no, section_id, family_id")
+    const { data } = await supabase.from("students").select("id, full_name, father_name, roll_no, admission_no, section_id, family_id")
       .eq("status", "enrolled").order("full_name").range(from, from + 999);
     students.push(...((data ?? []) as Stu[]));
     if ((data ?? []).length < 1000) break;
@@ -52,6 +52,10 @@ export async function SimpleClasses({ classId, secId, report }: { classId?: stri
     const kids = students.filter((s) => s.section_id === chosenSec.id)
       .sort((a, b) => (a.roll_no ?? "").localeCompare(b.roll_no ?? "", undefined, { numeric: true }) || a.full_name.localeCompare(b.full_name));
     const absentKids = kids.filter((s) => attOf.get(s.id) === "absent");
+    const { data: kidFams } = kids.length
+      ? await supabase.from("families").select("id, phone, reminder_phone").in("id", [...new Set(kids.map((s) => s.family_id))])
+      : { data: [] };
+    const phoneOf = new Map((kidFams ?? []).map((f) => [f.id, f.reminder_phone || f.phone]));
     let reportRows: { name: string; status: string }[] = [];
     if (report) {
       const famIds = [...new Set(absentKids.map((s) => s.family_id))];
@@ -106,13 +110,25 @@ export async function SimpleClasses({ classId, secId, report }: { classId?: stri
           <form action={saveAttendanceSimple}>
             <input type="hidden" name="class_id" value={secClass.id} /><input type="hidden" name="section_id" value={chosenSec.id} />
             <div className="flex flex-col">
+              {kids.length > 0 && (
+                <div className="flex flex-wrap items-center gap-2 border-b-2 border-[#CBD5E1] py-2 text-[12px] font-black text-[#475569]">
+                  <span className="w-10">Roll</span><span className="w-24">Reg No</span>
+                  <span className="min-w-[140px] flex-1">Student</span>
+                  <span className="min-w-[120px]">Father</span><span className="min-w-[120px]">Phone / WhatsApp</span>
+                  <span>Today</span>
+                </div>
+              )}
               {kids.map((s) => (
                 <div key={s.id} className="flex flex-wrap items-center gap-2 border-b border-[#E5E7EB] py-2">
                   <span className="w-10 text-[13px] font-bold text-[#64748B]">{s.roll_no ?? "—"}</span>
+                  <span className="w-24 text-[13px] font-bold">{s.admission_no ?? "—"}</span>
                   <b className="min-w-[140px] flex-1 text-[15px]">{s.full_name}</b>
+                  <span className="min-w-[120px] text-[14px]">{s.father_name ?? "—"}</span>
+                  <span className="min-w-[120px] text-[14px]">{phoneOf.get(s.family_id) ?? "No phone"}</span>
                   <input type="hidden" name="student_id" value={s.id} />
-                  <select name={`status_${s.id}`} defaultValue={attOf.get(s.id) === "absent" ? "absent" : "present"} className="input w-auto" aria-label={`Attendance for ${s.full_name}`}>
-                    <option value="present">Present</option><option value="absent">Absent</option>
+                  <select name={`status_${s.id}`} defaultValue={attOf.get(s.id) ?? "present"} className="input w-auto font-bold" aria-label={`Attendance for ${s.full_name}`}>
+                    <option value="present">P · Present</option><option value="absent">A · Absent</option>
+                    <option value="leave">L · Leave</option><option value="late">Late</option>
                   </select>
                 </div>
               ))}

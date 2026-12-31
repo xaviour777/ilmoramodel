@@ -5,6 +5,7 @@ import { pct, shortDate, todayPK } from "@/lib/format";
 import { LiveRefresh } from "@/components/live-refresh";
 import { PageHead, Chips, Empty, Row } from "@/components/ilm";
 import { AcademicsTop } from "@/components/academics-top";
+import { AttendanceSheet, type SheetSearch } from "./sheet";
 import { fetchAll } from "@/lib/fetch-all";
 import { PrintButton } from "@/app/print/paper-check/[id]/print-button";
 
@@ -28,7 +29,7 @@ const LEVELS = [
 const WD = ["", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const WDL = ["", "Mondays", "Tuesdays", "Wednesdays", "Thursdays", "Fridays", "Saturdays"];
 
-type Search = { period?: string; from?: string; to?: string; cls?: string; gender?: string; cmp?: string; sort?: string };
+type Search = { period?: string; from?: string; to?: string; cls?: string; gender?: string; cmp?: string; sort?: string } & SheetSearch;
 type A = { student_id: string; section_id: string; date: string; status: string; marked_at: string; marked_by: string | null; students: { gender: string | null } | null };
 
 const present = (s: string) => s === "present" || s === "late";
@@ -229,6 +230,7 @@ export default async function PrincipalAttendance({ searchParams }: { searchPara
         <a href={`/principal/attendance/export.csv?from=${from}&to=${to}${cls ? `&cls=${cls.id}` : ""}`} className="btn-ghost">Excel</a>
       </PageHead>
       <AcademicsTop current="attendance" />
+      <AttendanceSheet sp={sp} />
 
       {notMarked.length > 0 && (
         <section className="card warm flex flex-row flex-wrap items-start gap-4" style={{ background: "#ffffff", borderColor: "#F97316", boxShadow: "0 4px 0 #F97316" }}>
