@@ -9,9 +9,9 @@ import { examCompleteness } from "@/lib/marks-guard";
 import { PageHead, Empty } from "@/components/ilm";
 import { ResultIntimationCard } from "@/components/result-intimation-card";
 import { AutoPrint, PrintButton } from "@/app/print/paper-check/[id]/print-button";
-import { setExamStatus } from "../../actions";
+import { setExamStatus, unlockExamMarks } from "../../actions";
 import { saveResultRemark } from "../actions";
-import { loadExams, loadSheet, PRINT_AREA_CSS } from "../examination";
+import { ExaminationCards, loadExams, loadSheet, PRINT_AREA_CSS } from "../examination";
 
 type Search = { exam?: string; section?: string; student?: string; all?: string; q?: string; print?: string; saved?: string; error?: string };
 
@@ -51,9 +51,9 @@ export default async function ResultCardPage({ searchParams }: { searchParams: P
   const section = sheet?.section;
   const all = sp.all === "1";
   const row = sheet?.rows.find((r) => r.student.id === sp.student) ?? sheet?.rows[0];
-  const published = exam?.status === "results";
+  const published = !!section?.resultPublishedAt;
   const brand = await printSchool(me.campus_name);
-  const completeness = exam && !published ? await examCompleteness(supabase, exam.id) : null;
+  const completeness = exam && section && !published ? await examCompleteness(supabase, exam.id, section.id) : null;
   const q = (sp.q ?? "").trim().toLowerCase();
   const listed = (sheet?.rows ?? []).filter((r) =>
     !q || r.student.full_name.toLowerCase().includes(q) || String(r.student.roll_no ?? "").toLowerCase().includes(q));
@@ -96,7 +96,8 @@ export default async function ResultCardPage({ searchParams }: { searchParams: P
   const studentBase = row ? `${base}&student=${row.student.id}` : base;
   const savedNote = sp.saved === "remark" ? "Remarks saved. The card below shows them."
     : sp.saved === "marks" ? "Marks saved. Total, percentage, grade and position are updated on the card."
-    : sp.saved === "status" ? "Results published. Marks are now locked."
+    : sp.saved === "status" ? "This section result is published. Its marks are locked. Other sections stay draft."
+    : sp.saved === "unlocked" ? "This section result is unpublished and its marks are unlocked. Other sections did not change."
     : sp.saved ? "Saved." : "";
 
   const cardFor = (r: NonNullable<typeof row>) => {
@@ -171,6 +172,7 @@ export default async function ResultCardPage({ searchParams }: { searchParams: P
         <Link href="/principal/exams" className="btn-ghost">Exam steps</Link>
       </PageHead>
 
+      <div className="no-print"><ExaminationCards current="result-card" /></div>
       <div className="no-print flex flex-col gap-4">
         {!exams.length && <Empty>No exam in this session yet. Make one on the Exam steps page, then result cards show here.</Empty>}
         {savedNote && <p className="rounded-[13px] border-2 border-[#16A34A] bg-[#DCFCE7] p-3 text-[16px] font-black text-[#14532D]">{savedNote}</p>}
@@ -179,9 +181,9 @@ export default async function ResultCardPage({ searchParams }: { searchParams: P
         {exam && (
           <>
             <div className={`rounded-[16px] border-2 p-4 text-[18px] font-black ${published ? "border-[#16A34A] bg-[#DCFCE7] text-[#14532D]" : "border-[#F97316] bg-[#FFF7ED] text-[#7C2D12]"}`}>
-              {exam.name}: {published
-                ? "Status: Published. Marks are locked and parents can see the results."
-                : "Status: Draft, not published yet. Every card is marked DRAFT and marks can still be edited."}
+              {exam.name}{section ? ` · ${section.className}-${section.name}` : ""}: {published
+                ? "This section is Published. Its marks are locked and its parents can see the result. Other sections stay as they are."
+                : "This section is Draft, not published yet. Its cards are marked DRAFT and its marks can still be edited. Publishing it will not publish other sections."}
             </div>
 
             <div className="grid gap-3 md:grid-cols-3">
@@ -189,23 +191,33 @@ export default async function ResultCardPage({ searchParams }: { searchParams: P
                 {published ? (
                   <>
                     <div className={`${bigBtn} bg-[#16A34A]`}>Published, marks locked</div>
-                    <p className="mt-2 text-[15px] font-bold text-[#475569]">To correct a mark, unlock first. Unlocking unpublishes the results.</p>
-                    <Link href={`/principal/exams?term=${exam.term_id}&exam=${exam.id}&step=result`} className="btn-ghost mt-2">Unlock to correct marks</Link>
+                    <p className="mt-2 text-[15px] font-bold text-[#475569]">To correct a mark, unpublish this section first. Other sections do not change.</p>
+                    <form action={unlockExamMarks} className="mt-2 flex flex-col gap-2">
+                      <input type="hidden" name="exam_id" value={exam.id} />
+                      <input type="hidden" name="section_id" value={section?.id ?? ""} />
+                      <input type="hidden" name="back_to" value={all ? `${base}&all=1` : studentBase} />
+                      <label className="flex items-start gap-2 text-[15px] font-bold text-[#7F1D1D]">
+                        <input type="checkbox" name="confirm_unlock" value="1" required className="mt-1 h-5 w-5" />
+                        <span>Unpublish this section and unlock its marks.</span>
+                      </label>
+                      <button className="btn-ghost" type="submit">Unpublish this section</button>
+                    </form>
                   </>
                 ) : (
                   <form action={setExamStatus} className="flex flex-col gap-2">
                     <input type="hidden" name="exam_id" value={exam.id} />
                     <input type="hidden" name="term_id" value={exam.term_id} />
                     <input type="hidden" name="status" value="results" />
+                    <input type="hidden" name="section_id" value={section?.id ?? ""} />
                     <input type="hidden" name="back_to" value={all ? `${base}&all=1` : studentBase} />
-                    <button className={`${bigBtn} bg-[#16A34A]`} type="submit">Publish results</button>
+                    <button className={`${bigBtn} bg-[#16A34A]`} type="submit">Publish this section</button>
                     {completeness && completeness.missing > 0 && (
                       <label className="flex items-start gap-2 rounded-[12px] border-2 border-[#F97316] bg-[#FFF7ED] p-3 text-[15px] font-bold text-[#7C2D12]">
                         <input type="checkbox" name="confirm_incomplete" value="1" required className="mt-1 h-5 w-5" />
-                        <span>{completeness.missing} of {completeness.need} marks are still missing. Publish incomplete results anyway. Missing subjects count as 0.</span>
+                        <span>{completeness.missing} of {completeness.need} marks are still missing in this section. Publish this section incomplete anyway. Missing subjects count as 0.</span>
                       </label>
                     )}
-                    <p className="text-[15px] font-bold text-[#475569]">Publishing locks the marks and parents can see them.</p>
+                    <p className="text-[15px] font-bold text-[#475569]">Only this section publishes. Its marks lock and its parents can see the result.</p>
                   </form>
                 )}
               </div>
@@ -227,7 +239,7 @@ export default async function ResultCardPage({ searchParams }: { searchParams: P
 
               <div className="rounded-[16px] border-2 border-[#14213D] bg-white p-3">
                 <Link href={`/principal/exams/whatsapp?exam=${exam.id}${section ? `&section=${section.id}` : ""}`} className={`${bigBtn} bg-[#0F766E]`}>WhatsApp results</Link>
-                <p className="mt-2 text-[15px] font-bold text-[#475569]">{published ? "Send each parent their own child result. Test one first." : "Publish the results first, then send on WhatsApp."}</p>
+                <p className="mt-2 text-[15px] font-bold text-[#475569]">{published ? "Send this section parents their own child result. Test one first." : "Publish this section first, then send on WhatsApp."}</p>
               </div>
             </div>
           </>
@@ -251,7 +263,7 @@ export default async function ResultCardPage({ searchParams }: { searchParams: P
             <form method="get" action="/principal/exams/result-card" className="flex flex-col gap-2">
               <label className="text-[16px] font-black text-[#14213D]" htmlFor="exam-select">Exam</label>
               <select id="exam-select" name="exam" defaultValue={exam.id} className={selectCls}>
-                {exams.map((e) => <option key={e.id} value={e.id}>{e.name}{e.status === "results" ? " (published)" : " (draft)"}</option>)}
+                {exams.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
               </select>
               <button className="btn-ghost" type="submit">Open this exam</button>
             </form>
@@ -259,7 +271,7 @@ export default async function ResultCardPage({ searchParams }: { searchParams: P
               <input type="hidden" name="exam" value={exam.id} />
               <label className="text-[16px] font-black text-[#14213D]" htmlFor="section-select">Class and section</label>
               <select id="section-select" name="section" defaultValue={section.id} className={selectCls}>
-                {exam.sections.map((s) => <option key={s.id} value={s.id}>{s.className}-{s.name}</option>)}
+                {exam.sections.map((s) => <option key={s.id} value={s.id}>{s.className}-{s.name}{s.resultPublishedAt ? " (published)" : " (draft)"}</option>)}
               </select>
               <button className="btn-ghost" type="submit">Open this class</button>
             </form>
@@ -309,7 +321,7 @@ export default async function ResultCardPage({ searchParams }: { searchParams: P
                   </div>
                   <p className="mt-2 text-[15px] font-bold text-[#475569]">
                     {published
-                      ? "Results are published, so marks cannot be changed. Unlock on the Exam steps page, Publish step, to correct a mark."
+                      ? "This section is published, so its marks cannot be changed. Unpublish this section above to correct a mark."
                       : "Edit marks opens Type marks for this exam and class. Save there and total, percentage, grade and position update here."}
                   </p>
                   <Link href={`/print/report-card/${row.student.id}`} target="_blank" className="btn-ghost mt-2">Full session report card</Link>

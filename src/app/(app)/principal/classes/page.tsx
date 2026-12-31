@@ -68,7 +68,7 @@ function savedText(v: string) {
   if (v.startsWith("copied-")) return `Copied ${v.slice(7)} periods. Check the week, then send it to teachers and confirm so parents and students see it.`;
   if (v.startsWith("filled-")) return `Filled ${v.slice(7)} free periods. Check them, then change any period below.`;
   return ({ full: "No free periods left to fill.", sent: "Sent. Each teacher sees it on their dashboard and can accept it or report a problem.",
-    confirmed: "Confirmed. Parents and students now see the new timetable." } as Record<string, string>)[v] ?? "Saved.";
+    confirmed: "Published. Parents and students now see the new timetable." } as Record<string, string>)[v] ?? "Saved.";
 }
 
 const VIEWS = [
@@ -250,7 +250,7 @@ async function TimetableTab({ sectionId }: { sectionId?: string }) {
           </form>
           {freeCount > 0 && (periods ?? []).length > 0 ? <span className="tagx y">{freeCount} free</span> : (periods ?? []).length > 0 && <span className="tagx g">All filled</span>}
           <span className="flex-1" />
-          <Link href={`/print/timetable?section=${section.id}`} target="_blank" className="btn-ghost" style={{ minHeight: 56, fontSize: 16 }}>Print</Link>
+          <Link href={`/print/timetable?section=${section.id}`} target="_blank" className="btn-ghost" style={{ minHeight: 56, fontSize: 16 }}>Print this section</Link>
         </div>
         {(periods ?? []).length > 0 && (
           <div className="mt-3 flex flex-wrap gap-2.5">
@@ -259,7 +259,8 @@ async function TimetableTab({ sectionId }: { sectionId?: string }) {
               <button className="btn w-full" style={{ minHeight: 64, fontSize: 18 }} type="submit">Fill free periods</button>
             </form>
             <form action={confirmTimetable} className="flex-1">
-              <button className="btn w-full" style={{ minHeight: 64, fontSize: 18, background: "#16A34A" }} type="submit">Publish</button>
+              <input type="hidden" name="section_id" value={section.id} />
+              <button className="btn w-full" style={{ minHeight: 64, fontSize: 18, background: "#16A34A" }} type="submit">Publish this section</button>
             </form>
           </div>
         )}
@@ -275,7 +276,16 @@ async function TimetableTab({ sectionId }: { sectionId?: string }) {
           <div className="mt-3 rounded-[14px] border-2 border-dashed border-[#94A3B8] p-6 text-center text-[18px] font-black text-[#475569]">Tap Set up timetable above first. The grid will appear here.</div>
         ) : (
           <>
-          <p className="muted mt-3 text-[15px] font-bold">Pick a subject and teacher in any box, then tap Set. Or tap Fill free periods and check.</p>
+          <p className="muted mt-3 text-[15px] font-bold">School timing is set once above. Here pick a subject and teacher in any box, then tap Set. Or tap Fill free periods and check. Publish this section when ready; parents and students of this section will see it.</p>
+          <form action={copyTimetable} className="mt-3 flex flex-wrap items-end gap-2 rounded-xl border-2 border-[#CBD5E1] p-3">
+            <input type="hidden" name="section_id" value={section.id} /><input type="hidden" name="mode" value="from" />
+            <label className="field flex-1">Copy timetable from another section
+              <select className="input" name="source_section">
+                {list.filter((x) => x.id !== section.id).map((x) => <option key={x.id} value={x.id}>{x.classes.name}-{x.name}</option>)}
+              </select>
+            </label>
+            <button className="btn-ghost" type="submit">Copy to this section</button>
+          </form>
           <div className="overflow-x-auto">
             <div className="grid min-w-[820px] gap-1.5" style={{ gridTemplateColumns: "86px repeat(5, minmax(138px, 1fr))" }}>
               <div />

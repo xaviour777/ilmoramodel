@@ -2,6 +2,7 @@ import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { fetchAll } from "@/lib/fetch-all";
 import { DEFAULT_BANDS, gradeFor } from "@/lib/report-card";
+import { effectivePapers } from "@/lib/section-exam";
 
 // Examination: the four things Shahid named — Marks Sheet, Test Schedule,
 // Date Sheet, Result Card — as clear solid cards on top of the existing exam
@@ -18,10 +19,10 @@ export function ExaminationCards({ current }: { current?: string }) {
   return (
     <section aria-label="Examination">
       <div className="kick">Examination</div>
-      <div className="mt-2 grid gap-3" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))" }}>
+      <div className="mt-2 grid grid-cols-2 gap-3 lg:grid-cols-4">
         {EXAMINATION.map((c) => (
           <Link key={c.id} href={c.href} aria-current={c.id === current ? "page" : undefined}
-            className="block rounded-[16px] p-4 text-white shadow-[0_4px_0_#020617]"
+            className="block min-h-[112px] rounded-[16px] p-4 text-white shadow-[0_4px_0_#020617]"
             style={{ background: c.color, outline: c.id === current ? "4px solid #14213D" : undefined }}>
             <div className="text-[24px] leading-7 font-black">{c.label}</div>
             <div className="mt-1 text-[14px] leading-5 font-bold">{c.sub}</div>
@@ -44,20 +45,30 @@ export type ExamRow = {
   id: string; name: string; kind: string; status: string; total_marks: number;
   starts_on: string | null; ends_on: string | null; term_id: string;
   bands: { grade: string; min: number }[];
-  sections: { id: string; name: string; class_id: string; className: string; sort: number }[];
+  sections: { id: string; name: string; class_id: string; className: string; sort: number; resultPublishedAt: string | null; dateSheetPublishedAt: string | null; dateInstructions: string | null; dateParentNote: string | null }[];
 };
 
 // Exams of the current session, newest first, with their sections.
 export async function loadExams(supabase: Supabase): Promise<ExamRow[]> {
-  const { data } = await supabase.from("exams")
-    .select("id, name, kind, status, total_marks, starts_on, ends_on, term_id, grading_scales(bands), terms!inner(academic_sessions!inner(is_current)), exam_sections(section_id, sections(id, name, class_id, classes(name, sort)))")
+  const base = "id, name, kind, status, total_marks, starts_on, ends_on, term_id, grading_scales(bands), terms!inner(academic_sessions!inner(is_current)), exam_sections(section_id, ";
+  const tail = "sections(id, name, class_id, classes(name, sort)))";
+  // Section publish columns arrive with migration 20261231000002. Before it
+  // runs, fall back to the whole-exam status so every page still works.
+  let res = await supabase.from("exams")
+    .select(base + "result_published_at, date_sheet_published_at, date_instructions, date_parent_note, " + tail)
     .eq("terms.academic_sessions.is_current", true)
     .order("starts_on", { ascending: false, nullsFirst: false });
+  if (res.error) {
+    res = await supabase.from("exams").select(base + tail)
+      .eq("terms.academic_sessions.is_current", true)
+      .order("starts_on", { ascending: false, nullsFirst: false }) as typeof res;
+  }
+  const data = res.data;
   type Raw = {
     id: string; name: string; kind: string; status: string; total_marks: number;
     starts_on: string | null; ends_on: string | null; term_id: string;
     grading_scales: { bands: { grade: string; min: number }[] } | null;
-    exam_sections: { sections: { id: string; name: string; class_id: string; classes: { name: string; sort: number } } }[];
+    exam_sections: { result_published_at?: string | null; date_sheet_published_at?: string | null; date_instructions?: string | null; date_parent_note?: string | null; sections: { id: string; name: string; class_id: string; classes: { name: string; sort: number } } }[];
   };
   return ((data ?? []) as unknown as Raw[]).map((e) => ({
     id: e.id, name: e.name, kind: e.kind, status: e.status, total_marks: e.total_marks,
@@ -66,6 +77,10 @@ export async function loadExams(supabase: Supabase): Promise<ExamRow[]> {
     sections: (e.exam_sections ?? []).map((x) => ({
       id: x.sections.id, name: x.sections.name, class_id: x.sections.class_id,
       className: x.sections.classes.name, sort: x.sections.classes.sort,
+      resultPublishedAt: x.result_published_at ?? (e.status === "results" ? "published" : null),
+      dateSheetPublishedAt: x.date_sheet_published_at ?? (e.status !== "draft" ? "published" : null),
+      dateInstructions: x.date_instructions ?? null,
+      dateParentNote: x.date_parent_note ?? null,
     })).sort((a, b) => a.sort - b.sort || a.name.localeCompare(b.name)),
   }));
 }
@@ -83,16 +98,19 @@ export type SheetRow = {
 export async function loadSheet(supabase: Supabase, exam: ExamRow, sectionId: string) {
   const section = exam.sections.find((s) => s.id === sectionId) ?? exam.sections[0];
   if (!section) return { section: undefined, subjects: [] as { id: string; name: string }[], rows: [] as SheetRow[] };
-  const [{ data: ss }, { data: papers }, { data: students }, marks] = await Promise.all([
+  const [{ data: ss }, papersRes, { data: students }, marks] = await Promise.all([
     supabase.from("section_subjects").select("subject_id, subjects(name)").eq("section_id", section.id),
-    supabase.from("exam_papers").select("subject_id, subjects(name)").eq("exam_id", exam.id).eq("class_id", section.class_id),
+    supabase.from("exam_papers").select("subject_id, class_id, section_id, subjects(name)").eq("exam_id", exam.id).eq("class_id", section.class_id),
     supabase.from("students").select("id, full_name, father_name, roll_no, admission_no, photo_url").eq("section_id", section.id).eq("status", "enrolled").order("roll_no").order("full_name"),
     fetchAll<{ student_id: string; subject_id: string; obtained: number | null; is_absent: boolean }>((a, b) =>
       supabase.from("marks").select("student_id, subject_id, obtained, is_absent").eq("exam_id", exam.id).order("id").range(a, b) as unknown as PromiseLike<{ data: { student_id: string; subject_id: string; obtained: number | null; is_absent: boolean }[] | null; error: unknown }>),
   ]);
-  type Sub = { subject_id: string; subjects: { name: string } };
+  const papers = papersRes.error
+    ? (await supabase.from("exam_papers").select("subject_id, class_id, subjects(name)").eq("exam_id", exam.id).eq("class_id", section.class_id)).data
+    : papersRes.data;
+  type Sub = { subject_id: string; class_id: string; section_id: string | null; subjects: { name: string } };
   const own = ((ss ?? []) as unknown as Sub[]).map((x) => ({ id: x.subject_id, name: x.subjects.name }));
-  const fromPapers = ((papers ?? []) as unknown as Sub[]).map((x) => ({ id: x.subject_id, name: x.subjects.name }));
+  const fromPapers = effectivePapers(((papers ?? []) as unknown as Sub[]), section.id, section.class_id).map((x) => ({ id: x.subject_id, name: x.subjects.name }));
   const subjects = [...new Map((own.length ? own : fromPapers).map((s) => [s.id, s])).values()]
     .sort((a, b) => a.name.localeCompare(b.name));
   const byKey = new Map(marks.map((m) => [`${m.student_id}|${m.subject_id}`, m]));

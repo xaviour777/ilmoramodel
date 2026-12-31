@@ -3,6 +3,7 @@ import { requireRole } from "@/lib/me";
 import { createClient } from "@/lib/supabase/server";
 import { PageHead, Empty } from "@/components/ilm";
 import { saveOfficeMarks } from "../actions";
+import { effectivePapers, sectionPublishRows } from "@/lib/section-exam";
 
 type Search = { exam?: string; section?: string; subject?: string; student?: string; back_to?: string; saved?: string; error?: string };
 
@@ -20,11 +21,11 @@ export default async function OfficeMarks({ searchParams }: { searchParams: Prom
   const section = secs.find((s) => s.id === sp.section) ?? secs[0];
   const [{ data: ss }, { data: papers }] = await Promise.all([
     supabase.from("section_subjects").select("subject_id, subjects(name), profiles(full_name)").eq("section_id", section?.id ?? ""),
-    supabase.from("exam_papers").select("subject_id, subjects(name)").eq("exam_id", exam.id).eq("class_id", section?.class_id ?? ""),
+    supabase.from("exam_papers").select("subject_id, class_id, section_id, subjects(name)").eq("exam_id", exam.id).eq("class_id", section?.class_id ?? ""),
   ]);
   const subjects = [...new Map([
     ...((ss ?? []) as unknown as { subject_id: string; subjects: { name: string }; profiles: { full_name: string } | null }[]).map((x) => [x.subject_id, { name: x.subjects.name, teacher: x.profiles?.full_name ?? null }] as const),
-    ...((papers ?? []) as unknown as { subject_id: string; subjects: { name: string } }[]).map((x) => [x.subject_id, { name: x.subjects.name, teacher: null }] as const),
+    ...effectivePapers(((papers ?? []) as unknown as { subject_id: string; class_id: string; section_id: string | null; subjects: { name: string } }[]), section?.id ?? "", section?.class_id ?? "").map((x) => [x.subject_id, { name: x.subjects.name, teacher: null }] as const),
   ].reverse()).entries()].sort((a, b) => a[1].name.localeCompare(b[1].name));
   const subject = subjects.find(([id]) => id === sp.subject) ?? subjects[0];
   const [{ data: students }, { data: marks }] = await Promise.all([
@@ -41,7 +42,8 @@ export default async function OfficeMarks({ searchParams }: { searchParams: Prom
   const at = subjects.findIndex(([id]) => id === subject?.[0]);
   const nextSubject = subjects[at + 1];
   const filled = (students ?? []).filter((s) => m.has(s.id)).length;
-  const locked = exam.status === "results";
+  const publishRows = section ? await sectionPublishRows(supabase, exam.id, [section.id]) : null;
+  const locked = publishRows ? !!publishRows[0]?.result_published_at : exam.status === "results";
   const chip = (on: boolean) => `inline-flex min-h-[48px] items-center rounded-xl border-2 px-3 text-[13px] font-extrabold ${on ? "border-[#14213D] bg-[#14213D] text-white" : "border-[#CBD5E1] bg-white"}`;
 
   return (
@@ -68,7 +70,7 @@ export default async function OfficeMarks({ searchParams }: { searchParams: Prom
             <h2 className="h2">{section.classes.name}-{section.name} · {subject[1].name}</h2>
             <span className="muted text-[13px]">{subject[1].teacher ? `Teacher: ${subject[1].teacher} · ` : ""}{filled} of {(students ?? []).length} filled</span>
           </div>
-          {locked && <p className="notice-bad">Results are published, so these marks are locked and cannot be saved here. To correct a mark, a principal must explicitly unlock the exam on the Exams page, Result step — that unpublishes the results first.</p>}
+          {locked && <p className="notice-bad">This section result is published, so its marks are locked and cannot be saved here. To correct a mark, unpublish this section on Result Cards first. Other sections stay editable.</p>}
           <div className="grid gap-x-6" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))" }}>
             {(students ?? []).map((s, i) => {
               const r = m.get(s.id);

@@ -3,6 +3,7 @@ import { requireRole } from "@/lib/me";
 import { createClient } from "@/lib/supabase/server";
 import { mySections, mySubjects } from "@/lib/teacher";
 import { saveMarks } from "../actions";
+import { sectionPublishRows } from "@/lib/section-exam";
 
 type Search = { exam?: string; subject?: string; section?: string; saved?: string; error?: string };
 
@@ -27,7 +28,8 @@ export default async function MarksPage({ searchParams }: { searchParams: Promis
   ]);
   const m = new Map((marks ?? []).map((r: { student_id: string; obtained: number | null; is_absent: boolean; locked: boolean }) => [r.student_id, r]));
   const link = (o: Partial<Search>) => `/teacher/marks?exam=${o.exam ?? exam?.id ?? ""}&section=${o.section ?? section?.id ?? ""}&subject=${o.subject ?? subject?.subject_id ?? ""}`;
-  const published = exam?.status === "results";
+  const publishRows = exam && section ? await sectionPublishRows(supabase, exam.id, [section.id]) : null;
+  const published = publishRows ? !!publishRows[0]?.result_published_at : exam?.status === "results";
   const pillStyle = (on: boolean) => on
     ? { borderColor: "var(--blue-ring)", background: "var(--blue-soft)", color: "var(--blue-ink)" }
     : { borderColor: "var(--line)", background: "#fff" };
@@ -41,7 +43,7 @@ export default async function MarksPage({ searchParams }: { searchParams: Promis
       <section className="card bg-white rounded-2xl border border-[#E2E8F0] border-t-4 border-t-[#DB2777] shadow-sm">
         <div className="flex flex-col gap-3">
           <div className="flex flex-wrap gap-2">{(exams ?? []).map((e) => (
-            <Link key={e.id} href={link({ exam: e.id })} className="inline-flex min-h-[44px] items-center rounded-full border-2 px-3.5 text-[15px] font-extrabold" style={pillStyle(e.id === exam?.id)}>{e.name}{e.status === "results" ? " (published, locked)" : ""}</Link>
+            <Link key={e.id} href={link({ exam: e.id })} className="inline-flex min-h-[44px] items-center rounded-full border-2 px-3.5 text-[15px] font-extrabold" style={pillStyle(e.id === exam?.id)}>{e.name}</Link>
           ))}</div>
           <div className="flex flex-wrap gap-2">{sections.map((s) => (
             <Link key={s.id} href={link({ section: s.id, subject: "" })} className="inline-flex min-h-[44px] items-center rounded-full border-2 px-3.5 text-[15px] font-extrabold" style={pillStyle(s.id === section?.id)}>{s.label}</Link>
@@ -58,7 +60,7 @@ export default async function MarksPage({ searchParams }: { searchParams: Promis
             <input type="hidden" name="subject_id" value={subject.subject_id} />
             <input type="hidden" name="section_id" value={section!.id} />
             <h2 className="h2 text-[22px] leading-tight font-black text-[#14213D]">{exam.name} · {subject.subjects.name} · {section!.label} <span className="muted">out of {exam.total_marks}</span></h2>
-            {published && <div className="notice-bad rounded-2xl border-2 border-[#DC2626] bg-white p-4 text-[16px] font-bold text-[#14213D]">Results are published, so these marks are locked and cannot be changed here. Ask the principal to unlock the exam if a mark is wrong. Unlocking unpublishes the results first.</div>}
+            {published && <div className="notice-bad rounded-2xl border-2 border-[#DC2626] bg-white p-4 text-[16px] font-bold text-[#14213D]">This section result is published, so its marks are locked and cannot be changed here. Ask the principal to unpublish this section if a mark is wrong. Other sections stay editable.</div>}
             {sp.saved && <div className="notice-ok rounded-2xl border-2 border-[#16A34A] bg-white p-4 text-[16px] font-bold text-[#14213D]">Marks saved.</div>}
             {sp.error && <div className="notice-bad rounded-2xl border-2 border-[#DC2626] bg-white p-4 text-[16px] font-bold text-[#14213D]">{sp.error}</div>}
             {(students ?? []).map((s: { id: string; full_name: string; roll_no: string }) => {

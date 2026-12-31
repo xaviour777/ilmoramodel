@@ -12,6 +12,7 @@ import { ensureMonthChallan, firstChallan } from "@/lib/challan";
 import { writeNotice, type NoticeDraft } from "@/lib/notice-writer";
 import { allWeeks } from "@/lib/timetable";
 import { examCompleteness } from "@/lib/marks-guard";
+import { SECTION_SQL, sectionPublishRows } from "@/lib/section-exam";
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 const back = (path: string, error?: string, ok?: string): never => {
@@ -194,6 +195,13 @@ export async function copyTimetable(f: FormData) {
     if (!toDays.length) return back(path, "Tick at least one day to copy onto.");
     rows = mine.filter((x) => x.weekday === from)
       .flatMap((x) => toDays.map((d) => ({ ...x, weekday: d, campus_id: me.campus_id, section_id: section })));
+  } else if (mode === "from") {
+    const source = str(f, "source_section");
+    if (!source || source === section) return back(path, "Pick another section to copy from.");
+    const { data: sourceSlots } = await supabase.from("timetable_slots")
+      .select("weekday, period_id, subject_id, teacher_id").eq("section_id", source);
+    rows = ((sourceSlots ?? []) as Slot[]).map((x) => ({ ...x, campus_id: me.campus_id, section_id: section }));
+    if (!rows.length) return back(path, "That section has no timetable yet. Fill it first, or pick another section.");
   } else {
     const target = str(f, "target_section");
     if (!target || target === section) return back(path, "Pick another section to copy this week to.");
@@ -229,12 +237,13 @@ export async function createExam(f: FormData) {
 }
 
 export async function setExamStatus(f: FormData) {
-  await admin();
+  const me = await admin();
   const supabase = await createClient();
   const id = str(f, "exam_id");
   const status = str(f, "status");
+  const sectionId = str(f, "section_id");
   const backTo = str(f, "back_to");
-  const to = backTo.startsWith("/principal/exams/result-card")
+  const to = backTo.startsWith("/principal/exams/")
     ? backTo
     : `/principal/exams?term=${str(f, "term_id")}&exam=${id}`;
   if (!["draft", "date_sheet", "marks_entry", "results"].includes(status)) back(to, "Unknown exam status. Nothing was changed.");
@@ -242,12 +251,46 @@ export async function setExamStatus(f: FormData) {
   if (readError) back(to, `Could not read this exam, so nothing was changed: ${readError.message}`);
   if (!exam) back(to, "This exam was not found. Nothing was changed.");
   const previous = exam!.status as string;
-  if (previous === "results" && status !== "results") {
-    back(to, "Results are published and marks are locked. Use the explicit unlock on the Result step to unpublish and unlock together. Nothing was changed.");
+
+  // Publish ONE section result. Other sections stay draft and editable.
+  if (status === "results" && sectionId) {
+    const rows = await sectionPublishRows(supabase, id, [sectionId]);
+    if (!rows) back(to, SECTION_SQL);
+    if (!rows!.length) back(to, "This section is not in this exam. Nothing was published.");
+    if (rows![0].result_published_at) back(to, undefined, "status");
+    const { need, have, missing } = await examCompleteness(supabase, id, sectionId);
+    if (need === 0) back(to, "Result was not published: no expected marks were found for this section. Check the subjects first.");
+    if (missing > 0 && str(f, "confirm_incomplete") !== "1") {
+      back(to, `Result was not published: ${missing} of ${need} marks are still missing in this section (${have} entered). Enter them, or tick the confirmation to publish incomplete. Missing subjects count as 0.`);
+    }
+    const { data: kids } = await supabase.from("students").select("id").eq("section_id", sectionId).eq("status", "enrolled");
+    const kidIds = (kids ?? []).map((k) => k.id);
+    const { error: lockError } = kidIds.length
+      ? await supabase.from("marks").update({ locked: true }).eq("exam_id", id).in("student_id", kidIds)
+      : { error: null };
+    if (lockError) back(to, `Result was NOT published: this section marks could not be locked (${lockError.message}). Nothing was published.`);
+    const { error } = await supabase.from("exam_sections")
+      .update({ result_published_at: new Date().toISOString(), result_published_by: me.id })
+      .eq("exam_id", id).eq("section_id", sectionId);
+    if (error) {
+      if (kidIds.length) await supabase.from("marks").update({ locked: false }).eq("exam_id", id).in("student_id", kidIds);
+      back(to, /result_published|column|schema cache/i.test(error.message) ? SECTION_SQL : error.message);
+    }
+    // Whole-exam status becomes results only when every section is published.
+    const all = await sectionPublishRows(supabase, id);
+    if (all?.length && all.every((r) => r.result_published_at)) {
+      await supabase.from("exams").update({ status: "results" }).eq("id", id);
+    } else if (previous === "draft" || previous === "date_sheet") {
+      await supabase.from("exams").update({ status: "marks_entry" }).eq("id", id);
+    }
+    back(to, undefined, "status");
+  }
+
+  if (previous === "results" && status !== "results" && !sectionId) {
+    back(to, "Results are published and marks are locked. Use the explicit unlock to unpublish and unlock together. Nothing was changed.");
   }
   if (status === "results" && previous !== "results") {
-    // No silent "publish anyway": incomplete results need the principal's
-    // explicit confirmation, with the missing count in front of them.
+    // Publish ALL sections (Exam steps page). Incomplete needs explicit tick.
     const { need, have, missing } = await examCompleteness(supabase, id);
     if (need === 0) back(to, "Results were not published: no expected marks were found for this exam. Check the classes and subjects first.");
     if (missing > 0 && str(f, "confirm_incomplete") !== "1") {
@@ -257,30 +300,58 @@ export async function setExamStatus(f: FormData) {
   const { error } = await supabase.from("exams").update({ status }).eq("id", id);
   if (error) back(to, error.message);
   if (status === "results") {
-    // Publishing locks every mark so nothing changes after parents see it.
-    // A lock failure is an error, never ignored: put the exam back to its
-    // previous status so nobody believes results are published and locked.
     const { error: lockError } = await supabase.from("marks").update({ locked: true }).eq("exam_id", id);
     if (lockError) {
       const { error: revertError } = await supabase.from("exams").update({ status: previous }).eq("id", id);
       back(to, revertError
-        ? `Results were published but the marks could NOT be locked (${lockError.message}), and putting the exam back also failed (${revertError.message}). Marks can still change — unlock is not needed, fix this before telling parents.`
+        ? `Results were published but the marks could NOT be locked (${lockError.message}), and putting the exam back also failed (${revertError.message}). Marks can still change — fix this before telling parents.`
         : `Results were NOT published: the marks could not be locked (${lockError.message}). The exam is back to its previous status and no mark was changed.`);
     }
+    // Mark every section published too (ignored before the migration runs).
+    await supabase.from("exam_sections")
+      .update({ result_published_at: new Date().toISOString(), result_published_by: me.id })
+      .eq("exam_id", id).is("result_published_at", null);
+  }
+  if (status === "date_sheet") {
+    await supabase.from("exam_sections")
+      .update({ date_sheet_published_at: new Date().toISOString() })
+      .eq("exam_id", id).is("date_sheet_published_at", null);
   }
   back(to, undefined, "status");
 }
 
-// The only way back from published results: an explicit unlock by a principal.
-// It unpublishes the exam (back to marks entry) at the same time, so parents
-// never see marks changing under a published result. Every mark edited after
-// unlocking is recorded by the marks_log trigger (who, when, old to new).
+// Unpublish ONE section result and unlock only that section marks.
+// Without a section, unlock the whole exam (old behaviour).
 export async function unlockExamMarks(f: FormData) {
   await admin();
   const supabase = await createClient();
   const id = str(f, "exam_id");
-  const to = `/principal/exams?term=${str(f, "term_id")}&exam=${id}&step=result`;
+  const sectionId = str(f, "section_id");
+  const backTo = str(f, "back_to");
+  const to = backTo.startsWith("/principal/exams/")
+    ? backTo
+    : `/principal/exams?term=${str(f, "term_id")}&exam=${id}&step=result`;
   if (str(f, "confirm_unlock") !== "1") back(to, "Tick the confirmation to unlock. Nothing was changed.");
+  if (sectionId) {
+    const rows = await sectionPublishRows(supabase, id, [sectionId]);
+    if (!rows) back(to, SECTION_SQL);
+    if (!rows![0]?.result_published_at) back(to, "This section result is not published. Nothing was changed.");
+    const { data: kids } = await supabase.from("students").select("id").eq("section_id", sectionId).eq("status", "enrolled");
+    const kidIds = (kids ?? []).map((k) => k.id);
+    const { error: unlockError } = kidIds.length
+      ? await supabase.from("marks").update({ locked: false }).eq("exam_id", id).in("student_id", kidIds)
+      : { error: null };
+    if (unlockError) back(to, `Marks were NOT unlocked: ${unlockError.message}. This section stays published.`);
+    const { error } = await supabase.from("exam_sections")
+      .update({ result_published_at: null, result_published_by: null })
+      .eq("exam_id", id).eq("section_id", sectionId);
+    if (error) {
+      if (kidIds.length) await supabase.from("marks").update({ locked: true }).eq("exam_id", id).in("student_id", kidIds);
+      back(to, error.message);
+    }
+    await supabase.from("exams").update({ status: "marks_entry" }).eq("id", id).eq("status", "results");
+    back(to, undefined, "unlocked");
+  }
   const { data: exam, error: readError } = await supabase.from("exams").select("status").eq("id", id).maybeSingle();
   if (readError) back(to, `Could not read this exam, so nothing was changed: ${readError.message}`);
   if (!exam) back(to, "This exam was not found. Nothing was changed.");
@@ -294,6 +365,8 @@ export async function unlockExamMarks(f: FormData) {
       ? `Marks were unlocked but the exam could not be moved back to marks entry (${statusError.message}), and re-locking also failed (${relockError.message}). Results still show as published while marks are unlocked — publish again to re-lock before telling parents.`
       : `Marks were NOT unlocked: the exam could not be moved back to marks entry (${statusError.message}), so the marks were locked again. Results stay published.`);
   }
+  await supabase.from("exam_sections")
+    .update({ result_published_at: null, result_published_by: null }).eq("exam_id", id);
   back(to, undefined, "unlocked");
 }
 
@@ -301,12 +374,21 @@ export async function addPaper(f: FormData) {
   const me = await admin();
   const supabase = await createClient();
   const exam = str(f, "exam_id");
-  const { error } = await supabase.from("exam_papers").upsert({
+  const sectionId = str(f, "section_id") || null;
+  const row = {
     campus_id: me.campus_id, exam_id: exam, class_id: str(f, "class_id"), subject_id: str(f, "subject_id"),
     paper_date: str(f, "paper_date"), starts_at: str(f, "starts_at") || null, ends_at: str(f, "ends_at") || null,
     invigilator_id: str(f, "invigilator_id") || null,
-  }, { onConflict: "exam_id,class_id,subject_id" });
-  back(`/principal/exams?term=${str(f, "term_id")}&exam=${exam}`, error?.message, "paper");
+    ...(sectionId ? { section_id: sectionId } : {}),
+  };
+  let find = supabase.from("exam_papers").select("id").eq("exam_id", exam).eq("subject_id", row.subject_id);
+  find = sectionId ? find.eq("section_id", sectionId) : find.eq("class_id", row.class_id).is("section_id", null);
+  const { data: existing } = await find.maybeSingle();
+  const { error } = existing
+    ? await supabase.from("exam_papers").update(row).eq("id", existing.id)
+    : await supabase.from("exam_papers").insert(row);
+  back(str(f, "back_to").startsWith("/principal/exams/") ? str(f, "back_to") : `/principal/exams?term=${str(f, "term_id")}&exam=${exam}`,
+    error && /section_id|column|schema cache/i.test(error.message) ? SECTION_SQL : error?.message, "paper");
 }
 
 // ---------- Staff, leave and substitutes ----------
@@ -642,11 +724,19 @@ export async function sendTimetableForReview(f: FormData) {
 }
 
 // Saves every section's week as parents and students will see it, and closes the review.
-export async function confirmTimetable() {
+export async function confirmTimetable(f?: FormData) {
   const me = await admin();
   const supabase = await createClient();
-  const path = "/principal/classes?tab=timetable&view=review";
-  const [{ data: sections }, weeks] = await Promise.all([supabase.from("sections").select("id"), allWeeks(supabase)]);
+  const onlySection = f ? str(f, "section_id") : "";
+  const path = onlySection
+    ? `/principal/classes?tab=timetable&section=${onlySection}`
+    : "/principal/classes?tab=timetable&view=review";
+  const [{ data: sections }, weeks] = await Promise.all([
+    onlySection
+      ? supabase.from("sections").select("id").eq("id", onlySection)
+      : supabase.from("sections").select("id"),
+    allWeeks(supabase),
+  ]);
   const now = new Date().toISOString();
   const rows = (sections ?? []).map((s) => ({ section_id: s.id, campus_id: me.campus_id, grid: weeks.get(s.id) ?? [], confirmed_at: now }));
   for (let i = 0; i < rows.length; i += 200) {
@@ -656,9 +746,14 @@ export async function confirmTimetable() {
   const { data: open } = await supabase.from("timetable_rounds").select("id").eq("status", "review").maybeSingle();
   if (open) await supabase.from("timetable_rounds").update({ status: "confirmed", confirmed_by: me.id, confirmed_at: now }).eq("id", open.id);
   else await supabase.from("timetable_rounds").insert({ campus_id: me.campus_id, status: "confirmed", sent_by: me.id, confirmed_by: me.id, confirmed_at: now });
-  await supabase.from("notices").insert({
-    campus_id: me.campus_id, audience: "everyone", created_by: me.id, title: "New timetable",
-    body: "The timetable is updated. Parents and students can see each day's periods and teachers in the app.",
-  });
+  await supabase.from("notices").insert(onlySection
+    ? {
+        campus_id: me.campus_id, audience: "section", section_id: onlySection, created_by: me.id, title: "New timetable",
+        body: "Your class timetable is updated. Parents and students can see each day's periods and teachers in the app.",
+      }
+    : {
+        campus_id: me.campus_id, audience: "everyone", created_by: me.id, title: "New timetable",
+        body: "The timetable is updated. Parents and students can see each day's periods and teachers in the app.",
+      });
   back(path, undefined, "confirmed");
 }

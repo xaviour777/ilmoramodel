@@ -27,7 +27,7 @@ export default async function WhatsAppResultPage({ searchParams }: { searchParam
   const exam = exams.find((e) => e.id === sp.exam) ?? exams[0];
   const sheet = exam ? await loadSheet(supabase, exam, sp.section ?? "") : null;
   const section = sheet?.section;
-  const published = exam?.status === "results";
+  const published = !!section?.resultPublishedAt;
 
   const { data: kids } = section
     ? await supabase.from("students").select("id, family_id").eq("section_id", section.id).eq("status", "enrolled")
@@ -65,8 +65,8 @@ export default async function WhatsAppResultPage({ searchParams }: { searchParam
           <>
             {!published && (
               <div className="notice-bad">
-                {exam.name} results are not published yet, so no result message can go out.
-                Finish the tally check, publish from the Exam steps page, Result step, then come back here.
+                {section.className}-{section.name} result is not published yet, so no result message can go out for this section.
+                Publish this section on Result Cards, then come back here. Other sections do not need to publish.
               </div>
             )}
             <section className="card" style={{ borderTop: "8px solid #16A34A" }}>
@@ -119,21 +119,21 @@ export default async function WhatsAppResultPage({ searchParams }: { searchParam
             </section>
 
             <section className="card" style={{ borderTop: "8px solid #DC2626" }}>
-              <h2 className="h2">2. Send to all families of this exam</h2>
+              <h2 className="h2">2. Send to all families of this section</h2>
               <p className="mt-1 text-[16px] font-bold text-[#334155]">
-                This sends {exam.name} results to every family in every class of this exam
-                ({exam.sections.length} class-sections), not only {section.className}-{section.name}.
-                Each family gets only their own children. Do the test message above first.
+                This sends {exam.name} results only to families of {section.className}-{section.name}.
+                Other sections are not sent. Each family gets only their own children. Do the test message above first.
               </p>
               <form action={sendResults} className="mt-3 flex flex-col gap-3">
                 <input type="hidden" name="exam_id" value={exam.id} />
+                <input type="hidden" name="section_id" value={section.id} />
                 <input type="hidden" name="back_to" value={`/principal/exams/whatsapp?exam=${exam.id}&section=${section.id}`} />
                 <label className="flex items-start gap-2.5 text-[16px] font-black text-[#14213D]">
                   <input type="checkbox" required className="mt-1 h-5 w-5" />
-                  <span>I tested one message and I approve sending {exam.name} results to all families of this exam now.</span>
+                  <span>I tested one message and I approve sending {exam.name} results to all families of {section.className}-{section.name} now.</span>
                 </label>
                 <button className="btn self-start" type="submit" disabled={!published} style={{ background: "#DC2626" }}>
-                  Send results to all families
+                  Send to this section families
                 </button>
               </form>
             </section>
