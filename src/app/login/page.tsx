@@ -35,6 +35,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
           <div className="notice-bad rounded-2xl p-4 text-base font-bold">
             {error === "no-profile" ? "This login isn't linked to anyone at a school yet."
               : error === "trial-ended" ? `Your school's free trial has ended. Your data is safe; contact Prinqo${brand?.support_email ? ` or ${brand.support_email}` : ""} to continue.`
+              : error === "billing-ended" ? `Your school's Paid plan month has ended. Your data is safe; contact Prinqo${brand?.support_email ? ` or ${brand.support_email}` : ""} to renew.`
               : error === "school-suspended" ? "Your school's account is paused. Your data is safe; contact Prinqo to turn it back on."
               : error === "wrong-school" ? `This login belongs to another school. Use your own school's address${brand ? `, not ${brand.name}'s` : ""}.` : error}
           </div>
@@ -47,7 +48,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
         </label>
         <button className="btn min-h-14 px-6 text-lg font-black" type="submit" style={{ background: brand ? color : "#C8102E", boxShadow: `0 4px 0 ${shade(brand ? color : "#C8102E")}` }}>Sign in</button>
         {brand && <p className="text-center text-base font-semibold text-[#475569]">New parent or student? <a href="/register" className="font-black underline" style={{ color }}>Ask for a login</a></p>}
-        {["wrong-school", "trial-ended", "school-suspended"].includes(error ?? "") && <button formAction={signOut} formNoValidate className="min-h-12 text-base font-black text-[#475569] underline" type="submit">Sign out of the other school</button>}
+        {["wrong-school", "trial-ended", "billing-ended", "school-suspended"].includes(error ?? "") && <button formAction={signOut} formNoValidate className="min-h-12 text-base font-black text-[#475569] underline" type="submit">Sign out of the other school</button>}
       </form>
       {brand ? (
         brand.support_email && <p className="text-center text-base font-semibold text-white/85">Trouble signing in? Write to <a className="font-black text-white underline" href={`mailto:${brand.support_email}`}>{brand.support_email}</a></p>

@@ -39,6 +39,13 @@ export const getMe = cache(async function getMe(): Promise<Me> {
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Karachi" }).format(new Date());
   if (sch?.status === "suspended") redirect("/login?error=school-suspended");
   if (sch?.status === "trial" && sch.trial_ends_on && sch.trial_ends_on < today) redirect("/login?error=trial-ended");
+  // Paid plan: blocked again only after the paid-until date. A separate query so
+  // the app keeps working before the billing migration has been run.
+  if (sch?.status === "active" && campus?.school_id) {
+    const { data: bill } = await supabase.from("schools").select("paid_until").eq("id", campus.school_id).maybeSingle();
+    const paidUntil = (bill as { paid_until?: string | null } | null)?.paid_until;
+    if (paidUntil && paidUntil < today) redirect("/login?error=billing-ended");
+  }
   // on a school's own domain, only that school's people may use the app
   const brand = await getBranding();
   if (brand && campus?.school_id !== brand.id) redirect("/login?error=wrong-school");
