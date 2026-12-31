@@ -17,13 +17,15 @@ export function ReportCardSheet({ c, school, campus, session, section, classTeac
   const term = c.exams.some((e) => /final/i.test(e.name)) ? "Final Term"
     : c.exams.some((e) => /second|mid/i.test(e.name)) ? "Mid Term"
     : c.exams.some((e) => /first/i.test(e.name)) ? "First Term" : "Final Term";
+  // Automatic remark by overall grade: A+ 90+, A 80+, B 70+, C 60+, D 50+, E 40+, F below 40.
   const remarks = !c.entered ? "No published results yet this session."
-    : c.percent >= 0.9 ? "Good effort and steady progress. Continue practicing daily."
-    : c.percent >= 0.8 ? "Very good work. Keep it up and aim higher."
-    : c.percent >= 0.7 ? "Good work. More practice will bring a higher grade."
-    : c.percent >= 0.6 ? "Fair progress. Regular practice is needed."
-    : c.percent >= 0.5 ? "Needs more effort and daily practice."
-    : "Needs serious attention. Please meet the class teacher.";
+    : c.percent >= 0.9 ? "Outstanding performance! Keep up the exceptional dedication and hard work."
+    : c.percent >= 0.8 ? "Excellent work and consistent effort. Keep aiming even higher."
+    : c.percent >= 0.7 ? "Good effort and steady progress. With a little more focus, can achieve top grades."
+    : c.percent >= 0.6 ? "Satisfactory performance. Needs regular revision and more concentration in class."
+    : c.percent >= 0.5 ? "Needs improvement. Daily practice and extra attention at home are recommended."
+    : c.percent >= 0.4 ? "Below expectations. Requires serious effort, regular study habits, and guidance."
+    : "Unsatisfactory performance. Immediate attention and a parent-teacher meeting are required.";
   return (
     <div className="sheet mx-auto mb-6" style={{ width: "210mm", maxWidth: "100%", padding: "10mm", boxSizing: "border-box" }}>
       <ResultIntimationCard d={{
