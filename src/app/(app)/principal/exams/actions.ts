@@ -753,7 +753,7 @@ async function saveSmoothSheet(f: FormData): Promise<SmoothSaved | { error: stri
 
 export async function saveSmoothDateSheet(f: FormData) {
   const saved = await saveSmoothSheet(f);
-  if ("error" in saved) back(saved.backTo, saved.error);
+  if ("error" in saved) return back(saved.backTo, saved.error);
   back(`${saved.backTo}&exam=${saved.examId}`, undefined, "sheet");
 }
 
@@ -762,7 +762,7 @@ export async function saveSmoothDateSheet(f: FormData) {
 export async function saveAndSendDateSheet(f: FormData) {
   await requireRole("principal", "owner");
   const saved = await saveSmoothSheet(f);
-  if ("error" in saved) back(saved.backTo, saved.error);
+  if ("error" in saved) return back(saved.backTo, saved.error);
   const supabase = await createClient();
   const { error } = await supabase.from("exam_sections")
     .update({ date_sheet_published_at: new Date().toISOString() })
