@@ -55,12 +55,10 @@ export async function loadExams(supabase: Supabase): Promise<ExamRow[]> {
   // runs, fall back to the whole-exam status so every page still works.
   let res = await supabase.from("exams")
     .select(base + "result_published_at, date_sheet_published_at, date_instructions, date_parent_note, " + tail)
-    .eq("terms.academic_sessions.is_current", true)
     .order("starts_on", { ascending: false, nullsFirst: false });
   if (res.error) {
     res = await supabase.from("exams").select(base + tail)
-      .eq("terms.academic_sessions.is_current", true)
-      .order("starts_on", { ascending: false, nullsFirst: false }) as typeof res;
+        .order("starts_on", { ascending: false, nullsFirst: false }) as typeof res;
   }
   const data = res.data;
   type Raw = {

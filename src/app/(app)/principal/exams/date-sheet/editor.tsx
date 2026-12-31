@@ -22,7 +22,9 @@ const dayName = (d: string) =>
 // dropdown opens that sheet at once. Subjects auto-pick from the class,
 // any subject can be added or removed, day comes from the date.
 export function DateSheetEditor(props: {
-  terms: Opt[];
+  terms: (Opt & { year: number })[];
+  exams: { id: string; name: string; termId: string; year: number }[];
+  years: number[];
   classes: Opt[];
   sections: Opt[];
   subjects: Opt[];
@@ -40,8 +42,15 @@ export function DateSheetEditor(props: {
   const [rows, setRows] = useState<(SheetRow & { key: number; newName: string })[]>(
     props.rows.map((r, i) => ({ ...r, key: i, newName: "" })),
   );
-  const go = (term: string, cls: string, section: string) =>
-    router.push(`/principal/exams/date-sheet?term=${term}&cls=${cls}&section=${section}`);
+  const [newTest, setNewTest] = useState(false);
+  const [newName, setNewName] = useState("");
+  const [newYear, setNewYear] = useState(props.years[0] ?? new Date().getFullYear());
+  const [newTerm, setNewTerm] = useState(props.termId);
+  const go = (term: string, cls: string, section: string, exam = props.examId) =>
+    router.push(`/principal/exams/date-sheet?term=${term}&cls=${cls}&section=${section}${exam ? `&exam=${exam}` : ""}`);
+  const examValue = newTest ? "__new" : props.examId || `term:${props.termId}`;
+  const withYear = (name: string, year: number) =>
+    new RegExp(`\\b${year}\\b`).test(name) ? name : `${name} ${year}`;
   const set = (key: number, patch: Partial<SheetRow & { newName: string }>) =>
     setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)));
   const addRow = () => {
@@ -54,18 +63,36 @@ export function DateSheetEditor(props: {
 
   return (
     <form action={saveSmoothDateSheet} className="flex flex-col gap-4">
-      <input type="hidden" name="term_id" value={props.termId} />
+      <input type="hidden" name="term_id" value={newTest ? newTerm : props.termId} />
       <input type="hidden" name="class_id" value={props.classId} />
       <input type="hidden" name="section_id" value={props.sectionId} />
-      <input type="hidden" name="exam_id" value={props.examId} />
+      <input type="hidden" name="exam_id" value={newTest ? "" : props.examId} />
+      <input type="hidden" name="exam_name" value={newTest ? newName : ""} />
+      <input type="hidden" name="exam_year" value={newTest ? newYear : ""} />
 
       <section className="grid gap-3 md:grid-cols-3">
         <label className="flex flex-col gap-1 text-[15px] font-black text-[#14213D]">Exam
-          <select aria-label="Exam" className={selectCls} value={props.termId}
-            onChange={(e) => go(e.target.value, props.classId, props.sectionId)}>
-            {props.terms.map((t) => (
-              <option key={t.id} value={t.id}>{/exam$/i.test(t.name) ? t.name : `${t.name} Exam`}</option>
+          <select aria-label="Exam" className={selectCls} value={examValue}
+            onChange={(e) => {
+              const v = e.target.value;
+              if (v === "__new") { setNewTest(true); return; }
+              setNewTest(false);
+              if (v.startsWith("term:")) go(v.slice(5), props.classId, props.sectionId, "");
+              else {
+                const ex = props.exams.find((x) => x.id === v);
+                go(ex?.termId ?? props.termId, props.classId, props.sectionId, v);
+              }
+            }}>
+            {props.terms.map((t) => {
+              const ex = props.exams.find((x) => x.termId === t.id && /exam/i.test(x.name));
+              return ex
+                ? <option key={t.id} value={ex.id}>{withYear(ex.name, ex.year)}</option>
+                : <option key={t.id} value={`term:${t.id}`}>{withYear(/exam$/i.test(t.name) ? t.name : `${t.name} Exam`, t.year)}</option>;
+            })}
+            {props.exams.filter((x) => !/exam/i.test(x.name)).map((x) => (
+              <option key={x.id} value={x.id}>{withYear(x.name, x.year)}</option>
             ))}
+            <option value="__new">+ New test / exam (write name)</option>
           </select>
         </label>
         <label className="flex flex-col gap-1 text-[15px] font-black text-[#14213D]">Class
@@ -82,6 +109,31 @@ export function DateSheetEditor(props: {
           </select>
         </label>
       </section>
+
+      {newTest && (
+        <section className="grid gap-3 rounded-[16px] border-2 border-[#7C3AED] bg-[#F5F3FF] p-4 md:grid-cols-3">
+          <label className="flex flex-col gap-1 text-[15px] font-black text-[#14213D]">Test / exam name
+            <input aria-label="Test name" className={inputCls} placeholder="Monthly Test September"
+              value={newName} onChange={(e) => setNewName(e.target.value)} />
+          </label>
+          <label className="flex flex-col gap-1 text-[15px] font-black text-[#14213D]">Year
+            <select aria-label="Year" className={selectCls} value={newYear}
+              onChange={(e) => setNewYear(Number(e.target.value))}>
+              {props.years.map((y) => <option key={y} value={y}>{y}</option>)}
+            </select>
+          </label>
+          <label className="flex flex-col gap-1 text-[15px] font-black text-[#14213D]">Term
+            <select aria-label="Term" className={selectCls} value={newTerm}
+              onChange={(e) => setNewTerm(e.target.value)}>
+              {props.terms.filter((t, i, a) => a.findIndex((x) => x.name === t.name) === i)
+                .map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+            </select>
+          </label>
+          <p className="text-[14px] font-bold text-[#475569] md:col-span-3">
+            Saving makes this test with the year in its name, for example Monthly Test September {newYear}. Next year can be picked here too.
+          </p>
+        </section>
+      )}
 
       <section className="rounded-[16px] border-2 border-[#14213D] bg-white p-4">
         <div className="mb-2 hidden grid-cols-[1.2fr_1fr_1.4fr_48px] gap-2 text-[13px] font-black text-[#475569] md:grid">
@@ -158,7 +210,7 @@ export function DateSheetEditor(props: {
           </button>
         </div>
         <p className="mt-2 text-[14px] font-bold text-[#475569]">
-          WhatsApp saves and publishes this sheet, then sends it to these parents only.
+          WhatsApp saves and publishes this sheet, then shows how many parents will get it. Nothing sends until you tap Send there.
         </p>
       </section>
     </form>
