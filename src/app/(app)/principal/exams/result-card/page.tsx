@@ -263,6 +263,15 @@ export default async function ResultCardPage({ searchParams }: { searchParams: P
                 <p className="mt-2 text-[15px] font-bold text-[#475569]">{published ? "Send this section parents their own child result. Test one first." : "Publish this section first, then send on WhatsApp."}</p>
               </div>
             </div>
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Link href={`/principal/exams/admit-cards?exam=${exam.id}${section ? `&section=${section.id}` : ""}`} className={`${bigBtn} bg-[#C2410C]`}>
+                Admit Cards{section ? ` — ${section.className}-${section.name} or all` : ""}
+              </Link>
+              <Link href={`/principal/exams/result-report?exam=${exam.id}${section ? `&section=${section.id}` : ""}`} className={`${bigBtn} bg-[#0F766E]`}>
+                Result Report{section ? ` — ${section.className}-${section.name} pass %` : ""}
+              </Link>
+            </div>
           </>
         )}
       </div>

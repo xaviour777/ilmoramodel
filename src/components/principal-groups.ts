@@ -12,6 +12,7 @@ export const PRINCIPAL_GROUPS: PGroup[] = [
     { id: "att", href: "/principal/attendance", label: "Attendance", tile: "t-o", icon: "att" },
     { id: "fees", href: "/accounts", label: "Fee", tile: "t-o", icon: "fees" },
     { id: "timetable", href: "/principal/classes?tab=timetable", label: "Timetable", tile: "t-v", icon: "att" },
+    { id: "homework", href: "/principal/homework", label: "Homework & Syllabus", tile: "t-g", icon: "classes", also: ["/teacher/homework", "/teacher/plans"] },
     { id: "exams", href: "/principal/exams", label: "Examination", tile: "t-v", icon: "exams", also: ["/teacher/paper-check", "/teacher/tutor-report"] },
   ] },
   { label: "Students", color: "#0284C7", items: [

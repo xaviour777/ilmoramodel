@@ -25,3 +25,19 @@ export async function whatsappAbsentDay(f: FormData) {
   await deliverQueued(supabase, 60, me.campus_id);
   redirect(`${back}&report=1`);
 }
+
+// Student leave: principal or Admin approves or rejects a parent/student
+// request. Approving writes 'leave' (L) into attendance for those days
+// (decide_student_leave in SQL 20261231000005); rejecting changes nothing.
+export async function decideStudentLeave(f: FormData) {
+  await requireRole("principal", "owner", "accountant");
+  const supabase = await createClient();
+  const status = str(f, "status");
+  if (status !== "approved" && status !== "rejected") {
+    redirect(`/principal/attendance?error=${encodeURIComponent("Choose approve or reject.")}#leave`);
+  }
+  const { error } = await supabase.rpc("decide_student_leave", { p_id: str(f, "leave_id"), p_status: status });
+  if (error) redirect(`/principal/attendance?error=${encodeURIComponent(error.message)}#leave`);
+  revalidatePath("/principal/attendance");
+  redirect(`/principal/attendance?saved=leave-${status}#leave`);
+}

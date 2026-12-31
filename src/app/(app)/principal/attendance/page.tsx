@@ -6,6 +6,7 @@ import { LiveRefresh } from "@/components/live-refresh";
 import { PageHead, Chips, Empty, Row } from "@/components/ilm";
 import { AcademicsTop } from "@/components/academics-top";
 import { AttendanceSheet, type SheetSearch } from "./sheet";
+import { decideStudentLeave } from "./actions";
 import { fetchAll } from "@/lib/fetch-all";
 import { PrintButton } from "@/app/print/paper-check/[id]/print-button";
 
@@ -36,7 +37,7 @@ const present = (s: string) => s === "present" || s === "late";
 const rate = (rows: { status: string }[]) => (rows.length ? rows.filter((r) => present(r.status)).length / rows.length : null);
 
 export default async function PrincipalAttendance({ searchParams }: { searchParams: Promise<Search> }) {
-  const me = await requireRole("principal", "owner");
+  const me = await requireRole("principal", "owner", "accountant");
   const sp = await searchParams;
   const supabase = await createClient();
   const today = todayPK();
@@ -221,6 +222,23 @@ export default async function PrincipalAttendance({ searchParams }: { searchPara
   const wa = (phone: string | null | undefined, text: string) => phone ? `https://wa.me/${phone.replace(/\D/g, "").replace(/^0/, "92")}?text=${encodeURIComponent(text)}` : null;
   const empty = now.length === 0;
 
+  // Student leave requests from parents/students, waiting for approval.
+  const { data: leaveRows, error: leaveError } = await supabase.from("student_leave")
+    .select("id, student_id, section_id, from_on, to_on, reason, status, created_at")
+    .order("created_at", { ascending: false }).limit(60);
+  const leaveList = leaveRows ?? [];
+  const pendingLeave = leaveList.filter((l) => l.status === "pending");
+  const decidedLeave = leaveList.filter((l) => l.status !== "pending").slice(0, 8);
+  const leaveStudentIds = [...new Set(leaveList.map((l) => l.student_id))];
+  const { data: leaveStudents } = leaveStudentIds.length
+    ? await supabase.from("students").select("id, full_name, roll_no").in("id", leaveStudentIds)
+    : { data: [] };
+  const leaveName = new Map((leaveStudents ?? []).map((s) => [s.id, s]));
+  const leaveSecLabel = (id: string | null) => {
+    const s = id ? secById.get(id) : undefined;
+    return s ? `${s.classes.name}-${s.name}` : "";
+  };
+
   return (
     <>
       <PageHead kick="Daily" title="Attendance" sub="Teachers mark it in their app. Here you see who is coming, who is slipping and what to do about it.">
@@ -230,6 +248,52 @@ export default async function PrincipalAttendance({ searchParams }: { searchPara
         <a href={`/principal/attendance/export.csv?from=${from}&to=${to}${cls ? `&cls=${cls.id}` : ""}`} className="btn-ghost">Excel</a>
       </PageHead>
       <AcademicsTop current="attendance" />
+
+      <section id="leave" className="card scroll-mt-6" style={{ borderTop: "8px solid #7C3AED" }}>
+        <h2 className="h2">Student Leave{pendingLeave.length ? ` (${pendingLeave.length} waiting)` : ""}</h2>
+        <p className="muted text-[13px]">Parents and students ask from their app. Approve and those days become <b>L</b> in attendance. Reject and nothing changes.</p>
+        {sp.saved === "leave-approved" && <div className="notice-ok mt-2">Leave approved. Attendance now shows L for those days.</div>}
+        {sp.saved === "leave-rejected" && <div className="notice-ok mt-2">Leave rejected.</div>}
+        {leaveError
+          ? <p className="muted mt-2 text-[13px]">Leave requests are not open yet. Run SQL 20261231000005 first.</p>
+          : pendingLeave.length === 0
+            ? <p className="muted mt-2 text-[13px]">No leave requests waiting.</p>
+            : (
+              <div className="mt-3 flex flex-col gap-2">
+                {pendingLeave.map((l) => (
+                  <div key={l.id} className="flex flex-wrap items-center gap-3 rounded-xl border-2 border-[#DDD6FE] bg-white p-3">
+                    <div className="min-w-[200px] flex-1">
+                      <b>{leaveName.get(l.student_id)?.full_name ?? "Student"}</b>
+                      <span className="muted text-[13px]"> · {leaveSecLabel(l.section_id)}{leaveName.get(l.student_id)?.roll_no ? ` · Roll ${leaveName.get(l.student_id)?.roll_no}` : ""}</span>
+                      <div className="text-[13px] font-bold">{shortDate(l.from_on)}{l.to_on !== l.from_on ? ` – ${shortDate(l.to_on)}` : ""} · {l.reason}</div>
+                    </div>
+                    <form action={decideStudentLeave}>
+                      <input type="hidden" name="leave_id" value={l.id} />
+                      <input type="hidden" name="status" value="approved" />
+                      <button className="btn min-h-[48px]" style={{ background: "#16A34A" }} type="submit">Approve → L</button>
+                    </form>
+                    <form action={decideStudentLeave}>
+                      <input type="hidden" name="leave_id" value={l.id} />
+                      <input type="hidden" name="status" value="rejected" />
+                      <button className="btn-ghost min-h-[48px]" style={{ color: "#DC2626" }} type="submit">Reject</button>
+                    </form>
+                  </div>
+                ))}
+              </div>
+            )}
+        {decidedLeave.length > 0 && (
+          <div className="mt-3 flex flex-col gap-1">
+            <h3 className="text-[14px] font-black text-[#475569]">Recently decided</h3>
+            {decidedLeave.map((l) => (
+              <div key={l.id} className="flex flex-wrap justify-between gap-2 border-t border-[#E5E7EB] py-1 text-[13px]">
+                <span><b>{leaveName.get(l.student_id)?.full_name ?? "Student"}</b> · {shortDate(l.from_on)}{l.to_on !== l.from_on ? ` – ${shortDate(l.to_on)}` : ""}</span>
+                <b style={{ color: l.status === "approved" ? "#16A34A" : "#DC2626" }}>{l.status === "approved" ? "Approved (L)" : "Rejected"}</b>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
       <AttendanceSheet sp={sp} />
 
       {notMarked.length > 0 && (

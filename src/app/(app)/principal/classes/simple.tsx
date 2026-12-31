@@ -2,7 +2,7 @@ import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { todayPK } from "@/lib/format";
 import { mobilePK } from "@/lib/messages";
-import { addStudentSimple, editStudentRecord, moveStudentSimple, removeStudentSimple, whatsappAbsentSimple } from "./actions";
+import { addNewSubjectToSection, addStudentSimple, editStudentRecord, moveStudentSimple, removeStudentSimple, saveSubjectTeacher, whatsappAbsentSimple } from "./actions";
 import { PhotoField } from "@/components/photo-field";
 
 // Simple Classes flow, exactly as approved:
@@ -78,6 +78,14 @@ export async function SimpleClasses({ classId, secId, report, date }: { classId?
         };
       });
     }
+    // Subject teachers for this section: who teaches what here.
+    const [{ data: allSubjects }, { data: allocations }] = await Promise.all([
+      supabase.from("subjects").select("id, name").order("name"),
+      supabase.from("section_subjects").select("subject_id, teacher_id, periods_per_week").eq("section_id", chosenSec.id),
+    ]);
+    const allocOf = new Map((allocations ?? []).map((a) => [a.subject_id, a]));
+    const staffList = (staff ?? []).slice().sort((a, b) => a.full_name.localeCompare(b.full_name));
+    const backHere = `/principal/classes?class=${secClass.id}&sec=${chosenSec.id}`;
     const sent = reportRows.filter((r) => r.status === "Sent").length;
     const noWa = reportRows.filter((r) => r.status === "No WhatsApp number").length;
     const failed = reportRows.filter((r) => r.status.startsWith("Failed")).length;
@@ -104,6 +112,47 @@ export async function SimpleClasses({ classId, secId, report, date }: { classId?
               {absentKids.length === 0 && <p className="text-[14px]">No student is marked absent today, so nothing was sent.</p>}
             </div>
           )}
+        </section>
+
+        <section className="card">
+          <h3 className="h2">Subject teachers — {label(secClass, chosenSec)}</h3>
+          <p className="muted text-[13px]">One teacher for each subject in this section. This is the same allocation the timetable and marks use.</p>
+          <div className="mt-2 flex flex-col">
+            {(allSubjects ?? []).map((sub) => {
+              const alloc = allocOf.get(sub.id);
+              return (
+                <form key={sub.id} action={saveSubjectTeacher} className="flex flex-wrap items-end gap-2 border-t border-[#E5E7EB] py-2">
+                  <input type="hidden" name="section_id" value={chosenSec.id} />
+                  <input type="hidden" name="subject_id" value={sub.id} />
+                  <input type="hidden" name="back" value={backHere} />
+                  <b className="min-w-[130px] flex-1 self-center text-[15px]">{sub.name}
+                    {alloc?.teacher_id
+                      ? <span className="block text-[12px] font-bold text-[#16A34A]">{teacher.get(alloc.teacher_id) ?? "Teacher set"}</span>
+                      : <span className="block text-[12px] font-bold text-[#DC2626]">No teacher yet</span>}
+                  </b>
+                  <label className="field">Teacher
+                    <select className="input" name="teacher_id" defaultValue={alloc?.teacher_id ?? ""} aria-label={`${sub.name} teacher`}>
+                      <option value="">No teacher</option>
+                      {staffList.map((x) => <option key={x.id} value={x.id}>{x.full_name}</option>)}
+                    </select>
+                  </label>
+                  <label className="field">Periods / week
+                    <input className="input w-24" name="periods_per_week" inputMode="numeric" defaultValue={alloc?.periods_per_week ?? ""} placeholder="—" />
+                  </label>
+                  <button className="btn min-h-[48px]" style={{ background: "#7C3AED" }} type="submit">Save</button>
+                </form>
+              );
+            })}
+            {(allSubjects ?? []).length === 0 && <p className="muted text-[13px]">No subjects yet. Add the first one below.</p>}
+          </div>
+          <form action={addNewSubjectToSection} className="mt-3 flex flex-wrap items-end gap-2">
+            <input type="hidden" name="section_id" value={chosenSec.id} />
+            <input type="hidden" name="back" value={backHere} />
+            <label className="field flex-1">Add a subject to this section
+              <input className="input" name="name" required placeholder="English, Maths, Urdu…" />
+            </label>
+            <button className="btn-ghost min-h-[48px]" type="submit">Add subject</button>
+          </form>
         </section>
 
         <section className="card">

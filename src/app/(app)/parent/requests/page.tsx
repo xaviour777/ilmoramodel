@@ -39,7 +39,7 @@ export default async function ParentRequests({ searchParams }: { searchParams: P
         <p className="mt-2 text-base font-semibold text-white/85">Ask for leave or a certificate for your child, and book a time to meet a teacher.</p>
       </div>
       {sp.error && <div className="notice-bad rounded-2xl p-4 text-base font-bold">{sp.error}</div>}
-      {sp.saved && <div className="notice-ok rounded-2xl p-4 text-base font-bold">{sp.saved === "leave" ? "Sent. The class teacher will approve or refuse it." : sp.saved === "certificate" ? "Sent to the school office. You will see here when it is ready." : sp.saved === "booked" ? "Booked. The teacher sees it in their app." : "Cancelled."}</div>}
+      {sp.saved && <div className="notice-ok rounded-2xl p-4 text-base font-bold">{sp.saved === "leave" ? "Sent. The principal or Admin will approve or refuse it. Approved days show L in attendance." : sp.saved === "certificate" ? "Sent to the school office. You will see here when it is ready." : sp.saved === "booked" ? "Booked. The teacher sees it in their app." : "Cancelled."}</div>}
       {vans.length > 0 && <section className="rounded-3xl border-2 border-[#E2E8F0] border-t-8 bg-white p-5 shadow-sm flex flex-col gap-3 border-t-[#2563EB]">
         <h2 className="text-2xl font-black text-[#14213D]">School van</h2>
         {vans.map(({ k, v }) => (

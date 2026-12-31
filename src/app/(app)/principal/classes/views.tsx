@@ -219,7 +219,7 @@ export async function PromotionTab({ sectionId, batch, all }: { sectionId?: stri
   const targets = s.sections.filter((x) => x.cls.sort === nextSort && (!toMatric || x.cls.lvl !== "intermediate"));
   const defaultTarget = targets.find((x) => x.name === sec.name) ?? targets[0];
   const [{ data: kids }, finals] = await Promise.all([
-    supabase.from("students").select("id, full_name, roll_no").eq("section_id", sec.id).eq("status", "enrolled").order("roll_no").order("full_name"),
+    supabase.from("students").select("id, full_name, roll_no, family_id").eq("section_id", sec.id).eq("status", "enrolled").order("roll_no").order("full_name"),
     supabase.from("exams").select("id, name, total_marks, kind, terms!inner(academic_sessions!inner(is_current))").eq("status", "results").in("kind", ["final", "sendup"]).eq("terms.academic_sessions.is_current", true),
   ]);
   const ids = (kids ?? []).map((k) => k.id);
@@ -246,10 +246,21 @@ export async function PromotionTab({ sectionId, batch, all }: { sectionId?: stri
   const count = (k: string) => rows.filter((r) => r.suggest === k).length;
   const { data: recent } = await supabase.from("student_moves").select("batch_id, created_at, kind, undone_at").eq("from_section_id", sec.id).in("kind", ["promote", "conditional", "detain", "leave", "pass_out"]).order("created_at", { ascending: false }).limit(200);
   const batches = [...new Map((recent ?? []).filter((r) => !r.undone_at).map((r) => [r.batch_id, r])).values()].slice(0, 3);
+  // Preview numbers: seats in the target section and unpaid fees that carry forward.
+  // Fees stay on the family account, so promotion never clears a balance.
+  const famIds = [...new Set((kids ?? []).map((k) => k.family_id).filter(Boolean))];
+  const ledger = famIds.length ? await fetchAll<{ family_id: string; amount_paisa: number }>((f, to) =>
+    supabase.from("ledger_entries").select("family_id, amount_paisa").in("family_id", famIds)
+      .order("id").range(f, to) as unknown as PromiseLike<{ data: { family_id: string; amount_paisa: number }[] | null; error: unknown }>) : [];
+  const balanceOf = new Map<string, number>();
+  for (const e of ledger) balanceOf.set(e.family_id, (balanceOf.get(e.family_id) ?? 0) + Number(e.amount_paisa));
+  const feeCarryRs = Math.round([...balanceOf.values()].filter((v) => v > 0).reduce((a, b) => a + b, 0) / 100);
+  const familiesWithDues = [...balanceOf.values()].filter((v) => v > 0).length;
   const week = Date.now() - 7 * 864e5;
   const DEC = [["promote", "Promote", "p"], ["conditional", "Conditional", "l"], ["detain", "Detain", "a"], ["pass_out", "Passed out", "v"], ["leave", "Leaving", "v"]] as const;
   // the last class has nowhere to go: the default there is "Passed out"
   const pick = (sug: string) => { const v = all ? "promote" : sug; return !defaultTarget && (!toMatric || programs.length === 0) && (v === "promote" || v === "conditional") ? "pass_out" : v; };
+  const movingCount = rows.filter((r) => pick(r.suggest) === "promote" || pick(r.suggest) === "conditional").length;
 
   return (
     <>
@@ -289,7 +300,7 @@ export async function PromotionTab({ sectionId, batch, all }: { sectionId?: stri
           {rows.map((r) => (
             <Row key={r.id}>
               <input type="hidden" name="student_id" value={r.id} /><input type="hidden" name={`score:${r.id}`} value={r.overall ?? 0} /><input type="hidden" name={`name:${r.id}`} value={r.full_name} />
-              <div className="min-w-[160px] flex-1"><div className="font-black">{r.roll_no ? `${r.roll_no}. ` : ""}{r.full_name}</div><div className={`text-[12px] font-bold ${r.failed.length ? "text-[#b91c1c]" : "text-[#475569]"}`}>{r.why}</div></div>
+              <div className="min-w-[160px] flex-1"><div className="font-black">{r.roll_no ? `${r.roll_no}. ` : ""}<Link href={`/principal/students/${r.id}?tab=history`} className="text-[#2563EB]">{r.full_name}</Link></div><div className={`text-[12px] font-bold ${r.failed.length ? "text-[#b91c1c]" : "text-[#475569]"}`}>{r.why}</div></div>
               {toMatric && (
                 <select className="input" style={{ minHeight: 48 }} name={`prog:${r.id}`} defaultValue={programs[0]?.program ?? ""} aria-label={`Class 11 group for ${r.full_name}`}>
                   {programs.map((c) => <option key={c.id} value={c.program!}>{c.program}</option>)}
@@ -305,6 +316,23 @@ export async function PromotionTab({ sectionId, batch, all }: { sectionId?: stri
           {rows.length === 0 && <Empty>No students in this section.</Empty>}
         </div>
         <div className="flex min-w-0 flex-[2_1_320px] flex-col gap-5">
+          <div className="card" style={{ borderTop: "8px solid #7C3AED" }}>
+            <h2 className="h2">Preview before you confirm</h2>
+            <Row><span className="flex-1 font-bold">From</span><span className="tagx">{classTitle(sec.cls)}-{sec.name} · {rows.length} students</span></Row>
+            <Row><span className="flex-1 font-bold">To</span><span className="tagx">{toMatric ? "Class 11 (group per student)" : defaultTarget ? `${classTitle(defaultTarget.cls)}-${defaultTarget.name}` : "No next class"}</span></Row>
+            {!toMatric && defaultTarget && (
+              <Row><span className="flex-1 font-bold">Seats after promotion</span>
+                <span className={`tagx ${defaultTarget.capacity && defaultTarget.students + movingCount > defaultTarget.capacity ? "r" : "g"}`}>
+                  {defaultTarget.students + movingCount} / {defaultTarget.capacity ?? "—"}
+                </span></Row>
+            )}
+            <Row><span className="flex-1 font-bold">Moving up (suggested)</span><span className="tagx g">{movingCount}</span></Row>
+            <Row><span className="flex-1 font-bold">Unpaid fees carried forward</span><span className="tagx y">Rs. {feeCarryRs.toLocaleString("en-IN")}</span></Row>
+            <p className="muted mt-1 text-[12px]">
+              {familiesWithDues ? `${familiesWithDues} ${familiesWithDues === 1 ? "family has" : "families have"} dues. ` : "No dues in this section. "}
+              Balances stay on each family account. Attendance, marks, documents and fee history stay on each student record — tap a name to see the history. Every promotion is saved in the move history and can be undone for 7 days.
+            </p>
+          </div>
           <div className="card">
             <h2 className="h2">Suggested</h2>
             <Row><span className="flex-1 font-bold">Promote</span><span className="tagx g">{count("promote")}</span></Row>
@@ -350,6 +378,16 @@ export async function MoveTab({ q, fromSection }: { q?: string; fromSection?: st
     supabase.from("student_moves").select("id, batch_id, created_at, kind, reason, effective_on, undone_at, from_section_id, to_section_id, students(full_name)").eq("kind", "move").order("created_at", { ascending: false }).limit(40),
   ]);
   const secName = new Map(s.sections.map((x) => [x.id, `${classTitle(x.cls)}-${x.name}`]));
+  // Preview numbers: seats in the target section and unpaid fees that carry forward.
+  // Fees stay on the family account, so promotion never clears a balance.
+  const famIds = [...new Set((kids ?? []).map((k) => k.family_id).filter(Boolean))];
+  const ledger = famIds.length ? await fetchAll<{ family_id: string; amount_paisa: number }>((f, to) =>
+    supabase.from("ledger_entries").select("family_id, amount_paisa").in("family_id", famIds)
+      .order("id").range(f, to) as unknown as PromiseLike<{ data: { family_id: string; amount_paisa: number }[] | null; error: unknown }>) : [];
+  const balanceOf = new Map<string, number>();
+  for (const e of ledger) balanceOf.set(e.family_id, (balanceOf.get(e.family_id) ?? 0) + Number(e.amount_paisa));
+  const feeCarryRs = Math.round([...balanceOf.values()].filter((v) => v > 0).reduce((a, b) => a + b, 0) / 100);
+  const familiesWithDues = [...balanceOf.values()].filter((v) => v > 0).length;
   const week = Date.now() - 7 * 864e5;
   type M = { id: string; batch_id: string; created_at: string; reason: string | null; effective_on: string; undone_at: string | null; from_section_id: string | null; to_section_id: string | null; students: { full_name: string } | null };
   const byBatch = [...((moves ?? []) as unknown as M[]).reduce((m, r) => m.set(r.batch_id, [...(m.get(r.batch_id) ?? []), r]), new Map<string, M[]>()).values()];

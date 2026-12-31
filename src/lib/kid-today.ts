@@ -5,7 +5,7 @@ import { subjectTrends, type Kid, type MarkRow } from "@/lib/learning";
 import type { PassportItem, Goal } from "@/components/passport-view";
 
 type DB = Awaited<ReturnType<typeof createClient>>;
-export type Hw = { id: string; title: string; due_on: string; subject: string; handedIn: boolean; checked: boolean; marks: number | null; remark: string | null };
+export type Hw = { id: string; title: string; instructions: string | null; attachment_url: string | null; due_on: string; subject: string; handedIn: boolean; checked: boolean; marks: number | null; remark: string | null };
 export type Upcoming = { on_date: string; subject: string; title: string; kind: "test" | "exam" };
 
 // What one child's day looks like: everything the student and parent home screens share.
@@ -16,7 +16,7 @@ export async function kidToday(supabase: DB, kid: Kid) {
   const [att, homework, marks, upcoming, passport, goals, notes, ptm] = await Promise.all([
     supabase.from("attendance").select("date, status").eq("student_id", kid.id).gte("date", since).order("date", { ascending: false }),
     kid.section_id
-      ? supabase.from("homework").select("id, title, due_on, subjects(name)").eq("section_id", kid.section_id).gte("due_on", today).order("due_on").limit(8)
+      ? supabase.from("homework").select("id, title, instructions, due_on, attachment_url, subjects(name)").eq("section_id", kid.section_id).gte("due_on", today).order("due_on").limit(8)
       : Promise.resolve({ data: [] }),
     supabase.from("marks").select("subject_id, obtained, is_absent, subjects(name), exams(name, total_marks, starts_on, ends_on)").eq("student_id", kid.id).limit(500),
     supabase.rpc("upcoming_tests", { p_student: kid.id }),
@@ -26,14 +26,14 @@ export async function kidToday(supabase: DB, kid: Kid) {
     supabase.from("behaviour_notes").select("id, kind, note, created_at").eq("student_id", kid.id).order("created_at", { ascending: false }).limit(3),
     supabase.from("ptm_slots").select("id, starts_at, place, teacher:profiles!ptm_slots_teacher_id_fkey(full_name)").eq("student_id", kid.id).gte("starts_at", new Date().toISOString()).order("starts_at").limit(3),
   ]);
-  const hwRows = (homework.data ?? []) as unknown as { id: string; title: string; due_on: string; subjects: { name: string } | null }[];
+  const hwRows = (homework.data ?? []) as unknown as { id: string; title: string; instructions: string | null; due_on: string; attachment_url: string | null; subjects: { name: string } | null }[];
   const { data: subs } = hwRows.length
     ? await supabase.from("homework_submissions").select("homework_id, submitted_at, checked_at, marks, remark").eq("student_id", kid.id).in("homework_id", hwRows.map((h) => h.id))
     : { data: [] };
   const subOf = new Map((subs ?? []).map((s) => [s.homework_id, s]));
   const hw: Hw[] = hwRows.map((h) => {
     const s = subOf.get(h.id);
-    return { id: h.id, title: h.title, due_on: h.due_on, subject: h.subjects?.name ?? "", handedIn: !!s?.submitted_at, checked: !!s?.checked_at, marks: s?.marks ?? null, remark: s?.remark ?? null };
+    return { id: h.id, title: h.title, instructions: h.instructions, attachment_url: h.attachment_url, due_on: h.due_on, subject: h.subjects?.name ?? "", handedIn: !!s?.submitted_at, checked: !!s?.checked_at, marks: s?.marks ?? null, remark: s?.remark ?? null };
   });
   // recent checked homework remarks are teacher feedback too
   const { data: remarks } = await supabase.from("homework_submissions").select("remark, checked_at, homework(title, subjects(name))")
