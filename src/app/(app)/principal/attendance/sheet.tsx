@@ -118,53 +118,12 @@ export async function AttendanceSheet({ sp }: { sp: SheetSearch }) {
             <b className="text-[17px]">{chosenClass?.name}-{chosenSec.name} · {MONTHS[month - 1]} {year}</b>
             <span className="muted text-[13px]">Strength {kids.length}{chosenSec.profiles?.full_name ? ` · Teacher ${chosenSec.profiles.full_name}` : ""}</span>
             <span className="ml-auto flex flex-wrap gap-2">
-              <a href={`/print/attendance-sheet?section=${chosenSec.id}&month=${mm}&year=${year}`} target="_blank" rel="noreferrer" className="btn" style={{ background: "#2563EB" }}>Print attendance sheet</a>
+              <a href={`/print/attendance-sheet?section=${chosenSec.id}&month=${mm}&year=${year}`} target="_blank" rel="noreferrer" className="btn" style={{ background: "#2563EB" }}>Print this section</a>
+              <a href={`/print/attendance-sheet?class=${chosenClass?.id}&month=${mm}&year=${year}`} target="_blank" rel="noreferrer" className="btn" style={{ background: "#7C3AED" }}>Print this class</a>
+              <a href={`/print/attendance-sheet?all=1&month=${mm}&year=${year}`} target="_blank" rel="noreferrer" className="btn" style={{ background: "#DB2777" }}>Print all classes</a>
             </span>
           </div>
 
-          <div className="mt-3 overflow-x-auto">
-            <table className="w-full border-collapse text-[12px]">
-              <thead>
-                <tr className="bg-[#14213D] text-white">
-                  <th className="p-2 text-left">Roll</th><th className="p-2 text-left">Reg No</th><th className="p-2 text-left">Student</th>
-                  {dates.map((d) => {
-                    const sun = new Date(d + "T00:00:00Z").getUTCDay() === 0;
-                    return (
-                      <th key={d} className="p-0 text-center" style={{ background: d === day ? "#16A34A" : sun || holiday.has(d) ? "#475569" : undefined }}>
-                        <Link href={q({ day: d })} className="block px-1 py-2 font-black text-white" title={`${shortDate(d)} — view this day`}>
-                          {Number(d.slice(8))}
-                        </Link>
-                      </th>
-                    );
-                  })}
-                  <th className="p-2">P</th><th className="p-2">A</th><th className="p-2">L</th><th className="p-2">%</th>
-                </tr>
-              </thead>
-              <tbody>
-                {kids.map((k) => {
-                  const t = totals(k.id);
-                  return (
-                    <tr key={k.id} className="border-b border-[#E5E7EB]">
-                      <td className="p-2 font-bold">{k.roll_no ?? "—"}</td>
-                      <td className="p-2 whitespace-nowrap">{k.admission_no ?? "—"}</td>
-                      <td className="p-2 whitespace-nowrap"><b>{k.full_name}</b></td>
-                      {dates.map((d) => {
-                        const s = mark.get(`${k.id}|${d}`);
-                        const letter = s ? LETTER[s] : "";
-                        const sun = new Date(d + "T00:00:00Z").getUTCDay() === 0;
-                        return <td key={d} className="p-1 text-center font-black" style={{ color: letter ? COLOR[letter] : undefined, background: d === day ? "#ECFDF5" : sun || holiday.has(d) ? "#F1F5F9" : undefined }}>{letter || "—"}</td>;
-                      })}
-                      <td className="p-2 text-center font-black">{t.p}</td>
-                      <td className="p-2 text-center font-black">{t.a}</td>
-                      <td className="p-2 text-center font-black">{t.l}</td>
-                      <td className="p-2 text-center font-black">{t.pct == null ? "—" : `${t.pct}%`}</td>
-                    </tr>
-                  );
-                })}
-                {kids.length === 0 && <tr><td colSpan={dates.length + 7} className="muted p-3">No students in this section yet.</td></tr>}
-              </tbody>
-            </table>
-          </div>
           <p className="muted mt-2 text-[12px]">P = Present · A = Absent · L = Leave. Grey dates are Sundays/holidays. No phone number on this sheet or print.</p>
 
           {day && (
