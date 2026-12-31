@@ -195,7 +195,10 @@ export async function sendDateSheet(f: FormData) {
   });
   if (q.error) back(flowBack(f), q.error);
   const d = await deliverQueued(supabase);
-  back(flowBack(f), undefined, `sent-${q.queued}-${q.skipped}-${d.sent}`);
+  if (q.queued > 0 && !d.channels.includes("whatsapp")) {
+    back(flowBack(f), "WhatsApp is not set up yet, so nothing was sent. The messages are queued, not sent. Connect WhatsApp (Meta Business API) in Settings, then send again.");
+  }
+  back(flowBack(f), undefined, `sent-${q.queued}-${q.skipped}-${d.sent}-${d.failed}-${d.left}`);
 }
 
 // Teachers whose marks are not all in get a reminder in their app.
