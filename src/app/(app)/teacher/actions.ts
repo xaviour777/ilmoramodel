@@ -90,6 +90,8 @@ export async function saveMarks(formData: FormData) {
   const { error } = await supabase.from("marks").upsert(rows, { onConflict: "exam_id,subject_id,student_id" });
   if (error) redirect(`/teacher/marks${q}&error=${encodeURIComponent(error.message)}`);
   revalidatePath("/teacher/marks");
+  revalidatePath("/principal/exams/marks-sheet");
+  revalidatePath("/principal/exams/result-card");
   redirect(`/teacher/marks${q}&saved=1`);
 }
 

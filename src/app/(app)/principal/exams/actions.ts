@@ -233,10 +233,180 @@ export async function saveOfficeMarks(f: FormData) {
   const lockedError = await lockedMarksError(supabase, examId, subjectId, rows.map((r) => r.student_id));
   if (lockedError) back(to, lockedError);
   const { error } = rows.length ? await supabase.from("marks").upsert(rows, { onConflict: "exam_id,subject_id,student_id" }) : { error: null };
+  if (!error) {
+    revalidatePath("/principal/exams/marks-sheet"); revalidatePath("/principal/exams/result-card");
+    revalidatePath("/teacher/marks");
+  }
   const next = str(f, "next");
   if (!error && next) back(next, undefined, "1");
   if (!error && backTo && str(f, "stay") !== "1") back(backTo, undefined, "marks");
   back(to, error?.message, "1");
+}
+
+
+// Approved subject-wise Marks Sheet save. One subject, every student,
+// obtained out of the exam total. The same marks rows feed Result Cards,
+// so after Save the same exam/section card shows the new total,
+// percentage, grade, position and automatic remark. A custom test name
+// and year can be written here; saving makes/links the exam, section and
+// paper first, so marks never sit outside the result flow.
+export async function saveSubjectMarks(f: FormData) {
+  const me = await requireRole("principal", "owner");
+  const supabase = await createClient();
+  const classId = str(f, "class_id"), sectionId = str(f, "section_id"), subjectId = str(f, "subject_id");
+  const totalMarks = Math.round(Number(str(f, "total_marks")) || 0);
+  const testDate = str(f, "test_date");
+  const backTo = `/principal/exams/marks-sheet?cls=${classId}&section=${sectionId}&subject=${subjectId}`
+    + (str(f, "exam_id") ? `&exam=${str(f, "exam_id")}` : "");
+  const fail = (error: string): never => back(backTo, error);
+  if (!classId || !sectionId || !subjectId) fail("Choose the class, section and subject first. Nothing was saved.");
+  if (totalMarks < 1 || totalMarks > 1000) fail("Total marks must be between 1 and 1000. Nothing was saved.");
+  if (testDate && !/^\d{4}-\d{2}-\d{2}$/.test(testDate)) fail("Choose the test date again. Nothing was saved.");
+
+  const [{ data: section }, { data: subject }, { data: students }] = await Promise.all([
+    supabase.from("sections").select("id, name, class_id, classes(name)").eq("id", sectionId).maybeSingle(),
+    supabase.from("subjects").select("id, name").eq("id", subjectId).maybeSingle(),
+    supabase.from("students").select("id").eq("section_id", sectionId).eq("status", "enrolled"),
+  ]);
+  if (!section || section.class_id !== classId || !subject) fail("That class, section or subject was not found. Nothing was saved.");
+  const studentIds = new Set((students ?? []).map((s) => s.id));
+  const rows = f.getAll("student_id").map(String).filter((id) => studentIds.has(id)).flatMap((id) => {
+    const raw = str(f, "m_" + id);
+    if (!raw) return [];
+    const absent = raw.toUpperCase() === "A";
+    return [{ campus_id: me.campus_id, exam_id: "", subject_id: subjectId, student_id: id,
+      obtained: absent ? null : Number(raw), is_absent: absent, entered_by: me.id }];
+  });
+  if (rows.some((r) => r.obtained !== null && Number.isNaN(r.obtained))) fail("Marks must be numbers, or A for absent. Nothing was saved.");
+  if (rows.some((r) => r.obtained !== null && (r.obtained < 0 || r.obtained > totalMarks))) {
+    fail(`Marks must be between 0 and ${totalMarks}, or A for absent. Nothing was saved.`);
+  }
+
+  // Exam: chosen one, or a custom test written here with its year.
+  let examId = str(f, "exam_id");
+  const customRaw = str(f, "exam_name");
+  if (!examId) {
+    const termId = str(f, "term_id");
+    const year = Number(str(f, "exam_year")) || 0;
+    if (!customRaw || !termId || !year) fail("Choose an exam, or write the new test name and year. Nothing was saved.");
+    const { data: termRow } = await supabase.from("terms")
+      .select("id, name, starts_on, session_id").eq("id", termId).maybeSingle();
+    if (!termRow) fail("That term was not found. Nothing was saved.");
+    let term = termRow!;
+    const termYear = Number(String(term.starts_on).slice(0, 4));
+    if (year !== termYear) {
+      let { data: session } = await supabase.from("academic_sessions").select("id")
+        .eq("campus_id", me.campus_id).eq("starts_on", `${year}-01-01`).maybeSingle();
+      if (!session) {
+        const made = await supabase.from("academic_sessions").insert({
+          campus_id: me.campus_id, name: String(year),
+          starts_on: `${year}-01-01`, ends_on: `${year}-12-31`, is_current: false,
+        }).select("id").single();
+        if (made.error || !made.data) fail(`School year ${year} could not be made: ${made.error?.message ?? "unknown error"}. Nothing was saved.`);
+        session = made.data;
+      }
+      const { data: yearTerms } = await supabase.from("terms").select("id, name, starts_on")
+        .eq("session_id", session!.id).order("sort");
+      let yearTerm = (yearTerms ?? []).find((t) => t.name.trim().toLowerCase() === term.name.trim().toLowerCase()) ?? (yearTerms ?? [])[0];
+      if (!yearTerm) {
+        const madeTerms = await supabase.from("terms").insert([
+          { name: "First term", starts_on: `${year}-01-01`, ends_on: `${year}-04-30`, sort: 1 },
+          { name: "Second term", starts_on: `${year}-05-01`, ends_on: `${year}-09-30`, sort: 2 },
+          { name: "Final term", starts_on: `${year}-10-01`, ends_on: `${year}-12-31`, sort: 3 },
+        ].map((d) => ({ ...d, campus_id: me.campus_id, session_id: session!.id }))).select("id, name, starts_on");
+        if (madeTerms.error || !madeTerms.data?.length) fail(`Terms for ${year} could not be made: ${madeTerms.error?.message ?? "unknown error"}. Nothing was saved.`);
+        yearTerm = madeTerms.data!.find((t) => t.name === term.name) ?? madeTerms.data![0];
+      }
+      term = { ...term, id: yearTerm.id, name: yearTerm.name, starts_on: yearTerm.starts_on };
+    }
+    const name = new RegExp(`\\b${year}\\b`).test(customRaw) ? customRaw : `${customRaw} ${year}`;
+    const { data: have } = await supabase.from("exams").select("id, total_marks")
+      .eq("term_id", term.id).ilike("name", name).maybeSingle();
+    if (have) {
+      examId = have.id;
+      if (have.total_marks !== totalMarks) {
+        fail(`${name} already exists out of ${have.total_marks}. Choose it from the Exam list, or write a different test name. Nothing was saved.`);
+      }
+    } else {
+      const { data: scales } = await supabase.from("grading_scales").select("id").limit(1);
+      const { data: made, error } = await supabase.from("exams").insert({
+        campus_id: me.campus_id, term_id: term.id, name,
+        kind: /test/i.test(name) ? "class_test" : "other",
+        status: "marks_entry", total_marks: totalMarks, weight_percent: 50,
+        grading_scale_id: scales?.[0]?.id ?? null,
+        starts_on: testDate || null, ends_on: testDate || null,
+      }).select("id").single();
+      if (error || !made) fail(`The test could not be made: ${error?.message ?? "unknown error"}. Nothing was saved.`);
+      examId = made!.id;
+    }
+  }
+  const { data: examRow } = await supabase.from("exams")
+    .select("id, name, total_marks, status, starts_on, ends_on").eq("id", examId).maybeSingle();
+  if (!examRow) fail("This exam was not found. Nothing was saved.");
+  const lockedError = await lockedMarksError(supabase, examId, subjectId, rows.map((r) => r.student_id));
+  if (lockedError) fail(lockedError);
+  if (examRow!.total_marks !== totalMarks) {
+    const { data: over } = await supabase.from("marks").select("id")
+      .eq("exam_id", examId).gt("obtained", totalMarks).limit(1);
+    if (over?.length) fail(`Some saved marks in ${examRow!.name} are above ${totalMarks}, so the total cannot be lowered. Nothing was saved.`);
+    const { error } = await supabase.from("exams").update({ total_marks: totalMarks }).eq("id", examId);
+    if (error) fail(`Total marks could not be saved: ${error.message}. Nothing was saved.`);
+  }
+
+  // Link this section to the exam so Result Cards open the same section.
+  const { data: linked } = await supabase.from("exam_sections").select("section_id")
+    .eq("exam_id", examId).eq("section_id", sectionId).maybeSingle();
+  if (!linked) {
+    const { error } = await supabase.from("exam_sections")
+      .insert({ exam_id: examId, section_id: sectionId, campus_id: me.campus_id });
+    if (error) fail(`This section could not be linked to the exam: ${error.message}. Nothing was saved.`);
+  }
+  // Test date paper for this section and subject; syllabus and times on
+  // an existing paper are kept.
+  if (testDate) {
+    const papers = await allPapers(supabase, examId);
+    const mine = papers ? effectivePapers(papers, sectionId, classId).find((x) => x.subject_id === subjectId) : undefined;
+    const row = {
+      campus_id: me.campus_id, exam_id: examId, class_id: classId, section_id: sectionId,
+      subject_id: subjectId, paper_date: testDate,
+      starts_at: mine?.starts_at ?? "08:30", ends_at: mine?.ends_at ?? "11:00",
+      syllabus: mine?.syllabus ?? null,
+    };
+    const own = papers?.find((x) => x.section_id === sectionId && x.subject_id === subjectId);
+    const { error } = own
+      ? await supabase.from("exam_papers").update(row).eq("id", own.id)
+      : await supabase.from("exam_papers").insert(row);
+    if (error && !/section_id|syllabus|column|schema cache/i.test(error.message)) {
+      fail(`Test date could not be saved: ${error.message}. Marks were not saved.`);
+    }
+    if (error) {
+      // Before the section migration: shared class paper still records it.
+      const { data: shared } = await supabase.from("exam_papers").select("id")
+        .eq("exam_id", examId).eq("class_id", classId).eq("subject_id", subjectId).maybeSingle();
+      const plain = { campus_id: me.campus_id, exam_id: examId, class_id: classId,
+        subject_id: subjectId, paper_date: testDate, starts_at: row.starts_at, ends_at: row.ends_at };
+      if (shared) await supabase.from("exam_papers").update(plain).eq("id", shared.id);
+      else await supabase.from("exam_papers").insert(plain);
+    }
+    await supabase.from("exams").update({
+      starts_on: examRow!.starts_on && examRow!.starts_on < testDate ? examRow!.starts_on : testDate,
+      ends_on: examRow!.ends_on && examRow!.ends_on > testDate ? examRow!.ends_on : testDate,
+      status: examRow!.status === "draft" ? "marks_entry" : examRow!.status,
+    }).eq("id", examId);
+  }
+
+  const { error } = rows.length
+    ? await supabase.from("marks").upsert(rows.map((r) => ({ ...r, exam_id: examId })),
+        { onConflict: "exam_id,subject_id,student_id" })
+    : { error: null };
+  if (error) fail(error.message);
+  revalidatePath("/principal/exams/marks-sheet");
+  revalidatePath("/principal/exams/result-card");
+  revalidatePath("/teacher/marks");
+  if (str(f, "go_result") === "1") {
+    back(`/principal/exams/result-card?exam=${examId}&section=${sectionId}`, undefined, "marks");
+  }
+  back(`/principal/exams/marks-sheet?exam=${examId}&cls=${classId}&section=${sectionId}&subject=${subjectId}`, undefined, "1");
 }
 
 // After results: one message per family with each child's marks, percentage and class position.
@@ -885,6 +1055,8 @@ export async function importMarks(f: FormData) {
   })));
   const { error } = await supabase.from("marks").upsert(rows, { onConflict: "exam_id,subject_id,student_id" });
   if (error) back(to, `The import did not save: ${error.message}`);
+  revalidatePath("/principal/exams/marks-sheet"); revalidatePath("/principal/exams/result-card");
+  revalidatePath("/teacher/marks");
   back(`/principal/exams/tally?exam=${examId}&section=${sectionId}`, undefined, `imported-${good.length}-${rows.length}-${result.errorRows}`);
 }
 

@@ -42,14 +42,15 @@ export const EXAM_STATUS: Record<string, string> = {
 type Supabase = Awaited<ReturnType<typeof createClient>>;
 export type ExamRow = {
   id: string; name: string; kind: string; status: string; total_marks: number;
-  starts_on: string | null; ends_on: string | null; term_id: string;
+  starts_on: string | null; ends_on: string | null; term_id: string; year: number; current: boolean;
   bands: { grade: string; min: number }[];
   sections: { id: string; name: string; class_id: string; className: string; sort: number; resultPublishedAt: string | null; dateSheetPublishedAt: string | null; dateInstructions: string | null; dateParentNote: string | null }[];
 };
 
-// Exams of the current session, newest first, with their sections.
+// Exams of every school year (custom tests for next year included),
+// current session first, then newest, with their sections.
 export async function loadExams(supabase: Supabase): Promise<ExamRow[]> {
-  const base = "id, name, kind, status, total_marks, starts_on, ends_on, term_id, grading_scales(bands), terms!inner(academic_sessions!inner(is_current)), exam_sections(section_id, ";
+  const base = "id, name, kind, status, total_marks, starts_on, ends_on, term_id, grading_scales(bands), terms!inner(starts_on, academic_sessions(is_current)), exam_sections(section_id, ";
   const tail = "sections(id, name, class_id, classes(name, sort)))";
   // Section publish columns arrive with migration 20261231000002. Before it
   // runs, fall back to the whole-exam status so every page still works.
@@ -65,11 +66,16 @@ export async function loadExams(supabase: Supabase): Promise<ExamRow[]> {
     id: string; name: string; kind: string; status: string; total_marks: number;
     starts_on: string | null; ends_on: string | null; term_id: string;
     grading_scales: { bands: { grade: string; min: number }[] } | null;
+    terms: { starts_on: string; academic_sessions: { is_current: boolean } | { is_current: boolean }[] | null } | null;
     exam_sections: { result_published_at?: string | null; date_sheet_published_at?: string | null; date_instructions?: string | null; date_parent_note?: string | null; sections: { id: string; name: string; class_id: string; classes: { name: string; sort: number } } }[];
   };
-  return ((data ?? []) as unknown as Raw[]).map((e) => ({
+  const rows = ((data ?? []) as unknown as Raw[]).map((e) => ({
     id: e.id, name: e.name, kind: e.kind, status: e.status, total_marks: e.total_marks,
     starts_on: e.starts_on, ends_on: e.ends_on, term_id: e.term_id,
+    year: Number(String(e.terms?.starts_on ?? e.starts_on ?? "").slice(0, 4)) || new Date().getFullYear(),
+    current: Array.isArray(e.terms?.academic_sessions)
+      ? !!e.terms?.academic_sessions[0]?.is_current
+      : !!e.terms?.academic_sessions?.is_current,
     bands: e.grading_scales?.bands?.length ? e.grading_scales.bands : DEFAULT_BANDS,
     sections: (e.exam_sections ?? []).map((x) => ({
       id: x.sections.id, name: x.sections.name, class_id: x.sections.class_id,
@@ -80,6 +86,8 @@ export async function loadExams(supabase: Supabase): Promise<ExamRow[]> {
       dateParentNote: x.date_parent_note ?? null,
     })).sort((a, b) => a.sort - b.sort || a.name.localeCompare(b.name)),
   }));
+  return rows.sort((a, b) => Number(b.current) - Number(a.current)
+    || String(b.starts_on ?? "").localeCompare(String(a.starts_on ?? "")));
 }
 
 export type SheetRow = {
@@ -110,6 +118,19 @@ export async function loadSheet(supabase: Supabase, exam: ExamRow, sectionId: st
   const fromPapers = effectivePapers(((papers ?? []) as unknown as Sub[]), section.id, section.class_id).map((x) => ({ id: x.subject_id, name: x.subjects.name }));
   const subjects = [...new Map((own.length ? own : fromPapers).map((s) => [s.id, s])).values()]
     .sort((a, b) => a.name.localeCompare(b.name));
+  // A subject with saved marks for this section always belongs on the
+  // result card, even if it was added from All subjects on the Marks
+  // Sheet and is not a configured class subject yet.
+  const studentIds = new Set((students ?? []).map((st) => st.id));
+  const markedIds = [...new Set(marks
+    .filter((m) => studentIds.has(m.student_id))
+    .map((m) => m.subject_id))]
+    .filter((id) => !subjects.some((s) => s.id === id));
+  if (markedIds.length) {
+    const { data: marked } = await supabase.from("subjects").select("id, name").in("id", markedIds);
+    subjects.push(...(marked ?? []));
+    subjects.sort((a, b) => a.name.localeCompare(b.name));
+  }
   const byKey = new Map(marks.map((m) => [`${m.student_id}|${m.subject_id}`, m]));
   const outOf = subjects.length * exam.total_marks;
   const rows: SheetRow[] = (students ?? []).map((st) => {

@@ -23,6 +23,7 @@ export default async function ImportMarksPage({ searchParams }: { searchParams: 
       <PageHead kick="Examination" title="Import marks" sub="Pick the exam and the class, then bring in the whole marks list at once.">
         <Link href="/principal/exams" className="btn-ghost">Exam steps</Link>
         {exam && section && <Link href={`/principal/exams/tally?exam=${exam.id}&section=${section.id}`} className="btn-ghost">Tally check</Link>}
+        {exam && section && <Link href={`/principal/exams/result-card?exam=${exam.id}&section=${section.id}`} className="btn-ghost">Go to Result Cards</Link>}
       </PageHead>
       <div className="flex flex-col gap-4">
         <ExaminationCards />
