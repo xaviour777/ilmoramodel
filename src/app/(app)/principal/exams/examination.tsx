@@ -8,11 +8,12 @@ import { effectivePapers } from "@/lib/section-exam";
 // Date Sheet, Result Card — as clear solid cards on top of the existing exam
 // system (exams, exam_sections, exam_papers, marks). No new tables.
 
+// Simple flow: 1 Date Sheet, 2 Marks Sheet, 3 Result Card. Test Schedule last.
 export const EXAMINATION = [
-  { id: "marks-sheet", label: "Marks Sheet", href: "/principal/exams/marks-sheet", color: "#2563EB", sub: "Every student, every subject, totals, grade and position. Print it." },
+  { id: "date-sheet", label: "1. Date Sheet", href: "/principal/exams/date-sheet", color: "#7C3AED", sub: "Choose class and section. Subjects come from the class. Pick dates, print." },
+  { id: "marks-sheet", label: "2. Marks Sheet", href: "/principal/exams/marks-sheet", color: "#2563EB", sub: "Choose class and subject. Add every student marks, save, print." },
+  { id: "result-card", label: "3. Result Card", href: "/principal/exams/result-card", color: "#16A34A", sub: "Publish one section, print cards, send on WhatsApp." },
   { id: "test-schedule", label: "Test Schedule", href: "/principal/exams/test-schedule", color: "#F97316", sub: "Coming tests by class, subject and date. Add a test in one form." },
-  { id: "date-sheet", label: "Date Sheet", href: "/principal/exams/date-sheet", color: "#7C3AED", sub: "Paper dates for every class. Print for the notice board, send to parents." },
-  { id: "result-card", label: "Result Card", href: "/principal/exams/result-card", color: "#16A34A", sub: "One student card for one exam, ready to print and sign." },
 ] as const;
 
 export function ExaminationCards({ current }: { current?: string }) {

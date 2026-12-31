@@ -423,6 +423,40 @@ export async function savePaperSheet(f: FormData) {
   back(to, undefined, "sheet");
 }
 
+
+// Subjects auto-picked from the class: one date per subject, saved as this
+// section own date sheet in one tap.
+export async function saveAutoSubjects(f: FormData) {
+  const me = await requireRole("principal", "owner", "accountant");
+  const supabase = await createClient();
+  const examId = str(f, "exam_id");
+  const sectionId = str(f, "section_id");
+  const to = sheetBack(f);
+  const { data: section } = await supabase.from("sections").select("id, class_id").eq("id", sectionId).maybeSingle();
+  if (!section) return back(to, "That section was not found. Nothing was saved.");
+  const ids = f.getAll("subject_id").map(String).filter(Boolean);
+  if (!ids.length) return back(to, "No class subjects found. Add a subject manually below.");
+  for (const id of ids) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(str(f, `date_${id}`))) return back(to, "Choose a date for every subject. Nothing was saved.");
+  }
+  const own = await materializeSectionSheet(supabase, examId, sectionId, section.class_id);
+  if (!own) return back(to, MIGRATION_HINT);
+  for (const id of ids) {
+    const row = {
+      campus_id: me.campus_id, exam_id: examId, class_id: section.class_id, section_id: sectionId,
+      subject_id: id, paper_date: str(f, `date_${id}`),
+      starts_at: str(f, "starts_at") || null, ends_at: str(f, "ends_at") || null,
+      syllabus: str(f, `syllabus_${id}`) || null,
+    };
+    const existing = own.find((x) => x.subject_id === id);
+    const { error } = existing
+      ? await supabase.from("exam_papers").update(row).eq("id", existing.id)
+      : await supabase.from("exam_papers").insert(row);
+    if (error) return back(to, /section_id|column|schema cache/i.test(error.message) ? MIGRATION_HINT : error.message);
+  }
+  back(to, undefined, "sheet");
+}
+
 export async function addSectionPaper(f: FormData) {
   const me = await requireRole("principal", "owner", "accountant");
   const supabase = await createClient();

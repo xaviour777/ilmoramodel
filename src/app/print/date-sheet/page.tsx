@@ -128,21 +128,19 @@ export default async function DateSheetPrint({
           <table style={{ width: "100%", borderCollapse: "collapse" }}>
             <thead>
               <tr>
-                <th style={{ ...head, width: "12mm" }}>Sr</th>
-                <th style={{ ...head, width: "42mm" }}>Date</th>
-                <th style={{ ...head, width: "55mm" }}>Books</th>
+                <th style={{ ...head, width: "35mm" }}>Day</th>
+                <th style={{ ...head, width: "45mm" }}>Date</th>
+                <th style={{ ...head, width: "65mm" }}>Subject</th>
                 <th style={head}>Syllabus</th>
-                <th style={{ ...head, width: "38mm" }}>Time</th>
               </tr>
             </thead>
             <tbody>
               {mine.map((p, i) => (
                 <tr key={i} style={{ background: i % 2 ? "#F1F5F9" : "#fff" }}>
-                  <td style={{ ...cell, fontWeight: 800 }}>{String(i + 1).padStart(2, "0")}</td>
-                  <td style={{ ...cell, fontWeight: 800, whiteSpace: "nowrap" }}>{dayLabel(p.paper_date)}</td>
+                  <td style={{ ...cell, fontWeight: 900, whiteSpace: "nowrap" }}>{new Date(p.paper_date + "T00:00:00Z").toLocaleDateString("en-GB", { weekday: "long", timeZone: "UTC" })}</td>
+                  <td style={{ ...cell, fontWeight: 800, whiteSpace: "nowrap" }}>{new Date(p.paper_date + "T00:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })}</td>
                   <td style={{ ...cell, fontWeight: 800 }}>{p.subjects.name}</td>
                   <td style={cell}>{p.syllabus ?? ""}</td>
-                  <td style={{ ...cell, whiteSpace: "nowrap" }}>{time(p.starts_at)}{p.ends_at ? ` to ${time(p.ends_at)}` : ""}</td>
                 </tr>
               ))}
             </tbody>

@@ -8,7 +8,7 @@ import { PageHead, Empty } from "@/components/ilm";
 import { PrintButton } from "@/app/print/paper-check/[id]/print-button";
 import { ExaminationCards, loadExams, PRINT_AREA_CSS } from "../examination";
 import {
-  addSectionPaper, copyDateSheet, removeSectionPaper, saveExamNotes,
+  addSectionPaper, copyDateSheet, saveAutoSubjects, removeSectionPaper, saveExamNotes,
   savePaperSheet, sendDateSheet, setSectionDateSheetPublished,
 } from "../actions";
 
@@ -69,7 +69,15 @@ export default async function DateSheetPage({ searchParams }: { searchParams: Pr
   const shown = exam && section ? effectivePapers(all, section.id, section.class_id) : [];
   const ownSheet = !!section && all.some((p) => p.section_id === section.id);
   const published = !!section?.dateSheetPublishedAt;
-  const { data: subjects } = await supabase.from("subjects").select("id, name").order("name");
+  const [{ data: subjects }, { data: classSubjects }] = await Promise.all([
+    supabase.from("subjects").select("id, name").order("name"),
+    section
+      ? supabase.from("section_subjects").select("subject_id, subjects(name)").eq("section_id", section.id)
+      : Promise.resolve({ data: [] }),
+  ]);
+  const autoSubjects = ((classSubjects ?? []) as unknown as { subject_id: string; subjects: { name: string } }[])
+    .map((x) => ({ id: x.subject_id, name: x.subjects.name }))
+    .sort((a, b) => a.name.localeCompare(b.name));
   const base = exam && section ? `/principal/exams/date-sheet?exam=${exam.id}&section=${section.id}` : "/principal/exams/date-sheet";
   const cell = { border: "1px solid #94A3B8", padding: "8px 10px", textAlign: "left" as const };
   const savedNote = sp.saved === "sheet" ? "Saved. This section date sheet is updated. Other sections did not change."
@@ -180,7 +188,7 @@ export default async function DateSheetPage({ searchParams }: { searchParams: Pr
                   {shown.map((p) => (
                     <div key={p.id} className="grid items-end gap-2 rounded-xl border-2 border-[#E2E8F0] p-3 md:grid-cols-[1fr_170px_130px_130px_2fr]">
                       <input type="hidden" name="paper_id" value={p.id} />
-                      <b>{p.subjects.name}</b>
+                      <b>{p.subjects.name}<span className="block text-[14px] font-black text-[#7C3AED]">{dayLabel(p.paper_date)}</span></b>
                       <label className="field">Date<input className="input" type="date" name={`date_${p.id}`} defaultValue={p.paper_date} /></label>
                       <label className="field">Starts<input className="input" type="time" name={`starts_${p.id}`} defaultValue={p.starts_at?.slice(0, 5) ?? ""} /></label>
                       <label className="field">Ends<input className="input" type="time" name={`ends_${p.id}`} defaultValue={p.ends_at?.slice(0, 5) ?? ""} /></label>
@@ -190,7 +198,27 @@ export default async function DateSheetPage({ searchParams }: { searchParams: Pr
                   <button className="btn self-start" type="submit">Save this section sheet</button>
                 </form>
               ) : (
-                <Empty>No papers for this section yet. Add the first paper below, or copy another section sheet.</Empty>
+                autoSubjects.length ? (
+                  <form action={saveAutoSubjects} className="mt-3 flex flex-col gap-3">
+                    <input type="hidden" name="exam_id" value={exam.id} />
+                    <input type="hidden" name="section_id" value={section.id} />
+                    <input type="hidden" name="back_to" value={base} />
+                    <p className="text-[16px] font-black text-[#14213D]">Subjects auto-picked from this class. Choose each paper date. Day comes automatically.</p>
+                    {autoSubjects.map((x) => (
+                      <div key={x.id} className="grid items-end gap-2 rounded-xl border-2 border-[#E2E8F0] p-3 md:grid-cols-[1fr_190px_2fr]">
+                        <input type="hidden" name="subject_id" value={x.id} />
+                        <b>{x.name}</b>
+                        <label className="field">Date<input className="input" type="date" name={`date_${x.id}`} required /></label>
+                        <label className="field">Syllabus<input className="input" name={`syllabus_${x.id}`} placeholder="Ch 04, 06, 07, 09" /></label>
+                      </div>
+                    ))}
+                    <div className="flex flex-wrap items-end gap-2">
+                      <label className="field">Starts<input className="input" type="time" name="starts_at" /></label>
+                      <label className="field">Ends<input className="input" type="time" name="ends_at" /></label>
+                      <button className="btn" type="submit">Save date sheet</button>
+                    </div>
+                  </form>
+                ) : <Empty>No papers and no class subjects yet. Add a paper manually below, or copy another section sheet.</Empty>
               )}
               {shown.length > 0 && (
                 <div className="mt-3 flex flex-wrap gap-2">
@@ -276,17 +304,16 @@ export default async function DateSheetPage({ searchParams }: { searchParams: Pr
             <table className="w-full" style={{ borderCollapse: "collapse", fontSize: 16 }}>
               <thead>
                 <tr style={{ background: "#14213D", color: "#fff" }}>
-                  <th style={cell}>Sr</th><th style={cell}>Date</th><th style={cell}>Subject</th><th style={cell}>Syllabus</th><th style={cell}>Time</th>
+                  <th style={cell}>Day</th><th style={cell}>Date</th><th style={cell}>Subject</th><th style={cell}>Syllabus</th>
                 </tr>
               </thead>
               <tbody>
                 {shown.map((p, i) => (
                   <tr key={p.id} style={{ background: i % 2 ? "#F5F3FF" : "#fff" }}>
-                    <td style={cell}>{String(i + 1).padStart(2, "0")}</td>
-                    <td style={{ ...cell, fontWeight: 900 }}>{dayLabel(p.paper_date)}</td>
+                    <td style={{ ...cell, fontWeight: 900 }}>{dayLabel(p.paper_date).split(" ").slice(0, 1).join(" ")}</td>
+                    <td style={{ ...cell, fontWeight: 900 }}>{new Date(p.paper_date + "T00:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })}</td>
                     <td style={{ ...cell, fontWeight: 800 }}>{p.subjects.name}</td>
                     <td style={cell}>{p.syllabus ?? ""}</td>
-                    <td style={cell}>{time(p.starts_at)}{p.ends_at ? ` to ${time(p.ends_at)}` : ""}</td>
                   </tr>
                 ))}
               </tbody>
