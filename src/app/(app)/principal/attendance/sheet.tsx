@@ -2,7 +2,7 @@ import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { shortDate, todayPK } from "@/lib/format";
 import { mobilePK } from "@/lib/messages";
-import { saveDayAttendance, whatsappAbsentDay } from "./actions";
+import { whatsappAbsentDay } from "./actions";
 
 // Monthly Attendance Sheet, exactly as approved:
 // Class -> Section -> Month -> Year. Roll, Reg No, Student, 1-31 P/A/L, totals, %.
@@ -83,7 +83,7 @@ export async function AttendanceSheet({ sp }: { sp: SheetSearch }) {
   return (
     <section className="card">
       <h2 className="h2">Attendance Sheet</h2>
-      <p className="muted text-[14px]">Choose class and section. Click any date number to mark or correct that day.</p>
+      <p className="muted text-[14px]">Choose class and section. Teachers mark attendance in their app. Click any date to view that day and send absent WhatsApp.</p>
       {sp.error && <div className="notice-err mt-2">{sp.error}</div>}
       {sp.saved === "day" && <div className="notice-ok mt-2">Attendance saved. Month totals are updated.</div>}
 
@@ -113,7 +113,6 @@ export async function AttendanceSheet({ sp }: { sp: SheetSearch }) {
             <b className="text-[17px]">{chosenClass?.name}-{chosenSec.name} · {MONTHS[month - 1]} {year}</b>
             <span className="muted text-[13px]">Strength {kids.length}{chosenSec.profiles?.full_name ? ` · Teacher ${chosenSec.profiles.full_name}` : ""}</span>
             <span className="ml-auto flex flex-wrap gap-2">
-              <Link href={q({ month: today.slice(5, 7), year: today.slice(0, 4), day: today })} className="btn" style={{ background: "#16A34A" }}>Mark today attendance</Link>
               <a href={`/print/attendance-sheet?section=${chosenSec.id}&month=${mm}&year=${year}`} target="_blank" rel="noreferrer" className="btn" style={{ background: "#2563EB" }}>Print attendance sheet</a>
             </span>
           </div>
@@ -127,7 +126,7 @@ export async function AttendanceSheet({ sp }: { sp: SheetSearch }) {
                     const sun = new Date(d + "T00:00:00Z").getUTCDay() === 0;
                     return (
                       <th key={d} className="p-0 text-center" style={{ background: d === day ? "#16A34A" : sun || holiday.has(d) ? "#475569" : undefined }}>
-                        <Link href={q({ day: d })} className="block px-1 py-2 font-black text-white" title={`${shortDate(d)} — click to mark/edit`}>
+                        <Link href={q({ day: d })} className="block px-1 py-2 font-black text-white" title={`${shortDate(d)} — view this day`}>
                           {Number(d.slice(8))}
                         </Link>
                       </th>
@@ -166,33 +165,10 @@ export async function AttendanceSheet({ sp }: { sp: SheetSearch }) {
           {day && (
             <div className="mt-4 rounded-2xl border-2 border-[#BBF7D0] bg-[#F0FDF4] p-4">
               <h3 className="text-[18px] font-black">
-                {day === today ? "Mark today" : "Mark / correct this day"} — {shortDate(day)} · {chosenClass?.name}-{chosenSec.name}
+                Attendance report — {shortDate(day)} · {chosenClass?.name}-{chosenSec.name}
               </h3>
-              {day > today ? <p className="muted text-[14px]">This date is in the future. Attendance cannot be marked yet.</p> : (
+              {day > today ? <p className="muted text-[14px]">This date is in the future. No attendance yet.</p> : (
                 <>
-                  <form action={saveDayAttendance}>
-                    <input type="hidden" name="class_id" value={chosenClass?.id} />
-                    <input type="hidden" name="section_id" value={chosenSec.id} />
-                    <input type="hidden" name="date" value={day} />
-                    <div className="mt-2 flex flex-col">
-                      {kids.map((k) => (
-                        <div key={k.id} className="flex flex-wrap items-center gap-2 border-b border-[#DCFCE7] py-2">
-                          <span className="w-10 text-[13px] font-bold text-[#64748B]">{k.roll_no ?? "—"}</span>
-                          <span className="w-24 text-[13px] text-[#64748B]">{k.admission_no ?? "—"}</span>
-                          <b className="min-w-[140px] flex-1 text-[15px]">{k.full_name}</b>
-                          <input type="hidden" name="student_id" value={k.id} />
-                          <select name={`status_${k.id}`} defaultValue={mark.get(`${k.id}|${day}`) ?? "present"} className="input w-auto font-bold" aria-label={`Attendance for ${k.full_name} on ${day}`}>
-                            <option value="present">P · Present</option>
-                            <option value="absent">A · Absent</option>
-                            <option value="leave">L · Leave</option>
-                            <option value="late">Late</option>
-                            <option value="">— Not marked</option>
-                          </select>
-                        </div>
-                      ))}
-                    </div>
-                    {kids.length > 0 && <button className="btn mt-3" type="submit">Save {shortDate(day)} attendance</button>}
-                  </form>
                   <form action={whatsappAbsentDay} className="mt-3">
                     <input type="hidden" name="class_id" value={chosenClass?.id} />
                     <input type="hidden" name="section_id" value={chosenSec.id} />

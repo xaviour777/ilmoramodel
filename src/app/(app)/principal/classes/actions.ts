@@ -310,19 +310,6 @@ export async function moveStudentSimple(f: FormData) {
   back(secPath(f), error?.message, "student-moved");
 }
 
-export async function saveAttendanceSimple(f: FormData) {
-  const me = await admin();
-  const supabase = await createClient();
-  const sectionId = str(f, "section_id"), date = todayPK();
-  const ids = f.getAll("student_id").map(String).filter(Boolean);
-  const rows = ids.map((id) => ({
-    campus_id: me.campus_id, section_id: sectionId, student_id: id, date,
-    status: ["absent", "leave", "late"].includes(str(f, "status_" + id)) ? str(f, "status_" + id) : "present",
-    marked_by: me.id, marked_at: new Date().toISOString(),
-  }));
-  const { error } = rows.length ? await supabase.from("attendance").upsert(rows, { onConflict: "student_id,date" }) : { error: null };
-  back(secPath(f), error?.message, "attendance");
-}
 
 // Principal command: WhatsApp every absent student's parent now (Meta API / connected
 // number through the same delivery engine), then show the per-parent report.
