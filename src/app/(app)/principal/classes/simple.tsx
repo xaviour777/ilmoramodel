@@ -2,14 +2,15 @@ import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { todayPK } from "@/lib/format";
 import { mobilePK } from "@/lib/messages";
-import { addStudentSimple, moveStudentSimple, removeStudentSimple, whatsappAbsentSimple } from "./actions";
+import { addStudentSimple, editStudentRecord, moveStudentSimple, removeStudentSimple, whatsappAbsentSimple } from "./actions";
+import { PhotoField } from "@/components/photo-field";
 
 // Simple Classes flow, exactly as approved:
 // Choose class -> sections (strength, present, absent) -> students of one section.
 // No health map, no gaps list on this screen.
-type Cls = { id: string; name: string; program: string | null; sort: number };
+type Cls = { id: string; name: string; program: string | null; sort: number; campus_id: string };
 type Sec = { id: string; name: string; class_id: string; class_teacher_id: string | null };
-type Stu = { id: string; full_name: string; father_name: string | null; roll_no: string | null; admission_no: string | null; section_id: string; family_id: string };
+type Stu = { id: string; full_name: string; father_name: string | null; phone: string | null; photo_url: string | null; date_of_birth: string | null; roll_no: string | null; admission_no: string | null; section_id: string; family_id: string };
 
 const COLORS = ["#2563EB", "#7C3AED", "#16A34A", "#F59E0B", "#DB2777", "#0891B2"];
 
@@ -17,7 +18,7 @@ export async function SimpleClasses({ classId, secId, report, date }: { classId?
   const supabase = await createClient();
   const today = date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : todayPK(); const dateLabel = new Date(today + "T00:00:00Z").toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
   const [{ data: classes }, { data: sections }, { data: staff }] = await Promise.all([
-    supabase.from("classes").select("id, name, program, sort").order("sort").order("name"),
+    supabase.from("classes").select("id, name, program, sort, campus_id").order("sort").order("name"),
     supabase.from("sections").select("id, name, class_id, class_teacher_id"),
     supabase.from("profiles").select("id, full_name").in("role", ["teacher", "principal"]).eq("is_active", true),
   ]);
@@ -28,7 +29,7 @@ export async function SimpleClasses({ classId, secId, report, date }: { classId?
 
   const students: Stu[] = [];
   for (let from = 0; ; from += 1000) {
-    const { data } = await supabase.from("students").select("id, full_name, father_name, roll_no, admission_no, section_id, family_id")
+    const { data } = await supabase.from("students").select("id, full_name, father_name, phone, photo_url, date_of_birth, roll_no, admission_no, section_id, family_id")
       .eq("status", "enrolled").order("full_name").range(from, from + 999);
     students.push(...((data ?? []) as Stu[]));
     if ((data ?? []).length < 1000) break;
@@ -152,6 +153,28 @@ export async function SimpleClasses({ classId, secId, report, date }: { classId?
                   <input type="hidden" name="student_id" value={s.id} />
                   <button className="btn-ghost" style={{ color: "#DC2626" }} type="submit">Remove</button>
                 </form>
+                <details className="w-full">
+                  <summary className="cursor-pointer text-[13px] font-black text-[#7C3AED]">Edit {s.full_name} / change section</summary>
+                  <form action={editStudentRecord} className="mt-3 flex flex-col gap-3 rounded-xl border-2 border-[#E2E8F0] bg-white p-3">
+                    <input type="hidden" name="student_id" value={s.id} />
+                    <input type="hidden" name="back_to" value={`/principal/classes?class=${secClass.id}&sec=${chosenSec.id}`} />
+                    <PhotoField campusId={secClass.campus_id} initial={s.photo_url ?? ""} />
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <label className="field">Student name<input className="input" name="full_name" defaultValue={s.full_name} required /></label>
+                      <label className="field">Father name<input className="input" name="father_name" defaultValue={s.father_name ?? ""} /></label>
+                      <label className="field">Student phone<input className="input" name="student_phone" defaultValue={s.phone ?? ""} inputMode="tel" /></label>
+                      <label className="field">Father phone / WhatsApp<input className="input" name="father_phone" defaultValue={phoneOf.get(s.family_id) ?? ""} inputMode="tel" /></label>
+                      <label className="field">Date of birth<input className="input" type="date" name="date_of_birth" defaultValue={s.date_of_birth ?? ""} /></label>
+                      <label className="field">Class and section
+                        <select className="input" name="section_id" defaultValue={s.section_id}>
+                          {secs.map((x) => { const c = cls.find((y) => y.id === x.class_id); return c ? <option key={x.id} value={x.id}>{label(c, x)}</option> : null; })}
+                        </select>
+                      </label>
+                    </div>
+                    <p className="muted text-[12px]">Section change gives a new roll number. Registration number {s.admission_no ?? ""} stays the same. Same record as Admissions.</p>
+                    <button className="btn min-h-[48px] self-start" type="submit">Save changes</button>
+                  </form>
+                </details>
               </div>
             ))}
           </div>

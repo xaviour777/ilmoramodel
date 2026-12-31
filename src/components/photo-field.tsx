@@ -7,10 +7,10 @@ import { createClient } from "@/lib/supabase/client";
 // The picture is cropped to 3:4, shrunk to 300x400 and stored in the campus
 // folder of the photos bucket; the form gets its address in a hidden field.
 // facing "environment" opens the back camera first (a teacher photographing a child); Flip switches.
-export function PhotoField({ campusId, name = "photo_url", facing = "user" }: { campusId: string; name?: string; facing?: "user" | "environment" }) {
+export function PhotoField({ campusId, name = "photo_url", facing = "user", initial = "" }: { campusId: string; name?: string; facing?: "user" | "environment"; initial?: string }) {
   const file = useRef<HTMLInputElement>(null);
   const video = useRef<HTMLVideoElement>(null);
-  const [url, setUrl] = useState("");
+  const [url, setUrl] = useState(initial);
   const [busy, setBusy] = useState(false);
   const [cam, setCam] = useState<MediaStream | null>(null);
   const [error, setError] = useState<string | null>(null);
