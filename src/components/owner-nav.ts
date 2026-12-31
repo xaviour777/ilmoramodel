@@ -41,6 +41,7 @@ export const OWNER_GROUPS: PGroup[] = [
   { label: "Administration", color: "#475569", items: [
     { id: "o-import", href: "/principal/import", label: "Import", tile: "t-g", icon: "fees" },
     { id: "o-reports", href: "/owner/reports", label: "Reports", tile: "t-v", icon: "reports" },
+    { id: "o-billing", href: "/owner/billing", label: "Billing Admin", tile: "t-g", icon: "fees" },
     { id: "o-settings", href: "/owner/settings", label: "Settings", tile: "t-n", icon: "settings" },
   ] },
 ];
