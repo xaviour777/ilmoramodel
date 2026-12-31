@@ -1,0 +1,222 @@
+import Link from "next/link";
+import { createClient } from "@/lib/supabase/server";
+import { todayPK } from "@/lib/format";
+import { mobilePK } from "@/lib/messages";
+import { addStudentSimple, moveStudentSimple, removeStudentSimple, saveAttendanceSimple, whatsappAbsentSimple } from "./actions";
+
+// Simple Classes flow, exactly as approved:
+// Choose class -> sections (strength, present, absent) -> students of one section.
+// No health map, no gaps list on this screen.
+type Cls = { id: string; name: string; program: string | null; sort: number };
+type Sec = { id: string; name: string; class_id: string; class_teacher_id: string | null };
+type Stu = { id: string; full_name: string; roll_no: string | null; section_id: string; family_id: string };
+
+const COLORS = ["#2563EB", "#7C3AED", "#16A34A", "#F59E0B", "#DB2777", "#0891B2"];
+
+export async function SimpleClasses({ classId, secId, report }: { classId?: string; secId?: string; report?: boolean }) {
+  const supabase = await createClient();
+  const today = todayPK();
+  const [{ data: classes }, { data: sections }, { data: staff }] = await Promise.all([
+    supabase.from("classes").select("id, name, program, sort").order("sort").order("name"),
+    supabase.from("sections").select("id, name, class_id, class_teacher_id"),
+    supabase.from("profiles").select("id, full_name").in("role", ["teacher", "principal"]).eq("is_active", true),
+  ]);
+  const cls = (classes ?? []) as Cls[];
+  const secs = ((sections ?? []) as Sec[]).sort((a, b) => a.name.localeCompare(b.name));
+  const teacher = new Map((staff ?? []).map((t) => [t.id, t.full_name]));
+  const secIds = secs.map((s) => s.id);
+
+  const students: Stu[] = [];
+  for (let from = 0; ; from += 1000) {
+    const { data } = await supabase.from("students").select("id, full_name, roll_no, section_id, family_id")
+      .eq("status", "enrolled").order("full_name").range(from, from + 999);
+    students.push(...((data ?? []) as Stu[]));
+    if ((data ?? []).length < 1000) break;
+  }
+  const { data: att } = secIds.length
+    ? await supabase.from("attendance").select("student_id, section_id, status").eq("date", today).in("section_id", secIds)
+    : { data: [] };
+  const attOf = new Map((att ?? []).map((a) => [a.student_id, a.status]));
+  const strength = (sid: string) => students.filter((s) => s.section_id === sid).length;
+  const present = (sid: string) => students.filter((s) => s.section_id === sid && (attOf.get(s.id) === "present" || attOf.get(s.id) === "late")).length;
+  const absent = (sid: string) => students.filter((s) => s.section_id === sid && attOf.get(s.id) === "absent").length;
+  const marked = (sid: string) => students.some((s) => s.section_id === sid && attOf.has(s.id));
+  const label = (c: Cls, s: Sec) => `${c.name}${c.program ? ` ${c.program}` : ""}-${s.name}`;
+
+  const chosenClass = cls.find((c) => c.id === classId);
+  const chosenSec = secs.find((s) => s.id === secId);
+  const secClass = chosenSec ? cls.find((c) => c.id === chosenSec.class_id) : undefined;
+
+  // ---- 3. One section: students, add, move, remove, attendance, absent WhatsApp ----
+  if (chosenSec && secClass) {
+    const kids = students.filter((s) => s.section_id === chosenSec.id)
+      .sort((a, b) => (a.roll_no ?? "").localeCompare(b.roll_no ?? "", undefined, { numeric: true }) || a.full_name.localeCompare(b.full_name));
+    const absentKids = kids.filter((s) => attOf.get(s.id) === "absent");
+    let reportRows: { name: string; status: string }[] = [];
+    if (report) {
+      const famIds = [...new Set(absentKids.map((s) => s.family_id))];
+      const [{ data: fams }, { data: msgs }] = await Promise.all([
+        famIds.length ? supabase.from("families").select("id, name, phone, reminder_phone").in("id", famIds) : Promise.resolve({ data: [] }),
+        famIds.length ? supabase.from("messages").select("family_id, status, error, created_at").eq("kind", "absent").in("family_id", famIds)
+          .like("dedupe_key", `absent:f:%:${today}%`).order("created_at", { ascending: false }) : Promise.resolve({ data: [] }),
+      ]);
+      const famById = new Map((fams ?? []).map((f) => [f.id, f]));
+      const msgByFam = new Map<string, { status: string; error: string | null }>();
+      for (const m of msgs ?? []) if (!msgByFam.has(m.family_id)) msgByFam.set(m.family_id, m);
+      reportRows = absentKids.map((s) => {
+        const fam = famById.get(s.family_id);
+        const phone = mobilePK(fam?.reminder_phone ?? fam?.phone);
+        const m = msgByFam.get(s.family_id);
+        return {
+          name: s.full_name,
+          status: !phone ? "No WhatsApp number" : m?.status === "sent" ? "Sent" : m?.status === "failed" ? `Failed${m.error ? `: ${m.error}` : ""}` : m ? "Queued" : "Not sent yet",
+        };
+      });
+    }
+    const sent = reportRows.filter((r) => r.status === "Sent").length;
+    const noWa = reportRows.filter((r) => r.status === "No WhatsApp number").length;
+    const failed = reportRows.filter((r) => r.status.startsWith("Failed")).length;
+    return (
+      <div className="flex flex-col gap-4">
+        <Link href={`/principal/classes?class=${secClass.id}`} className="text-[14px] font-black text-[#2563EB]">← {secClass.name} sections</Link>
+        <section className="card">
+          <h2 className="h2">{label(secClass, chosenSec)}</h2>
+          <p className="muted text-[14px]">Strength {kids.length} · <b className="text-[#16A34A]">Present {present(chosenSec.id)}</b> · <b className="text-[#DC2626]">Absent {absent(chosenSec.id)}</b>
+            {chosenSec.class_teacher_id ? ` · Teacher ${teacher.get(chosenSec.class_teacher_id) ?? ""}` : ""}</p>
+          <form action={whatsappAbsentSimple} className="mt-3">
+            <input type="hidden" name="class_id" value={secClass.id} /><input type="hidden" name="section_id" value={chosenSec.id} />
+            <button className="btn w-full sm:w-auto" style={{ background: "#047857" }} type="submit">
+              WhatsApp absent parents ({absentKids.length} absent today)
+            </button>
+          </form>
+          {report && (
+            <div className="mt-4 rounded-xl bg-[#ECFDF5] p-4">
+              <h3 className="text-[17px] font-black">Absent WhatsApp report</h3>
+              <p className="text-[14px]">Absent students: <b>{absentKids.length}</b> · Message sent: <b className="text-[#16A34A]">{sent} parents</b> · No WhatsApp: <b className="text-[#DC2626]">{noWa}</b> · Failed: <b>{failed}</b></p>
+              {reportRows.map((r, i) => (
+                <div key={i} className="flex justify-between gap-3 border-t border-[#BBF7D0] py-1.5 text-[14px]"><span>{r.name}</span><b>{r.status}</b></div>
+              ))}
+              {absentKids.length === 0 && <p className="text-[14px]">No student is marked absent today, so nothing was sent.</p>}
+            </div>
+          )}
+        </section>
+
+        <section className="card">
+          <h3 className="h2">Students</h3>
+          <form action={saveAttendanceSimple}>
+            <input type="hidden" name="class_id" value={secClass.id} /><input type="hidden" name="section_id" value={chosenSec.id} />
+            <div className="flex flex-col">
+              {kids.map((s) => (
+                <div key={s.id} className="flex flex-wrap items-center gap-2 border-b border-[#E5E7EB] py-2">
+                  <span className="w-10 text-[13px] font-bold text-[#64748B]">{s.roll_no ?? "—"}</span>
+                  <b className="min-w-[140px] flex-1 text-[15px]">{s.full_name}</b>
+                  <input type="hidden" name="student_id" value={s.id} />
+                  <select name={`status_${s.id}`} defaultValue={attOf.get(s.id) === "absent" ? "absent" : "present"} className="input w-auto" aria-label={`Attendance for ${s.full_name}`}>
+                    <option value="present">Present</option><option value="absent">Absent</option>
+                  </select>
+                </div>
+              ))}
+              {kids.length === 0 && <p className="muted">No students in this section yet. Add the first one below.</p>}
+            </div>
+            {kids.length > 0 && <button className="btn mt-3" type="submit">Save attendance</button>}
+          </form>
+          <div className="mt-4 flex flex-col gap-2">
+            {kids.map((s) => (
+              <div key={s.id} className="flex flex-wrap items-center gap-2 text-[13px]">
+                <span className="min-w-[140px] flex-1 font-bold">{s.full_name}</span>
+                <form action={moveStudentSimple} className="flex items-center gap-1">
+                  <input type="hidden" name="class_id" value={secClass.id} /><input type="hidden" name="section_id" value={chosenSec.id} />
+                  <input type="hidden" name="student_id" value={s.id} />
+                  <select name="to_section_id" className="input w-auto" aria-label={`Move ${s.full_name} to`}>
+                    <option value="">Move to…</option>
+                    {secs.filter((x) => x.id !== chosenSec.id).map((x) => {
+                      const c = cls.find((y) => y.id === x.class_id);
+                      return c ? <option key={x.id} value={x.id}>{label(c, x)}</option> : null;
+                    })}
+                  </select>
+                  <button className="btn-ghost" type="submit">Move</button>
+                </form>
+                <form action={removeStudentSimple}>
+                  <input type="hidden" name="class_id" value={secClass.id} /><input type="hidden" name="section_id" value={chosenSec.id} />
+                  <input type="hidden" name="student_id" value={s.id} />
+                  <button className="btn-ghost" style={{ color: "#DC2626" }} type="submit">Remove</button>
+                </form>
+              </div>
+            ))}
+          </div>
+          <p className="muted mt-2 text-[12px]">Remove makes the student inactive (left). The record and history stay — nothing is deleted.</p>
+        </section>
+
+        <section className="card">
+          <h3 className="h2">Add student to {label(secClass, chosenSec)}</h3>
+          <form action={addStudentSimple} className="mt-2 grid gap-2 sm:grid-cols-2">
+            <input type="hidden" name="class_id" value={secClass.id} /><input type="hidden" name="section_id" value={chosenSec.id} />
+            <input name="full_name" required placeholder="Student name" className="input" />
+            <input name="guardian_name" placeholder="Father name" className="input" />
+            <input name="phone" required placeholder="Parent WhatsApp number" className="input" />
+            <input name="monthly_fee" placeholder="Monthly fee (Rs.)" className="input" inputMode="numeric" />
+            <button className="btn sm:col-span-2" type="submit">Save student</button>
+          </form>
+        </section>
+      </div>
+    );
+  }
+
+  // ---- 2. One class: its sections ----
+  if (chosenClass) {
+    const mine = secs.filter((s) => s.class_id === chosenClass.id);
+    return (
+      <div className="flex flex-col gap-4">
+        <Link href="/principal/classes" className="text-[14px] font-black text-[#2563EB]">← All classes</Link>
+        <section className="card">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="h2">{chosenClass.name}{chosenClass.program ? ` · ${chosenClass.program}` : ""} sections</h2>
+            <Link href="/principal/classes?tab=classes#add-class" className="btn-ghost">+ Add section</Link>
+          </div>
+          <div className="mt-3 grid gap-3 sm:grid-cols-2">
+            {mine.map((s) => (
+              <Link key={s.id} href={`/principal/classes?class=${chosenClass.id}&sec=${s.id}`}
+                className="rounded-2xl border-2 border-[#E2E8F0] bg-white p-4 hover:border-[#7C3AED]">
+                <b className="text-[18px]">{label(chosenClass, s)}</b>
+                <div className="text-[14px]">Teacher: {s.class_teacher_id ? teacher.get(s.class_teacher_id) ?? "—" : "Not assigned"}</div>
+                <div className="text-[14px]">Strength <b>{strength(s.id)}</b></div>
+                {marked(s.id)
+                  ? <div className="text-[14px]"><b className="text-[#16A34A]">Present {present(s.id)}</b> · <b className="text-[#DC2626]">Absent {absent(s.id)}</b></div>
+                  : <div className="text-[14px] text-[#64748B]">Attendance not marked today</div>}
+              </Link>
+            ))}
+            {mine.length === 0 && <p className="muted">No sections in this class yet.</p>}
+          </div>
+        </section>
+      </div>
+    );
+  }
+
+  // ---- 1. Choose class ----
+  return (
+    <section className="card">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="h2">Choose class</h2>
+        <Link href="/principal/classes?tab=classes#add-class" className="btn">+ Add class</Link>
+      </div>
+      <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        {cls.map((c, i) => {
+          const mine = secs.filter((s) => s.class_id === c.id);
+          const total = mine.reduce((t, s) => t + strength(s.id), 0);
+          const anyMarked = mine.some((s) => marked(s.id));
+          return (
+            <Link key={c.id} href={`/principal/classes?class=${c.id}`}
+              className="rounded-2xl border-2 bg-white p-4" style={{ borderColor: COLORS[i % COLORS.length] }}>
+              <b className="text-[19px]">{c.name}{c.program ? ` · ${c.program}` : ""}</b>
+              <div className="text-[14px]">{mine.length} sections · Strength {total}</div>
+              {anyMarked
+                ? <div className="text-[14px]"><b className="text-[#16A34A]">Present {mine.reduce((t, s) => t + present(s.id), 0)}</b> · <b className="text-[#DC2626]">Absent {mine.reduce((t, s) => t + absent(s.id), 0)}</b></div>
+                : <div className="text-[14px] text-[#64748B]">Attendance not marked today</div>}
+            </Link>
+          );
+        })}
+        {cls.length === 0 && <p className="muted">No classes yet. Add the first class.</p>}
+      </div>
+    </section>
+  );
+}

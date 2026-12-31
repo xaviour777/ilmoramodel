@@ -4,6 +4,7 @@ import { pct, shortDate } from "@/lib/format";
 import Link from "next/link";
 import { PhotoField } from "@/components/photo-field";
 import { PageHead, Stats, Stat, Insight, Empty, Bar, Row } from "@/components/ilm";
+import { AcademicsTop } from "@/components/academics-top";
 import { CHANNEL_LABEL, CHOICE_LABEL } from "@/lib/messages";
 import { addInquiry, admitStudent, moveAdmission } from "../actions";
 
@@ -50,6 +51,7 @@ export default async function AdmissionsPage({ searchParams }: { searchParams: P
       <PageHead kick="People" title="Admissions" sub="From first call to first day. Admitting a child creates the family and student records.">
         <Link href="#inquiry" className="btn">New inquiry</Link>
       </PageHead>
+      <AcademicsTop current="admissions" />
       {sp.error && <div className="notice-bad">{sp.error}</div>}
       {sp.saved && <div className="notice-ok">Saved.</div>}
       <Stats>

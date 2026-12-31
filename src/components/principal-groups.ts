@@ -5,20 +5,21 @@ export type PGroup = { label: string; color?: string; items: PItem[] };
 export const PRINCIPAL_GROUPS: PGroup[] = [
   { label: "Dashboard", color: "#2563EB", items: [
     { id: "home", href: "/principal", label: "Home", tile: "t-g", icon: "home" },
-    { id: "att", href: "/principal/attendance", label: "Attendance", tile: "t-o", icon: "att" },
   ] },
   { label: "Academics", color: "#7C3AED", items: [
-    { id: "classes", href: "/principal/classes", label: "Classes", tile: "t-b", icon: "classes" },
+    { id: "adm", href: "/principal/admissions", label: "Admissions", tile: "t-p", icon: "adm" },
+    { id: "classes", href: "/principal/classes", label: "Classes & Sections", tile: "t-b", icon: "classes" },
+    { id: "att", href: "/principal/attendance", label: "Attendance", tile: "t-o", icon: "att" },
+    { id: "fees", href: "/accounts", label: "Fee", tile: "t-o", icon: "fees" },
+    { id: "timetable", href: "/principal/classes?tab=timetable", label: "Timetable", tile: "t-v", icon: "att" },
     { id: "exams", href: "/principal/exams", label: "Examination", tile: "t-v", icon: "exams", also: ["/teacher/paper-check", "/teacher/tutor-report"] },
-    { id: "ai", href: "/principal/ai", label: "AI assistant", tile: "t-v", icon: "ai" },
   ] },
   { label: "Students", color: "#0284C7", items: [
     { id: "students", href: "/principal/students", label: "Students", tile: "t-g", icon: "students" },
-    { id: "adm", href: "/principal/admissions", label: "Admissions", tile: "t-p", icon: "adm" },
     { id: "certs", href: "/principal/students/certificates", label: "Certificates", tile: "t-y", icon: "exams" },
+    { id: "ai", href: "/principal/ai", label: "AI assistant", tile: "t-v", icon: "ai" },
   ] },
   { label: "Finance", color: "#16A34A", items: [
-    { id: "fees", href: "/accounts", label: "Fees", tile: "t-o", icon: "fees" },
     { id: "bulk", href: "/accounts/bulk-entry", label: "Bulk fee entry", tile: "t-g", icon: "fees" },
     { id: "dues", href: "/accounts/dues", label: "Outstanding", tile: "t-p", icon: "reports" },
     { id: "reports", href: "/principal/reports", label: "Reports", tile: "t-v", icon: "reports" },

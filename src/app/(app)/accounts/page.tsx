@@ -2,6 +2,7 @@ import Link from "next/link";
 import { GetStarted } from "@/components/school-setup";
 import { FeesTabs } from "@/components/fees-tabs";
 import { PageHead } from "@/components/ilm";
+import { AcademicsTop } from "@/components/academics-top";
 import { FeesOverview } from "./overview";
 import { randomUUID } from "crypto";
 import { requireRole } from "@/lib/me";
@@ -56,6 +57,7 @@ export default async function FeeDesk({ searchParams }: { searchParams: Promise<
         <Link href="/accounts?view=desk" className="btn-ghost inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border-2 border-[#CBD5E1] bg-white px-4 text-[15px] font-extrabold text-[#14213D]">Collect fee</Link>
         <Link href="/accounts/setup" className="btn inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl px-5 text-[16px] font-extrabold">Make challans</Link>
       </PageHead>
+      <AcademicsTop current="fee" />
       <FeesTabs current="overview" salaries={me.role === "accountant"} />
       <FeesOverview />
     </>

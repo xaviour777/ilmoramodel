@@ -4,6 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { pct, shortDate, todayPK } from "@/lib/format";
 import { LiveRefresh } from "@/components/live-refresh";
 import { PageHead, Chips, Empty, Row } from "@/components/ilm";
+import { AcademicsTop } from "@/components/academics-top";
 import { fetchAll } from "@/lib/fetch-all";
 import { PrintButton } from "@/app/print/paper-check/[id]/print-button";
 
@@ -227,6 +228,7 @@ export default async function PrincipalAttendance({ searchParams }: { searchPara
         <PrintButton />
         <a href={`/principal/attendance/export.csv?from=${from}&to=${to}${cls ? `&cls=${cls.id}` : ""}`} className="btn-ghost">Excel</a>
       </PageHead>
+      <AcademicsTop current="attendance" />
 
       {notMarked.length > 0 && (
         <section className="card warm flex flex-row flex-wrap items-start gap-4" style={{ background: "#ffffff", borderColor: "#F97316", boxShadow: "0 4px 0 #F97316" }}>
