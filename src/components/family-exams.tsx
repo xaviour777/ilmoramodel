@@ -65,7 +65,7 @@ export async function FamilyExams({ kids }: { kids: Kid[] }) {
     <div className="flex flex-col gap-5">
       {owes && <div className="notice-warn">There are unpaid fees, so the school holds admit cards until they are paid. <Link href="/parent/fees" className="underline">Fees</Link></div>}
       {kids.map((k) => {
-        const mine = [...new Map(allPapers.map((x) => x.exam_id))]
+        const mine = [...new Set(allPapers.map((x) => x.exam_id))]
           .flatMap((examId) => effectivePapers(allPapers.filter((x) => x.exam_id === examId), k.section_id ?? "", k.sections?.class_id ?? ""))
           .filter((x) => datePublished(x.exam_id, k.section_id, x.exams.status));
         const exams = [...new Map(mine.map((p) => [p.exam_id, p.exams.name])).entries()];
