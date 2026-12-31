@@ -5,7 +5,7 @@ import { todayPK } from "@/lib/format";
 export type Supabase = Awaited<ReturnType<typeof createClient>>;
 
 // The school takes fees only in cash or through the two wallets.
-export const PAYMENT_MODES = ["cash", "jazzcash", "easypaisa"] as const;
+export const PAYMENT_MODES = ["cash", "jazzcash", "easypaisa", "bank_deposit"] as const;
 export type PaymentMode = (typeof PAYMENT_MODES)[number];
 
 // R-YYMM-00001, continuing from the highest number in that month. The date is

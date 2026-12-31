@@ -11,6 +11,7 @@ import { deliverQueued, loadMessagingConfig, readyChannels } from "@/lib/deliver
 import { challanTag } from "@/lib/challan";
 import { claimMoneyLock, insertPayment, PAYMENT_MODES, type Supabase } from "@/lib/payments";
 import { familyMath, fixedRule, loadFamilyDiscounts, percentRule, ruleLabel, siblingRuleFor, type DiscountRule } from "@/lib/discounts";
+import { FEE_CHARGES } from "@/lib/fee-charges";
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 
@@ -111,7 +112,7 @@ async function recordPaymentInner(f: FormData, me: Awaited<ReturnType<typeof req
   if (!Number.isFinite(rupees) || rupees < 0) back("Enter the amount received.");
   if (!(rupees > 0) && !(off > 0)) back("Enter the amount received.");
   const mode = str(f, "mode");
-  if (rupees > 0 && !(PAYMENT_MODES as readonly string[]).includes(mode)) back("Choose Cash, JazzCash or Easypaisa.");
+  if (rupees > 0 && !(PAYMENT_MODES as readonly string[]).includes(mode)) back("Choose Cash, JazzCash, Easypaisa or Bank.");
   const key = str(f, "idempotency_key"); // same form submitted twice = one payment and one discount
   if (!key) back("This form is old. Reload the page and enter it again.");
   const offPaisa = off * 100;
@@ -148,6 +149,19 @@ async function recordPaymentInner(f: FormData, me: Awaited<ReturnType<typeof req
   }
 
   const discount = off > 0 ? await discountState(supabase, key, family, offPaisa, discountDescription) : { applied: false, keyColumn: true, invoiceId: null as string | null };
+
+  // Overpayment is rejected: received + discount can never pass what the
+  // family owes (old balance plus this month's challan when it is made now).
+  {
+    const { data: bal } = await supabase.from("family_balances").select("balance_paisa").eq("family_id", family).maybeSingle();
+    let owed = Math.max(0, Number(bal?.balance_paisa ?? 0));
+    if (f.get("this_month") === "1") {
+      const { monthFeeLines } = await import("@/lib/challan");
+      owed += (await monthFeeLines(supabase, family)).reduce((s, l) => s + l.amount_paisa, 0);
+    }
+    if (Math.round(rupees * 100) + (discount.applied ? 0 : offPaisa) > owed)
+      back(`Amount is more than this family owes (Rs ${(owed / 100).toLocaleString("en-PK")}). Nothing was saved. Write the correct amount.`);
+  }
 
   // a large discount needs the owner's yes first; nothing is saved until then
   if (off > 0 && !discount.applied) {
@@ -229,7 +243,7 @@ async function sendReceipt(supabase: Awaited<ReturnType<typeof createClient>>, m
     const fam = fams[0];
     if (!fam || !mobilePK(fam.reminder_phone ?? fam.phone)) return false;
     const due = Number(bal?.balance_paisa ?? 0);
-    const mode = ({ cash: "Cash", jazzcash: "JazzCash", easypaisa: "Easypaisa" } as Record<string, string>)[p.mode] ?? p.mode;
+    const mode = ({ cash: "Cash", jazzcash: "JazzCash", easypaisa: "Easypaisa", bank_deposit: "Bank" } as Record<string, string>)[p.mode] ?? p.mode;
     const date = new Date(p.received_at).toLocaleDateString("en-GB", { timeZone: "Asia/Karachi" });
     const text = `${me.campus_name}: received ${rupeesText(Number(p.amount_paisa))} fee from ${fam.name} by ${mode} (${date}). Receipt ${p.receipt_no ?? ""}. ${due > 0 ? `Still due: ${rupeesText(due)}.` : "Nothing is due now."} Thank you.`;
     const { error } = await supabase.from("messages").insert({
@@ -363,6 +377,47 @@ export async function addFeeHead(f: FormData) {
   redirect("/accounts/setup?saved=head");
 }
 
+
+// Fee Charges screen: Monthly School Fee, Paper Fund, Exam Fee, Absent Fine
+// (per day). Heads are created if missing; amounts are whatever Admin types,
+// class-wise or same-for-all. Empty box removes that charge for that class.
+export async function saveFeeCharges(f: FormData) {
+  const me = await requireRole("accountant", "principal", "owner");
+  const supabase = await createClient();
+  const fail = (m: string): never => redirect(`/accounts/charges?error=${encodeURIComponent(m)}`);
+  const { data: classes } = await supabase.from("classes").select("id, name");
+  let { data: heads } = await supabase.from("fee_heads").select("id, name, priority");
+  for (const c of FEE_CHARGES) {
+    if ((heads ?? []).some((h) => c.match.test(h.name))) continue;
+    const { error } = await supabase.from("fee_heads").insert({ campus_id: me.campus_id, name: c.name, priority: c.priority });
+    if (error) fail(error.message);
+  }
+  ({ data: heads } = await supabase.from("fee_heads").select("id, name, priority"));
+  const rows: { campus_id: string; class_id: string; fee_head_id: string; amount_paisa: number; monthly: boolean }[] = [];
+  const empty: [string, string][] = [];
+  for (const c of FEE_CHARGES) {
+    const head = (heads ?? []).find((h) => c.match.test(h.name));
+    if (!head) fail(`${c.label} head could not be created.`);
+    const allRaw = str(f, `all:${c.kind}`).replace(/[,\s]/g, "");
+    if (allRaw !== "" && (!Number.isFinite(Number(allRaw)) || Number(allRaw) < 0 || Math.round(Number(allRaw)) !== Number(allRaw)))
+      fail(`${c.label}: write a whole number of rupees.`);
+    for (const cls of classes ?? []) {
+      const raw = allRaw !== "" ? allRaw : str(f, `charge:${cls.id}:${c.kind}`).replace(/[,\s]/g, "");
+      if (raw === "") { empty.push([cls.id, head!.id]); continue; }
+      const amt = Number(raw);
+      if (!Number.isFinite(amt) || amt < 0 || Math.round(amt) !== amt)
+        fail(`${c.label} for ${cls.name}: write a whole number of rupees.`);
+      if (amt > 0) rows.push({ campus_id: me.campus_id, class_id: cls.id, fee_head_id: head!.id, amount_paisa: amt * 100, monthly: c.monthly });
+      else empty.push([cls.id, head!.id]);
+    }
+  }
+  const { error } = rows.length ? await supabase.from("fee_structures").upsert(rows, { onConflict: "class_id,fee_head_id" }) : { error: null };
+  if (error) fail(error.message);
+  for (const [cls, head] of empty) await supabase.from("fee_structures").delete().eq("class_id", cls).eq("fee_head_id", head);
+  revalidatePath("/accounts/charges"); revalidatePath("/accounts/setup"); revalidatePath("/accounts/generate");
+  redirect("/accounts/charges?saved=1");
+}
+
 // One challan per family for the month: a line per child per fee head of the child's class.
 // Families that already have that month's challan WITH its lines are skipped, so pressing
 // twice is safe. A challan that exists but has no lines (an earlier run stopped halfway)
@@ -380,24 +435,31 @@ export async function generateChallans(f: FormData) {
   const sibling: DiscountRule = siblingMode === "fixed"
     ? fixedRule(Math.round(siblingAmount) * 100) : percentRule(siblingAmount);
   const oneTime = f.get("one_time") === "on";
-  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month) || !/^\d{4}-\d{2}-\d{2}$/.test(due)) redirect(`/accounts/setup?error=${encodeURIComponent("Choose the month and the last date.")}`);
+  const includeExam = f.get("include_exam") === "on";
+  const includeAbsent = f.get("include_absent") === "on";
+  const scopeClass = str(f, "class_id") || null;
+  const scopeSection = str(f, "section_id") || null;
+  const backTo = str(f, "return_to") === "/accounts/generate" ? "/accounts/generate" : "/accounts/setup";
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month) || !/^\d{4}-\d{2}-\d{2}$/.test(due)) redirect(`${backTo}?error=${encodeURIComponent("Choose the month and the last date.")}`);
   if (!Number.isFinite(siblingAmount) || siblingAmount < 0 || (siblingMode === "percent" && siblingAmount > 100) || (siblingMode === "fixed" && Math.round(siblingAmount) !== siblingAmount))
-    redirect(`/accounts/setup?error=${encodeURIComponent(siblingMode === "fixed"
+    redirect(`${backTo}?error=${encodeURIComponent(siblingMode === "fixed"
       ? `Sibling concession must be a whole number of rupees. "${siblingRaw}" was not used and no challans were made.`
       : `Sibling concession must be between 0 and 100 percent. "${siblingRaw}" was not used and no challans were made.`)}`);
   const billing = `${month}-01`;
   // one run per campus and month at a time (a double tap must not charge twice)
   const lock = await claimMoneyLock(supabase, me, `challans:${me.campus_id}:${month}`);
-  if (lock.busy) redirect(`/accounts/setup?error=${encodeURIComponent("Challans for this month are already being made on another screen. Wait for it to finish, then press again — completed families are skipped.")}`);
+  if (lock.busy) redirect(`${backTo}?error=${encodeURIComponent("Challans for this month are already being made on another screen. Wait for it to finish, then press again — completed families are skipped.")}`);
   try {
-    await generateChallansInner(supabase, me, month, due, sibling, oneTime, billing);
+    await generateChallansInner(supabase, me, month, due, sibling, oneTime, billing, { scopeClass, scopeSection, includeExam, includeAbsent, backTo });
   } finally {
     await lock.release();
   }
 }
 
 async function generateChallansInner(supabase: Supabase, me: Awaited<ReturnType<typeof requireRole>>,
-  month: string, due: string, sibling: DiscountRule, oneTime: boolean, billing: string) {
+  month: string, due: string, sibling: DiscountRule, oneTime: boolean, billing: string,
+  opts: { scopeClass: string | null; scopeSection: string | null; includeExam: boolean; includeAbsent: boolean; backTo: string } =
+    { scopeClass: null, scopeSection: null, includeExam: false, includeAbsent: false, backTo: "/accounts/setup" }) {
   const [students, { data: secRows }, { data: structures }, { data: heads }, existing] = await Promise.all([
     // Child order inside a family decides who pays full fee and who gets the sibling
     // concession: earliest admission first (admitted_on), id as the tie-break, so the
@@ -432,12 +494,30 @@ async function generateChallansInner(supabase: Supabase, me: Awaited<ReturnType<
   const byFamily = new Map<string, typeof students>();
   for (const s of students) {
     if (!s.section_id || complete.has(s.family_id)) continue;
+    if (opts.scopeSection && s.section_id !== opts.scopeSection) continue;
+    if (opts.scopeClass && classOf.get(s.section_id) !== opts.scopeClass) continue;
     byFamily.set(s.family_id, [...(byFamily.get(s.family_id) ?? []), s]);
   }
   // make the admission-date order explicit per family (see above)
   for (const kids of byFamily.values())
     kids.sort((x, y) => (x.admitted_on < y.admitted_on ? -1 : x.admitted_on > y.admitted_on ? 1 : x.id < y.id ? -1 : 1));
 
+
+  // Absent fine: last month absent days per child, counted from attendance.
+  const absentDays = new Map<string, number>();
+  if (opts.includeAbsent) {
+    const [y, m] = month.split("-").map(Number);
+    const prev = new Date(Date.UTC(y, m - 2, 1));
+    const from = prev.toISOString().slice(0, 10);
+    const to = new Date(Date.UTC(y, m - 1, 0)).toISOString().slice(0, 10);
+    const ids = [...byFamily.values()].flat().map((s) => s.id);
+    for (let i = 0; i < ids.length; i += 150) {
+      const rows = await allRows<{ student_id: string }>((a, b) =>
+        supabase.from("attendance").select("student_id").eq("status", "absent")
+          .gte("date", from).lte("date", to).in("student_id", ids.slice(i, i + 150)).order("id").range(a, b));
+      for (const r of rows) absentDays.set(r.student_id, (absentDays.get(r.student_id) ?? 0) + 1);
+    }
+  }
   const famDiscounts = await loadFamilyDiscounts(supabase, [...byFamily.keys()]);
 
   type Line = { campus_id: string; invoice_id: string; student_id: string | null; fee_head_id: string | null; description: string; amount_paisa: number };
@@ -471,9 +551,25 @@ async function generateChallansInner(supabase: Supabase, me: Awaited<ReturnType<
           lines.push({ campus_id: me.campus_id, student_id: k.id, fee_head_id: fs.fee_head_id, description: `${headName.get(fs.fee_head_id)}, ${k.full_name}`, amount_paisa: Number(fs.amount_paisa) });
         }
       }
-      if (oneTime) {
-        for (const fs of classRows.filter((x) => !x.monthly)) {
+      const isHead = (id: string, re: RegExp) => re.test(headName.get(id) ?? "");
+      if (oneTime || opts.includeExam) {
+        for (const fs of classRows.filter((x) => !x.monthly && !isHead(x.fee_head_id, /absent/i)
+          && (oneTime || isHead(x.fee_head_id, /exam/i)))) {
           lines.push({ campus_id: me.campus_id, student_id: k.id, fee_head_id: fs.fee_head_id, description: `${headName.get(fs.fee_head_id)}, ${k.full_name}`, amount_paisa: Number(fs.amount_paisa) });
+        }
+      }
+      // custom-fee child: monthly fee is custom, Paper Fund still applies
+      if (k.monthly_fee_paisa != null) {
+        for (const fs of classRows.filter((x) => x.monthly && isHead(x.fee_head_id, /paper/i))) {
+          lines.push({ campus_id: me.campus_id, student_id: k.id, fee_head_id: fs.fee_head_id, description: `${headName.get(fs.fee_head_id)}, ${k.full_name}`, amount_paisa: Number(fs.amount_paisa) });
+        }
+      }
+      if (opts.includeAbsent) {
+        const rate = classRows.find((x) => isHead(x.fee_head_id, /absent/i));
+        const days = absentDays.get(k.id) ?? 0;
+        if (rate && days > 0 && Number(rate.amount_paisa) > 0) {
+          lines.push({ campus_id: me.campus_id, student_id: k.id, fee_head_id: rate.fee_head_id,
+            description: `Absent Fine (${days} days), ${k.full_name}`, amount_paisa: days * Number(rate.amount_paisa) });
         }
       }
       const r = math[idx];
@@ -485,7 +581,7 @@ async function generateChallansInner(supabase: Supabase, me: Awaited<ReturnType<
     if (!lines.length) { noFee++; continue; }
     work.push({ family, invoiceId: invoiceOfFamily.get(family)?.id ?? null, lines });
   }
-  if (!work.length) redirect(`/accounts/setup?error=${encodeURIComponent(
+  if (!work.length) redirect(`${opts.backTo}?error=${encodeURIComponent(
     complete.size ? "Every family already has this month's challan." :
     noFee ? "No fee is set for these children yet, so no challans were made. Set each child's fee or the class fees first." :
     "No enrolled students with a class.")}`);
@@ -510,7 +606,7 @@ async function generateChallansInner(supabase: Supabase, me: Awaited<ReturnType<
     for (const w of batch) {
       const made = await insertInvoice(supabase,
         { campus_id: me.campus_id, family_id: w.family, billing_month: billing, due_on: due }, tag);
-      if (made.error) redirect(`/accounts/setup?error=${encodeURIComponent(`${made.error} Press Make challans again — families already done are skipped and unfinished ones are completed.`)}`);
+      if (made.error) redirect(`${opts.backTo}?error=${encodeURIComponent(`${made.error} Press Make challans again — families already done are skipped and unfinished ones are completed.`)}`);
       if (made.id) { w.invoiceId = made.id; continue; }
       const { data: was } = await supabase.from("invoices").select("id")
         .eq("family_id", w.family).eq("billing_month", billing).maybeSingle();
@@ -544,9 +640,9 @@ async function generateChallansInner(supabase: Supabase, me: Awaited<ReturnType<
     for (const e of results) if (e) { failed++; firstError ||= e; }
   }
   revalidatePath("/accounts");
-  if (failed) redirect(`/accounts/setup?error=${encodeURIComponent(
+  if (failed) redirect(`${opts.backTo}?error=${encodeURIComponent(
     `${todo.length - failed} challans were completed, but ${failed} could not be finished (${firstError}). Press Make challans again — completed families are skipped and the unfinished ones will be completed. No family is charged twice.`)}`);
-  redirect(`/accounts/setup?made=${todo.length}&month=${month}${repaired ? `&repaired=${repaired}` : ""}${noFee ? `&nofee=${noFee}` : ""}`);
+  redirect(`${opts.backTo}?made=${todo.length}&month=${month}${repaired ? `&repaired=${repaired}` : ""}${noFee ? `&nofee=${noFee}` : ""}`);
 }
 
 // ---------- Parents paying by wallet ----------
