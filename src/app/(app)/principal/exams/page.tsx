@@ -3,6 +3,7 @@ import { requireRole } from "@/lib/me";
 import { createClient } from "@/lib/supabase/server";
 import { pct } from "@/lib/format";
 import { PageHead, Stats, Stat, Chips, Insight, Empty, Bar, Bars, Row } from "@/components/ilm";
+import { AcademicsTop } from "@/components/academics-top";
 import { UnderTabs } from "@/components/classes-tabs";
 import { fetchAll } from "@/lib/fetch-all";
 import { BoardTarget, ExamDayTab, ExamGapsTab, MarksLogTab } from "./day";
@@ -22,6 +23,7 @@ export default async function ExamsPage({ searchParams }: { searchParams: Promis
       <PageHead kick="School · Examination" title="Examination" sub="Three simple things: Date Sheet, Marks Sheet, Result Card.">
         <Link href="/principal/exams?new=1#create" className="btn">New exam</Link>
       </PageHead>
+      <AcademicsTop current="examination" />
       <ExaminationCards />
       <details className="card" open={tab !== "plan"}>
         <summary className="cursor-pointer text-[18px] font-black">More options</summary>

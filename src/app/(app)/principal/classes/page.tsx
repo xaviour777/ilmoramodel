@@ -2,9 +2,11 @@ import Link from "next/link";
 import { requireRole } from "@/lib/me";
 import { createClient } from "@/lib/supabase/server";
 import { ClassesTabs } from "@/components/classes-tabs";
+import { AcademicsTop } from "@/components/academics-top";
+import { SimpleClasses } from "./simple";
 import { PageHead } from "@/components/ilm";
 import { ClassesOverview, GapsTab, MoveTab, PerformanceTab, PromotionTab } from "./views";
-import { BellsMode, RoomsMode, SectionsMode } from "./v2";
+import { BellsMode, RoomsMode } from "./v2";
 import { shortDate, time, todayPK } from "@/lib/format";
 import {
   assignSubjectTeacher,
@@ -14,7 +16,7 @@ import { addNewSubjectToSection } from "./actions";
 import { WeekGrid } from "@/components/week-grid";
 import { liveWeek, weekdayOf } from "@/lib/timetable";
 
-type Search = { sec?: string; lvm?: string; ws?: string; sf?: string; kind?: string; class?: string; f?: string; lv?: string; batch?: string; all?: string; q?: string; from?: string; sort?: string; tab?: string; profile?: string; section?: string; view?: string; teacher?: string; day?: string; saved?: string; error?: string };
+type Search = { report?: string; sec?: string; lvm?: string; ws?: string; sf?: string; kind?: string; class?: string; f?: string; lv?: string; batch?: string; all?: string; q?: string; from?: string; sort?: string; tab?: string; profile?: string; section?: string; view?: string; teacher?: string; day?: string; saved?: string; error?: string };
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 export default async function ClassesPage({ searchParams }: { searchParams: Promise<Search> }) {
@@ -25,15 +27,15 @@ export default async function ClassesPage({ searchParams }: { searchParams: Prom
   const { data: year } = await supabase.from("academic_sessions").select("name").eq("is_current", true).maybeSingle();
   return (
     <>
-      <PageHead kick={`Academics${year?.name ? ` · Session ${year.name}` : ""}`} title="Classes and sections"
-        sub="Pick a section. Everything about it, and what to do next, is on one screen.">
+      <PageHead kick={`Academics${year?.name ? ` · Session ${year.name}` : ""}`} title="Classes & Sections"
+        sub="Choose class, then section, then students. Strength, present and absent on every card.">
         <Link href="/principal/classes?tab=promote" className="btn-ghost">Promote students</Link>
-        <Link href="/principal/classes?tab=classes#add-class" className="btn">Add class or program</Link>
       </PageHead>
-      <ClassesTabs current={tab} />
+      <AcademicsTop current={tab === "timetable" || tab === "bells" || tab === "timings" ? "timetable" : "classes"} />
+      {tab !== "sections" && <ClassesTabs current={tab} />}
       {sp.error && <div className="notice-bad">{sp.error}</div>}
       {sp.saved && <div className="notice-ok">{savedText(sp.saved)}</div>}
-      {tab === "sections" && <SectionsMode secId={sp.sec} lvm={sp.lvm} wsTab={sp.ws} sf={sp.sf} q={sp.q} f={sp.f} kind={sp.kind} />}
+      {tab === "sections" && <SimpleClasses classId={sp.class} secId={sp.sec} report={sp.report === "1"} />}
       {tab === "rooms" && <RoomsMode sort={sp.sort} />}
       {tab === "classes" && <ClassesOverview classId={sp.class} level={sp.lv} />}
       {tab === "promote" && <PromotionTab sectionId={sp.section} batch={sp.batch} all={sp.all === "1"} />}
@@ -67,7 +69,7 @@ function savedText(v: string) {
   if (v === "program") return "Added. It shows as Not started until it has a section.";
   if (v.startsWith("copied-")) return `Copied ${v.slice(7)} periods. Check the week, then send it to teachers and confirm so parents and students see it.`;
   if (v.startsWith("filled-")) return `Filled ${v.slice(7)} free periods. Check them, then change any period below.`;
-  return ({ full: "No free periods left to fill.", sent: "Sent. Each teacher sees it on their dashboard and can accept it or report a problem.",
+  return ({ "student-added": "Student added to this section.", "student-removed": "Student removed (inactive). The record and history are safe.", "student-moved": "Student moved to the new section.", attendance: "Attendance saved for today.", full: "No free periods left to fill.", sent: "Sent. Each teacher sees it on their dashboard and can accept it or report a problem.",
     confirmed: "Published. Parents and students now see the new timetable." } as Record<string, string>)[v] ?? "Saved.";
 }
 
