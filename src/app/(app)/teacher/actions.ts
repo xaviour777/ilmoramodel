@@ -80,6 +80,11 @@ export async function saveMarks(formData: FormData) {
   if (rows.some((r) => r.obtained !== null && Number.isNaN(r.obtained))) {
     redirect(`/teacher/marks${q}&error=${encodeURIComponent("Marks must be numbers, or A for absent.")}`);
   }
+  const { data: examRow } = await supabase.from("exams").select("total_marks").eq("id", examId).maybeSingle();
+  if (!examRow) redirect(`/teacher/marks${q}&error=${encodeURIComponent("This exam was not found. Nothing was saved.")}`);
+  if (rows.some((r) => r.obtained !== null && (r.obtained < 0 || r.obtained > examRow!.total_marks))) {
+    redirect(`/teacher/marks${q}&error=${encodeURIComponent(`Marks must be between 0 and ${examRow!.total_marks}, or A for absent. Nothing was saved.`)}`);
+  }
   const lockedError = await lockedMarksError(supabase, examId, subjectId, rows.map((r) => r.student_id));
   if (lockedError) redirect(`/teacher/marks${q}&error=${encodeURIComponent(lockedError)}`);
   const { error } = await supabase.from("marks").upsert(rows, { onConflict: "exam_id,subject_id,student_id" });

@@ -187,7 +187,10 @@ export async function saveOfficeMarks(f: FormData) {
   const me = await requireRole("principal", "owner");
   const supabase = await createClient();
   const examId = str(f, "exam_id"), subjectId = str(f, "subject_id"), sectionId = str(f, "section_id");
-  const to = `/principal/exams/marks?exam=${examId}&section=${sectionId}&subject=${subjectId}`;
+  const focus = str(f, "student_focus");
+  const backTo = str(f, "back_to").startsWith("/principal/exams/result-card") ? str(f, "back_to") : "";
+  const to = `/principal/exams/marks?exam=${examId}&section=${sectionId}&subject=${subjectId}`
+    + (focus ? `&student=${focus}` : "") + (backTo ? `&back_to=${encodeURIComponent(backTo)}` : "");
   const rows = f.getAll("student_id").map(String).flatMap((id) => {
     const raw = str(f, "m_" + id);
     if (!raw) return [];
@@ -195,11 +198,18 @@ export async function saveOfficeMarks(f: FormData) {
     return [{ campus_id: me.campus_id, exam_id: examId, subject_id: subjectId, student_id: id, obtained: absent ? null : Number(raw), is_absent: absent, entered_by: me.id }];
   });
   if (rows.some((r) => r.obtained !== null && Number.isNaN(r.obtained))) back(to, "Marks must be numbers, or A for absent.");
+  const { data: examRow } = await supabase.from("exams").select("total_marks").eq("id", examId).maybeSingle();
+  if (!examRow) back(to, "This exam was not found. Nothing was saved.");
+  if (rows.some((r) => r.obtained !== null && (r.obtained < 0 || r.obtained > examRow!.total_marks))) {
+    back(to, `Marks must be between 0 and ${examRow!.total_marks}, or A for absent. Nothing was saved.`);
+  }
   const lockedError = await lockedMarksError(supabase, examId, subjectId, rows.map((r) => r.student_id));
   if (lockedError) back(to, lockedError);
   const { error } = rows.length ? await supabase.from("marks").upsert(rows, { onConflict: "exam_id,subject_id,student_id" }) : { error: null };
   const next = str(f, "next");
-  back(error || !next ? to : next, error?.message, "1");
+  if (!error && next) back(next, undefined, "1");
+  if (!error && backTo && str(f, "stay") !== "1") back(backTo, undefined, "marks");
+  back(to, error?.message, "1");
 }
 
 // After results: one message per family with each child's marks, percentage and class position.

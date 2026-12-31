@@ -233,7 +233,10 @@ export async function setExamStatus(f: FormData) {
   const supabase = await createClient();
   const id = str(f, "exam_id");
   const status = str(f, "status");
-  const to = `/principal/exams?term=${str(f, "term_id")}&exam=${id}`;
+  const backTo = str(f, "back_to");
+  const to = backTo.startsWith("/principal/exams/result-card")
+    ? backTo
+    : `/principal/exams?term=${str(f, "term_id")}&exam=${id}`;
   if (!["draft", "date_sheet", "marks_entry", "results"].includes(status)) back(to, "Unknown exam status. Nothing was changed.");
   const { data: exam, error: readError } = await supabase.from("exams").select("status").eq("id", id).maybeSingle();
   if (readError) back(to, `Could not read this exam, so nothing was changed: ${readError.message}`);
