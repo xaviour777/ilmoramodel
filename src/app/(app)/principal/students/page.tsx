@@ -2,239 +2,513 @@
 import Link from "next/link";
 import { requireRole } from "@/lib/me";
 import { createClient } from "@/lib/supabase/server";
-import { pct, rupees, todayPK } from "@/lib/format";
-import { PageHead, Stats, Stat, Chips, Insight, Empty, Bar } from "@/components/ilm";
+import { pct, rupees } from "@/lib/format";
+import { PageHead, Stats, Stat, Chips, Empty } from "@/components/ilm";
+import { Tabs } from "@/components/tabs";
+import {
+  bulkFamilies, bulkFinalText, classGroups, classSectionLabel, enrichAttendance,
+  fetchStudents, loadListContext, parentPhone, parseIds, parseReport, parseView,
+  reportCount, REPORTS, sectionLabel, STATUS_LABEL, type StudentRow,
+} from "@/lib/student-lists";
 import { addStudent } from "./actions";
+import { moveBulkSection, previewBulkWhatsApp, sendBulkWhatsApp } from "./bulk-actions";
 
-type Search = { q?: string; section?: string; status?: string; f?: string; id?: string; page?: string; error?: string };
-const STATUS: Record<string, [string, string]> = { enrolled: ["Studying", "g"], left: ["Left", ""], struck_off: ["Struck off", "r"], passed_out: ["Passed out", "b"] };
+type Search = {
+  view?: string; q?: string; class?: string; section?: string; f?: string; page?: string;
+  sel?: string; bulk?: string; msg?: string; add?: string; error?: string;
+  moved?: string; move_skipped?: string; move_to?: string;
+  msg_sent?: string; msg_queued?: string; msg_failed?: string; msg_nonum?: string;
+  msg_families?: string; msg_students?: string; msg_channels?: string;
+};
 const PAGE = 50;
-const DAY = 86400000;
-const NONE = ["00000000-0000-0000-0000-000000000000"];
+const num = (v: string | undefined) => Math.max(0, Number(v) || 0);
+const ini = (n: string) => n.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("");
 
+function href(base: string, params: Record<string, string | undefined>) {
+  const p = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) if (v) p.set(k, v);
+  const qs = p.toString();
+  return qs ? `${base}?${qs}` : base;
+}
+
+// Students: All Students (search, filters, tick-and-act), Class Lists,
+// Section Lists (roll order, print and CSV) and Reports / Export.
 export default async function StudentsPage({ searchParams }: { searchParams: Promise<Search> }) {
-  await requireRole("principal", "owner");
+  const me = await requireRole("principal", "owner");
   const sp = await searchParams;
+  const view = parseView(sp.view);
+  const report = parseReport(sp.f);
   const supabase = await createClient();
-  const today = todayPK();
-  const page = Math.max(0, Number(sp.page) || 0);
-  const filter = ["fees", "absent", "low", "left", "struck_off", "passed_out"].includes(sp.f ?? "") ? sp.f! : "all";
-  const status = filter === "left" || filter === "struck_off" || filter === "passed_out" ? filter : sp.status && STATUS[sp.status] ? sp.status : "enrolled";
-  const q = (sp.q ?? "").replace(/[%,()]/g, "").trim();
-  const since = new Date(Date.parse(today) - 20 * DAY).toISOString().slice(0, 10);
+  const ctx = await loadListContext(supabase);
+  const groups = classGroups(ctx);
+  const section = ctx.sections.find((s) => s.id === sp.section);
+  const effectiveClass = section?.classId ?? sp.class;
+  const selIds = parseIds([sp.sel]);
+  const selSet = new Set(selIds);
 
-  const [{ data: sections }, { data: enrolled }, { data: year }, { data: owing }, { data: absences }, { data: resultExams }] = await Promise.all([
-    supabase.from("sections").select("id, name, classes(name, sort)"),
-    supabase.from("students").select("id, gender, family_id, admitted_on, created_at").eq("status", "enrolled"),
-    supabase.from("academic_sessions").select("starts_on").eq("is_current", true).maybeSingle(),
-    supabase.from("family_balances").select("family_id, balance_paisa").gt("balance_paisa", 0),
-    supabase.from("attendance").select("student_id").eq("status", "absent").gte("date", since),
-    supabase.from("exams").select("id, total_marks, terms!inner(academic_sessions!inner(is_current))").eq("status", "results").eq("terms.academic_sessions.is_current", true),
+  const [{ count: signups }, { count: certWaiting }] = await Promise.all([
+    supabase.from("signup_requests").select("id", { count: "exact", head: true }).eq("status", "pending"),
+    supabase.from("certificate_requests").select("id", { count: "exact", head: true }).eq("status", "pending"),
   ]);
-  type Sec = { id: string; name: string; classes: { name: string; sort: number } };
-  const secs = ((sections ?? []) as unknown as Sec[]).sort((a, b) => a.classes.sort - b.classes.sort || a.name.localeCompare(b.name));
-  const examTotal = new Map((resultExams ?? []).map((e) => [e.id, e.total_marks || 100]));
-  const { data: allMarks } = examTotal.size
-    ? await supabase.from("marks").select("student_id, exam_id, obtained, subjects(name)").in("exam_id", [...examTotal.keys()]).eq("is_absent", false).not("obtained", "is", null).limit(30000)
-    : { data: [] };
-  type M = { student_id: string; exam_id: string; obtained: number; subjects: { name: string } };
-  const markRows = (allMarks ?? []) as unknown as M[];
-  const avgOf = new Map<string, { s: number; n: number }>();
-  for (const m of markRows) { const c = avgOf.get(m.student_id) ?? { s: 0, n: 0 }; c.s += Number(m.obtained) / (examTotal.get(m.exam_id) ?? 100); c.n++; avgOf.set(m.student_id, c); }
-  const avg = (id: string) => { const c = avgOf.get(id); return c?.n ? c.s / c.n : null; };
 
-  const en = enrolled ?? [];
-  const sessionStart = year?.starts_on ?? today.slice(0, 4) + "-01-01";
-  const owingFam = new Map((owing ?? []).map((o) => [o.family_id, Number(o.balance_paisa)]));
-  const absentN = new Map<string, number>();
-  for (const a of absences ?? []) absentN.set(a.student_id, (absentN.get(a.student_id) ?? 0) + 1);
-  const famSize = new Map<string, number>();
-  for (const s of en) if (s.family_id) famSize.set(s.family_id, (famSize.get(s.family_id) ?? 0) + 1);
-  const absentIds = [...absentN.entries()].filter(([, n]) => n >= 3).map(([id]) => id);
-  const lowIds = en.filter((s) => (avg(s.id) ?? 1) < 0.5).map((s) => s.id);
-  const atRisk = new Set([...absentIds, ...lowIds]);
-  const { data: nextId } = await supabase.rpc("peek_student_code");
-  // roll no starts as "MSS-26-" + the same number as the new student ID; only the digits are typed
+  // All Students rows for the current search and filter
+  const page = Math.max(0, Number(sp.page) || 0);
+  const allRows = view === "all"
+    ? await fetchStudents(supabase, ctx, { q: sp.q, classId: sp.class, sectionId: sp.section, report })
+    : [];
+  const pageRows = allRows.slice(page * PAGE, page * PAGE + PAGE);
+  if (view === "all") await enrichAttendance(supabase, pageRows);
+
+  // Section list rows, in roll order
+  const sectionRows = view === "sections" && section
+    ? await fetchStudents(supabase, ctx, { sectionId: section.id, order: "roll" })
+    : [];
+
+  // Step two of messaging parents: who gets it, and the exact text
+  const confirmRows = view === "all" && sp.bulk === "confirm" && selIds.length
+    ? await fetchStudents(supabase, ctx, { ids: selIds })
+    : [];
+  const confirm = confirmRows.length ? bulkFamilies(confirmRows) : null;
+
+  // Add-student form: the next student ID, and the roll prefix that goes with it
+  const { data: nextId } = view === "all" ? await supabase.rpc("peek_student_code") : { data: null };
   const idParts = typeof nextId === "string" ? nextId.match(/^(.*-)(\d+)$/) : null;
   const rollPrefix = idParts?.[1] ?? "", rollNext = idParts?.[2] ?? "";
-  const { count: signups } = await supabase.from("signup_requests").select("id", { count: "exact", head: true }).eq("status", "pending");
-  const { count: certWaiting } = await supabase.from("certificate_requests").select("id", { count: "exact", head: true }).eq("status", "pending");
-  const { count: leftThisSession } = await supabase.from("students").select("id", { count: "exact", head: true }).neq("status", "enrolled").gte("left_on", sessionStart);
 
-  // a phone number finds the family's children too
-  let familyIds: string[] = [];
-  if (q && /\d{4,}/.test(q)) {
-    const { data: fams } = await supabase.from("families").select("id").or(`phone.ilike.%${q}%,reminder_phone.ilike.%${q}%`).limit(50);
-    familyIds = (fams ?? []).map((f) => f.id);
-  }
-  let query = supabase.from("students")
-    .select("id, full_name, roll_no, admission_no, status, section_id, family_id, photo_url, families(name, phone, reminder_phone), sections(name, classes(name))", { count: "exact" })
-    .eq("status", status).order("full_name").range(page * PAGE, page * PAGE + PAGE - 1);
-  if (sp.section) query = query.eq("section_id", sp.section);
-  if (filter === "fees") query = query.in("family_id", owingFam.size ? [...owingFam.keys()].slice(0, 300) : NONE);
-  if (filter === "absent") query = query.in("id", absentIds.length ? absentIds.slice(0, 300) : NONE);
-  if (filter === "low") query = query.in("id", lowIds.length ? lowIds.slice(0, 300) : NONE);
-  if (q) {
-    const ors = [`full_name.ilike.%${q}%`, `roll_no.ilike.%${q}%`, `admission_no.ilike.%${q}%`, `legacy_admission_no.ilike.%${q}%`, `b_form.ilike.%${q}%`];
-    if (familyIds.length) ors.push(`family_id.in.(${familyIds.join(",")})`);
-    query = query.or(ors.join(","));
-  }
-  const { data: rows, count } = await query;
-  type R = { id: string; full_name: string; photo_url: string | null; roll_no: string | null; admission_no: string | null; status: string; family_id: string | null; families: { name: string; phone: string | null; reminder_phone: string | null } | null; sections: { name: string; classes: { name: string } } | null };
-  const list = (rows ?? []) as unknown as R[];
-  const ids = list.map((r) => r.id);
-  const { data: att } = ids.length
-    ? await supabase.from("attendance").select("student_id, status").in("student_id", ids).gte("date", new Date(Date.parse(today) - 30 * DAY).toISOString().slice(0, 10))
-    : { data: [] };
-  const attOf = new Map<string, { p: number; n: number }>();
-  for (const a of att ?? []) { const c = attOf.get(a.student_id) ?? { p: 0, n: 0 }; c.n++; if (a.status === "present" || a.status === "late") c.p++; attOf.set(a.student_id, c); }
-  const attRate = (id: string) => { const c = attOf.get(id); return c?.n ? c.p / c.n : null; };
-
-  const sel = list.find((r) => r.id === sp.id) ?? list[0];
-  const selSubjects = sel ? [...markRows.filter((m) => m.student_id === sel.id).reduce((mp, m) => {
-    const c = mp.get(m.subjects.name) ?? { s: 0, n: 0 }; c.s += Number(m.obtained) / (examTotal.get(m.exam_id) ?? 100); c.n++; return mp.set(m.subjects.name, c);
-  }, new Map<string, { s: number; n: number }>()).entries()].map(([n, c]) => ({ n, r: c.s / c.n })).sort((a, b) => b.r - a.r) : [];
-  const selDue = sel?.family_id ? owingFam.get(sel.family_id) ?? 0 : 0;
-  const link = (o: Partial<Search>) => {
-    const p = new URLSearchParams();
-    for (const [k, v] of Object.entries({ q: sp.q, section: sp.section, f: filter === "all" ? undefined : filter, page: sp.page, ...o })) if (v) p.set(k, String(v));
-    return `/principal/students?${p}`;
+  const listParams = {
+    view: "all", q: sp.q, class: effectiveClass, section: sp.section,
+    f: report === "all" ? undefined : report,
   };
-  const total = count ?? 0;
-  const boys = en.filter((s) => s.gender === "male").length, girls = en.filter((s) => s.gender === "female").length;
-  const phone = sel?.families?.reminder_phone || sel?.families?.phone;
-  const ini = (n: string) => n.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("");
+  const back = href("/principal/students", { ...listParams, page: page ? String(page) : undefined });
+  const filterParams = { q: sp.q, class: effectiveClass, section: sp.section, f: report === "all" ? undefined : report };
+  const moveTo = ctx.sections.find((s) => s.id === sp.move_to);
+  const msgReport = sp.msg_students !== undefined;
 
   return (
     <>
-      <PageHead kick="People" title="Students" sub="Every student's marks, attendance and fees in one profile.">
+      <PageHead kick="People" title="Students" sub="Every list of students in one place: search, class lists, section lists, reports and export.">
         <Link href="/principal/students/requests" className="btn-ghost">Sign-up requests{signups ? ` · ${signups}` : ""}</Link>
         <Link href="/principal/students/certificates" className="btn-ghost">Certificates{certWaiting ? ` · ${certWaiting}` : ""}</Link>
         <Link href="/principal/students/board" className="btn-ghost">Board registration</Link>
-        <Link href="#add" className="btn">Add student</Link>
+        <Link href="/principal/students?view=all&add=1#add" className="btn">Add student</Link>
       </PageHead>
+
+      <Tabs current={view} tabs={[
+        { id: "all", label: "All Students", href: "/principal/students?view=all" },
+        { id: "classes", label: "Class Lists", href: "/principal/students?view=classes" },
+        { id: "sections", label: "Section Lists", href: "/principal/students?view=sections" },
+        { id: "reports", label: "Reports / Export", href: "/principal/students?view=reports" },
+      ]} />
+
       {sp.error && <div className="notice-bad">{sp.error}</div>}
+      {sp.moved !== undefined && (
+        <div className="notice-ok">
+          Moved {num(sp.moved)} student{num(sp.moved) === 1 ? "" : "s"}{moveTo ? ` to ${sectionLabel(moveTo)}` : ""}.
+          {num(sp.move_skipped) ? ` ${num(sp.move_skipped)} skipped: already in that section, or not studying.` : ""}
+          {" "}The move is recorded, so it can be undone from Classes.
+        </div>
+      )}
+      {msgReport && (
+        <div className={num(sp.msg_failed) || sp.msg_channels === "0" ? "notice-warn" : "notice-ok"}>
+          Message to parents of {num(sp.msg_students)} ticked student{num(sp.msg_students) === 1 ? "" : "s"} ({num(sp.msg_families)} families):
+          {" "}{num(sp.msg_sent)} sent, {num(sp.msg_queued)} still queued, {num(sp.msg_failed)} failed,
+          {" "}{num(sp.msg_nonum)} with no mobile number on file.
+          {sp.msg_channels === "0" && " No WhatsApp or SMS sending number is connected, so queued messages are waiting in the outbox and have not gone out."}
+          {sp.msg_channels !== "0" && num(sp.msg_queued) > 0 && " Queued messages go out with the next delivery run."}
+        </div>
+      )}
 
       <Stats>
-        <Stat label="Enrolled" value={en.length.toLocaleString("en-IN")} sub={boys + girls ? `${boys} boys · ${girls} girls` : "gender not recorded"} />
-        <Stat label="New this session" value={en.filter((s) => (s.admitted_on ?? s.created_at?.slice(0, 10) ?? "") >= sessionStart).length} tone="#15803d" sub={`${leftThisSession ?? 0} left, struck off or passed out`} />
-        <Stat label="Siblings" value={[...famSize.values()].filter((n) => n >= 2).length} sub="families with 2+ children" />
-        <Stat label="At risk" value={atRisk.size} tone={atRisk.size ? "#b91c1c" : undefined} sub="3+ absences in 3 weeks, or below 50%" href={link({ f: "absent", page: undefined, id: undefined })} />
+        <Stat label="Enrolled" value={ctx.enrolled.toLocaleString("en-IN")}
+          sub={ctx.boys + ctx.girls ? `${ctx.boys} boys · ${ctx.girls} girls` : "gender not recorded"} />
+        <Stat label="New this session" value={ctx.newThisSession} tone="#15803d"
+          sub={`${ctx.leftThisSession} left, struck off or passed out`} />
+        <Stat label="Fee due" value={rupees(ctx.owingTotalPaisa)} tone={ctx.owingTotalPaisa ? "#b45309" : undefined}
+          sub={`${ctx.feeDueStudents} students in ${ctx.owingFam.size} families`}
+          href="/principal/students?view=all&f=fees" />
+        <Stat label="At risk" value={ctx.atRisk} tone={ctx.atRisk ? "#b91c1c" : undefined}
+          sub="3+ absences in 3 weeks, or below 50%"
+          href="/principal/students?view=all&f=absent" />
       </Stats>
 
-      <div className="flex flex-wrap items-center gap-2.5">
-        <form className="flex min-w-[260px] flex-[1_1_320px] gap-2">
-          {filter !== "all" && <input type="hidden" name="f" value={filter} />}
-          <input className="input flex-1" name="q" defaultValue={sp.q} aria-label="Search students" placeholder="Name, roll no, B-form or parent phone" />
-          <select className="input w-36" name="section" defaultValue={sp.section ?? ""} aria-label="Class">
-            <option value="">All classes</option>{secs.map((s) => <option key={s.id} value={s.id}>{s.classes.name}-{s.name}</option>)}
-          </select>
-          <button className="btn-ghost" type="submit">Search</button>
-        </form>
-        <Chips label="Filter students" current={filter} items={[
-          { id: "all", label: "All" }, { id: "fees", label: `Fee due (${owingFam.size} families)` }, { id: "absent", label: `Absent often (${absentIds.length})` },
-          { id: "low", label: `Below 50% (${lowIds.length})` }, { id: "left", label: "Left" }, { id: "struck_off", label: "Struck off" }, { id: "passed_out", label: "Passed out" },
-        ].map((c) => ({ ...c, href: link({ f: c.id === "all" ? undefined : c.id, page: undefined, id: undefined }) }))} />
-      </div>
-
-      <section className="flex flex-wrap items-start gap-5">
-        <div className="card min-w-0 flex-[3_1_520px]">
-          <div className="hidden grid-cols-[1fr_70px_70px_90px] gap-2 px-2 pb-1 sm:grid"><span className="kick">Student</span><span className="kick text-right">Average</span><span className="kick text-right">Attend.</span><span /></div>
-          {list.map((r) => {
-            const a = avg(r.id), t = attRate(r.id);
-            const due = r.family_id ? owingFam.get(r.family_id) : undefined;
-            const tag = r.status !== "enrolled" ? [STATUS[r.status][0], STATUS[r.status][1]] : (absentN.get(r.id) ?? 0) >= 3 ? ["Absent often", "r"] : a != null && a < 0.5 ? ["Low marks", "y"] : due ? ["Fee due", "y"] : ["Good", "g"];
-            return (
-              <Link key={r.id} href={link({ id: r.id })} scroll={false} aria-current={r.id === sel?.id ? "true" : undefined}
-                className={`grid grid-cols-[1fr_auto] items-center gap-2 rounded-[14px] border-2 px-2 py-2 sm:grid-cols-[1fr_70px_70px_90px] ${r.id === sel?.id ? "border-[#2563EB] bg-white shadow-[0_3px_0_#2563EB]" : "border-transparent hover:bg-[#f8fafc]"}`}>
-                <span className="flex min-w-0 items-center gap-2.5">
-                  {r.photo_url ? <img src={r.photo_url} alt="" className="h-10 w-10 flex-none rounded-full object-cover" /> : <span className="flex h-10 w-10 flex-none items-center justify-center rounded-full bg-[#7C3AED] text-[14px] font-black text-white">{ini(r.full_name)}</span>}
-                  <span className="min-w-0"><span className="block truncate font-black">{r.full_name}</span>
-                    <span className="muted block truncate text-[12px]">{r.admission_no ? `${r.admission_no} · ` : ""}{r.sections ? `${r.sections.classes.name}-${r.sections.name}` : "No class"}{r.roll_no ? ` · Roll ${r.roll_no}` : ""}</span></span>
-                </span>
-                <span className="hidden text-right font-black tabular-nums sm:block">{a == null ? "—" : pct(a)}</span>
-                <span className="hidden text-right font-black tabular-nums sm:block">{t == null ? "—" : pct(t)}</span>
-                <span className={`tagx ${tag[1]} justify-self-end`}>{tag[0]}</span>
-              </Link>
-            );
-          })}
-          {list.length === 0 && <Empty>No student matches.</Empty>}
-          <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-            <span className="muted text-[12px]">Showing {list.length} of {total} · average of published marks this session, attendance last 30 days</span>
-            <span className="flex gap-3">
-              {page > 0 && <Link href={link({ page: String(page - 1), id: undefined })} className="text-[13px] font-black text-[#2563EB]">‹ Previous</Link>}
-              {(page + 1) * PAGE < total && <Link href={link({ page: String(page + 1), id: undefined })} className="text-[13px] font-black text-[#2563EB]">Next ›</Link>}
-            </span>
+      {view === "all" && (
+        <>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <form className="flex min-w-[280px] flex-[1_1_420px] flex-wrap gap-2" method="get">
+              <input type="hidden" name="view" value="all" />
+              {report !== "all" && <input type="hidden" name="f" value={report} />}
+              <input className="input min-w-[200px] flex-1" name="q" defaultValue={sp.q} aria-label="Search students"
+                placeholder="Name, roll no, reg no or parent phone" />
+              <select className="input w-36" name="class" defaultValue={effectiveClass ?? ""} aria-label="Class">
+                <option value="">All classes</option>
+                {groups.map((g) => <option key={g.classId} value={g.classId}>{g.className}</option>)}
+              </select>
+              <select className="input w-40" name="section" defaultValue={sp.section ?? ""} aria-label="Section">
+                <option value="">All sections</option>
+                <option value="none">No class yet</option>
+                {groups.map((g) => (
+                  <optgroup key={g.classId} label={g.className}>
+                    {g.sections.map((s) => <option key={s.id} value={s.id}>{sectionLabel(s)}</option>)}
+                  </optgroup>
+                ))}
+              </select>
+              <button className="btn-ghost" type="submit">Search</button>
+              {(sp.q || sp.class || sp.section) && <Link href={href("/principal/students", { view: "all", f: listParams.f })} className="btn-ghost">Clear</Link>}
+            </form>
+            <Chips label="Filter students" current={report} items={REPORTS.map((r) => ({
+              id: r.id,
+              label: r.id === "all" ? "All" : `${r.label} (${reportCount(ctx, r.id)})`,
+              href: href("/principal/students", { view: "all", q: sp.q, class: effectiveClass, section: sp.section, f: r.id === "all" ? undefined : r.id }),
+            }))} />
           </div>
-          {sp.section && <Link href={`/print/board-list?section=${sp.section}`} target="_blank" className="mt-1 inline-block text-[13px] font-black text-[#2563EB]">Board list for this section</Link>}
-        </div>
 
-        {sel && (
-          <aside className="card flex min-w-0 flex-[2_1_340px] flex-col gap-3.5">
-            <div className="flex items-center gap-3">
-              {sel.photo_url ? <img src={sel.photo_url} alt="" className="h-14 w-14 flex-none rounded-full object-cover" /> : <span className="flex h-14 w-14 flex-none items-center justify-center rounded-full bg-[#7C3AED] text-[19px] font-black text-white">{ini(sel.full_name)}</span>}
-              <div className="min-w-0"><h2 className="h2 truncate">{sel.full_name}</h2>
-                <div className="muted text-[13px]">{sel.admission_no ? `${sel.admission_no} · ` : ""}{sel.sections ? `${sel.sections.classes.name}-${sel.sections.name}` : "No class"}{sel.roll_no ? ` · Roll ${sel.roll_no}` : ""}{sel.families?.name ? ` · ${sel.families.name}` : ""}</div></div>
-            </div>
-            <div className="grid grid-cols-3 gap-2">
-              {[["Average", avg(sel.id) == null ? "—" : pct(avg(sel.id)!)], ["Attend.", attRate(sel.id) == null ? "—" : pct(attRate(sel.id)!)], ["Fee due", selDue ? rupees(selDue) : "Nil"]].map(([l, v]) => (
-                <div key={l} className="rounded-[14px] border-2 border-[#CBD5E1] p-2.5"><div className="kick" style={{ fontSize: 10 }}>{l}</div><div className="text-[17px] font-black tabular-nums">{v}</div></div>
-              ))}
-            </div>
-            <Insight>{[
-              selSubjects.length ? `Best in ${selSubjects[0].n} (${pct(selSubjects[0].r)})${selSubjects.length > 1 ? `, weakest in ${selSubjects.at(-1)!.n} (${pct(selSubjects.at(-1)!.r)})` : ""}.` : "No published marks this session yet.",
-              absentN.get(sel.id) ? `${absentN.get(sel.id)} absence${absentN.get(sel.id) === 1 ? "" : "s"} in the last 3 weeks.` : "No absences in the last 3 weeks.",
-              selDue ? `Family owes ${rupees(selDue)}.` : "",
-            ].filter(Boolean).join(" ")}</Insight>
-            <div>
-              <div className="kick mb-1.5">Subjects this session</div>
-              {selSubjects.map((x) => (
-                <div key={x.n} className="flex items-center gap-2.5 py-1"><span className="w-28 truncate text-[14px] font-bold">{x.n}</span><div className="flex-1"><Bar value={x.r} color={x.r < 0.5 ? "#ef4444" : x.r < 0.7 ? "#f59e0b" : "#16a34a"} /></div><span className="w-11 text-right font-black tabular-nums">{pct(x.r)}</span></div>
-              ))}
-              {!selSubjects.length && <p className="muted text-[13px]">Nothing yet.</p>}
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-              {phone ? <a href={`tel:${phone.replace(/[^\d+]/g, "")}`} className="btn-ghost" style={{ minHeight: 48, fontSize: 15 }}>Call parent</a> : <span className="btn-ghost opacity-50" style={{ minHeight: 48, fontSize: 15 }}>No phone</span>}
-              <Link href={`/print/report-card/${sel.id}`} target="_blank" className="btn-ghost" style={{ minHeight: 48, fontSize: 15 }}>Report card</Link>
-              <Link href={`/principal/students/${sel.id}`} className="btn-ghost" style={{ minHeight: 48, fontSize: 15 }}>Fee history</Link>
-              <Link href={`/principal/students/${sel.id}`} className="btn" style={{ minHeight: 48, fontSize: 15 }}>Full profile</Link>
-            </div>
-          </aside>
-        )}
-      </section>
+          {confirm && sp.msg && (
+            <section className="card flex flex-col gap-3" style={{ borderColor: "#F97316", borderTop: "7px solid #F97316" }}>
+              <h2 className="h2">Check before sending to parents</h2>
+              <div className="grid gap-2" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))" }}>
+                {[
+                  ["Students ticked", confirmRows.length],
+                  ["Families", confirm.families.length],
+                  ["Will receive it", confirm.withNumber],
+                  ["No mobile number", confirm.noNumber + confirm.noFamilyStudents],
+                ].map(([label, value]) => (
+                  <div key={label} className="rounded-[14px] border-2 border-[#CBD5E1] p-3">
+                    <div className="kick" style={{ fontSize: 10 }}>{label}</div>
+                    <div className="text-[24px] font-black tabular-nums">{value}</div>
+                  </div>
+                ))}
+              </div>
+              <p className="muted text-[14px]">
+                One message per family, on WhatsApp, or on SMS where the family asked for SMS.
+                {confirm.noNumber + confirm.noFamilyStudents > 0
+                  ? " Families with no mobile number on file will not get it. Add their number on the student profile, then send again."
+                  : ""}
+              </p>
+              <div>
+                <div className="kick mb-1.5">Exact message parents receive</div>
+                <div className="whitespace-pre-wrap rounded-[14px] border-2 border-[#CBD5E1] bg-[#F8FAFC] p-4 text-[15px] font-bold">
+                  {bulkFinalText(sp.msg, me.campus_name)}
+                </div>
+              </div>
+              <form className="flex flex-wrap gap-2">
+                <input type="hidden" name="back" value={back} />
+                <input type="hidden" name="sel" value={selIds.join(",")} />
+                <input type="hidden" name="message" value={sp.msg} />
+                <button className="btn" type="submit" formAction={sendBulkWhatsApp} disabled={!confirm.withNumber}
+                  style={!confirm.withNumber ? { opacity: 0.5 } : undefined}>
+                  Confirm and send to {confirm.withNumber} famil{confirm.withNumber === 1 ? "y" : "ies"}
+                </button>
+                <Link href={href("/principal/students", { ...listParams, page: page ? String(page) : undefined, sel: selIds.join(",") })} className="btn-ghost">
+                  Cancel, send nothing
+                </Link>
+              </form>
+            </section>
+          )}
 
-      <form id="add" action={addStudent} className="card flex scroll-mt-6 flex-col gap-3">
-        <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="h2">Add a student</h2>
-          <Link href="/principal/admissions" className="text-[13px] font-black text-[#2563EB]">New family? Use Admissions →</Link></div>
-        <p className="muted text-[13px]">For a child already admitted. Student ID will be <b>{nextId ?? "given automatically"}</b>.</p>
-        <div className="grid gap-3" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))" }}>
-          <label className="field">Student&apos;s name<input className="input" name="full_name" required /></label>
-          <label className="field">Class
-            <select className="input" name="section_id" required>{secs.map((s) => <option key={s.id} value={s.id}>{s.classes.name}-{s.name}</option>)}</select>
-          </label>
-          {rollPrefix ? (
-            <label className="field">Roll no
-              <span className="flex items-stretch">
-                <span className="input flex w-auto items-center rounded-r-none border-r-0 bg-[#f8fafc] font-black">{rollPrefix}</span>
-                <input className="input min-w-0 flex-1 rounded-l-none" name="roll_digits" inputMode="numeric" pattern="[0-9]*" defaultValue={rollNext} aria-label="Roll number digits" />
-              </span>
-              <input type="hidden" name="roll_prefix" value={rollPrefix} />
+          <form className="flex flex-col gap-4">
+            <input type="hidden" name="back" value={back} />
+            <input type="hidden" name="selected_only" value="1" />
+            <section className="card flex flex-col gap-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="h2">Ticked students</h2>
+                <span className="flex flex-wrap gap-3 text-[13px] font-black">
+                  <Link href={href("/principal/students", { ...listParams, page: page ? String(page) : undefined, sel: pageRows.map((r) => r.id).join(",") })} className="text-[#2563EB]">Tick this page</Link>
+                  {selIds.length > 0 && <Link href={back} className="text-[#2563EB]">Clear ticks</Link>}
+                </span>
+              </div>
+              <p className="muted text-[13px]">
+                Tick students in the list below, then message their parents, move them to another section, or export them.
+                Ticks apply to this page. Nothing is deleted from here.
+              </p>
+              <label className="field">Message for parents
+                <textarea key={sp.msg ?? ""} className="input" name="message" rows={3} maxLength={500}
+                  defaultValue={sp.msg ?? ""} placeholder="Assalam o Alaikum. School will remain closed tomorrow." />
+              </label>
+              <div className="flex flex-wrap items-end gap-2.5">
+                <button className="btn" type="submit" formAction={previewBulkWhatsApp}>WhatsApp parents</button>
+                <button className="btn-ghost" type="submit" formMethod="get" formAction="/principal/students/export.csv">Export ticked as CSV</button>
+                <label className="field min-w-[200px]">Move ticked to section
+                  <select className="input" name="to_section_id" defaultValue="" aria-label="Move ticked students to section">
+                    <option value="">Choose section</option>
+                    {groups.map((g) => (
+                      <optgroup key={g.classId} label={g.className}>
+                        {g.sections.map((s) => <option key={s.id} value={s.id}>{sectionLabel(s)}</option>)}
+                      </optgroup>
+                    ))}
+                  </select>
+                </label>
+                <label className="field min-w-[180px]">Reason (optional)
+                  <input className="input" name="reason" placeholder="Section balancing" />
+                </label>
+                <button className="btn-ghost" type="submit" formAction={moveBulkSection}>Move students</button>
+              </div>
+              <p className="muted text-[13px]">
+                WhatsApp parents is two steps: first you see how many families will get it and the exact message, and only then you confirm.
+              </p>
+            </section>
+
+            <section className="card">
+              <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                <h2 className="h2">{report === "all" ? "All students" : REPORTS.find((r) => r.id === report)?.label} · {allRows.length}</h2>
+                <span className="flex flex-wrap gap-2">
+                  <Link href={href("/print/student-list", filterParams)} target="_blank" className="btn-ghost">Print list</Link>
+                  <Link href={href("/principal/students/export.csv", filterParams)} className="btn-ghost">Export CSV</Link>
+                  {section && <Link href={`/print/board-list?section=${section.id}`} target="_blank" className="btn-ghost">Board list</Link>}
+                </span>
+              </div>
+              <div className="hidden gap-2 px-2 pb-1 md:flex">
+                <span className="w-8" /><span className="kick flex-1">Student</span>
+                <span className="kick w-20 text-right">Attend.</span>
+                <span className="kick w-28 text-right">Fee due</span><span className="w-24" />
+              </div>
+              {pageRows.map((r) => <StudentLine key={r.id} r={r} checked={selSet.has(r.id)} />)}
+              {pageRows.length === 0 && <Empty>No student matches.</Empty>}
+              <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                <span className="muted text-[12px]">
+                  Showing {pageRows.length} of {allRows.length} · attendance last 30 days · fee due is the family balance
+                </span>
+                <span className="flex gap-3">
+                  {page > 0 && <Link href={href("/principal/students", { ...listParams, page: page - 1 ? String(page - 1) : undefined })} className="text-[13px] font-black text-[#2563EB]">‹ Previous</Link>}
+                  {(page + 1) * PAGE < allRows.length && <Link href={href("/principal/students", { ...listParams, page: String(page + 1) })} className="text-[13px] font-black text-[#2563EB]">Next ›</Link>}
+                </span>
+              </div>
+            </section>
+          </form>
+
+          <details id="add" open={sp.add === "1"} className="card scroll-mt-6">
+            <summary className="h2 cursor-pointer">Add a student</summary>
+            <form action={addStudent} className="mt-3 flex flex-col gap-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="muted text-[13px]">
+                  For a child already admitted. Student ID will be <b>{nextId ?? "given automatically"}</b>.
+                </p>
+                <Link href="/principal/admissions" className="text-[13px] font-black text-[#2563EB]">New family? Use Admissions →</Link>
+              </div>
+              <div className="grid gap-3" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))" }}>
+                <label className="field">Student name<input className="input" name="full_name" required /></label>
+                <label className="field">Class
+                  <select className="input" name="section_id" required>
+                    {ctx.sections.map((s) => <option key={s.id} value={s.id}>{sectionLabel(s)}</option>)}
+                  </select>
+                </label>
+                {rollPrefix ? (
+                  <label className="field">Roll no
+                    <span className="flex items-stretch">
+                      <span className="input flex w-auto items-center rounded-r-none border-r-0 bg-[#f8fafc] font-black">{rollPrefix}</span>
+                      <input className="input min-w-0 flex-1 rounded-l-none" name="roll_digits" inputMode="numeric" pattern="[0-9]*" defaultValue={rollNext} aria-label="Roll number digits" />
+                    </span>
+                    <input type="hidden" name="roll_prefix" value={rollPrefix} />
+                  </label>
+                ) : <label className="field">Roll no<input className="input" name="roll_no" /></label>}
+                <label className="field">Gender
+                  <select className="input" name="gender" defaultValue=""><option value="">Not set</option><option value="male">Boy</option><option value="female">Girl</option></select>
+                </label>
+                <label className="field">Date of birth<input className="input" type="date" name="date_of_birth" /></label>
+                <label className="field">Father / guardian<input className="input" name="guardian_name" /></label>
+                <label className="field">Father occupation<input className="input" name="guardian_occupation" placeholder="Shopkeeper, teacher, farmer" /></label>
+                <label className="field">B-form no<input className="input" name="b_form" inputMode="numeric" placeholder="35202-1234567-1" /></label>
+                <label className="field">Monthly fee (Rs)<input className="input" name="monthly_fee" inputMode="numeric" placeholder="3000" /></label>
+                <label className="field">Parent mobile<input className="input" name="phone" inputMode="tel" required placeholder="03001234567" /></label>
+                <label className="field">Student mobile (if any)<input className="input" name="student_phone" inputMode="tel" placeholder="03001234567" /></label>
+                <label className="field">Address<input className="input" name="address" /></label>
+              </div>
+              <button className="btn self-start" type="submit">Add student</button>
+            </form>
+          </details>
+        </>
+      )}
+
+      {view === "classes" && (
+        <>
+          <div className="grid gap-4" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))" }}>
+            {groups.map((g) => (
+              <section key={g.classId} className="card flex flex-col gap-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="h2">Class {g.className}</h2>
+                  <span className="tagx g">{g.strength} students</span>
+                </div>
+                {g.sections.map((s) => (
+                  <div key={s.id} className="flex flex-wrap items-center gap-2 rounded-[14px] border-2 border-[#E2E8F0] px-3 py-2">
+                    <span className="min-w-[110px] flex-1">
+                      <span className="block font-black">{sectionLabel(s)}</span>
+                      <span className="muted block text-[12px]">
+                        {ctx.sectionCounts.get(s.id) ?? 0} students{s.capacity ? ` · room for ${s.capacity}` : ""}
+                      </span>
+                    </span>
+                    <Link href={`/principal/students?view=sections&section=${s.id}`} className="btn-ghost">List</Link>
+                    <Link href={`/print/student-list?section=${s.id}`} target="_blank" className="btn-ghost">Print</Link>
+                    <Link href={`/principal/students/export.csv?section=${s.id}`} className="btn-ghost">CSV</Link>
+                  </div>
+                ))}
+                {g.sections.length === 0 && <p className="muted text-[13px]">No sections yet.</p>}
+                <div className="flex flex-wrap gap-2">
+                  <Link href={`/print/student-list?class=${g.classId}`} target="_blank" className="btn">Print whole class</Link>
+                  <Link href={`/principal/students/export.csv?class=${g.classId}`} className="btn-ghost">Class CSV</Link>
+                  <Link href={`/principal/students?view=all&class=${g.classId}`} className="btn-ghost">Open in All Students</Link>
+                </div>
+              </section>
+            ))}
+          </div>
+          {groups.length === 0 && <Empty>No classes yet. Add classes and sections first.</Empty>}
+          {ctx.noSection > 0 && (
+            <div className="notice-warn">
+              {ctx.noSection} enrolled student{ctx.noSection === 1 ? " has" : "s have"} no class yet.{" "}
+              <Link href="/principal/students?view=all&section=none" className="font-black text-[#2563EB]">See them and move them into a section</Link>
+            </div>
+          )}
+        </>
+      )}
+
+      {view === "sections" && (
+        <>
+          <form className="card flex flex-wrap items-end gap-2.5" method="get">
+            <input type="hidden" name="view" value="sections" />
+            <label className="field min-w-[180px]">Class
+              <select className="input" name="class" defaultValue={effectiveClass ?? ""} aria-label="Class">
+                <option value="">All classes</option>
+                {groups.map((g) => <option key={g.classId} value={g.classId}>{g.className}</option>)}
+              </select>
             </label>
-          ) : <label className="field">Roll no<input className="input" name="roll_no" /></label>}
-          <label className="field">Gender
-            <select className="input" name="gender" defaultValue=""><option value="">Not set</option><option value="male">Boy</option><option value="female">Girl</option></select>
-          </label>
-          <label className="field">Date of birth<input className="input" type="date" name="date_of_birth" /></label>
-          <label className="field">Father / guardian<input className="input" name="guardian_name" /></label>
-          <label className="field">Father&apos;s occupation<input className="input" name="guardian_occupation" placeholder="Shopkeeper, teacher, farmer" /></label>
-          <label className="field">B-form no<input className="input" name="b_form" inputMode="numeric" placeholder="35202-1234567-1" /></label>
-          <label className="field">Monthly fee (Rs)<input className="input" name="monthly_fee" inputMode="numeric" placeholder="3000" /></label>
-          <label className="field">Parent&apos;s mobile<input className="input" name="phone" inputMode="tel" required placeholder="03001234567" /></label>
-          <label className="field">Student&apos;s mobile (if any)<input className="input" name="student_phone" inputMode="tel" placeholder="03001234567" /></label>
-          <label className="field">Address<input className="input" name="address" /></label>
-        </div>
-        <button className="btn self-start" type="submit">Add student</button>
-      </form>
+            <label className="field min-w-[200px]">Section
+              <select className="input" name="section" defaultValue={sp.section ?? ""} aria-label="Section">
+                <option value="">Choose a section</option>
+                {(effectiveClass ? groups.filter((g) => g.classId === effectiveClass) : groups).map((g) => (
+                  <optgroup key={g.classId} label={g.className}>
+                    {g.sections.map((s) => <option key={s.id} value={s.id}>{sectionLabel(s)} · {ctx.sectionCounts.get(s.id) ?? 0} students</option>)}
+                  </optgroup>
+                ))}
+              </select>
+            </label>
+            <button className="btn" type="submit">Show list</button>
+            {section && (
+              <span className="flex flex-wrap gap-2">
+                <Link href={`/print/student-list?section=${section.id}`} target="_blank" className="btn-ghost">Print list</Link>
+                <Link href={`/print/student-list?section=${section.id}&phone=0`} target="_blank" className="btn-ghost">Print without phone</Link>
+                <Link href={`/principal/students/export.csv?section=${section.id}`} className="btn-ghost">Export CSV</Link>
+                <Link href={`/print/attendance-sheet?section=${section.id}`} target="_blank" className="btn-ghost">Attendance sheet (no phone)</Link>
+                <Link href={`/principal/students?view=all&section=${section.id}`} className="btn-ghost">Message or move students</Link>
+              </span>
+            )}
+          </form>
+
+          {section ? (
+            <section className="card">
+              <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                <h2 className="h2">Class {sectionLabel(section)} · {sectionRows.length} students, roll order</h2>
+                <span className="muted text-[13px]">Fee due is the family balance</span>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full border-collapse text-[14px]">
+                  <thead>
+                    <tr className="border-b-2 border-[#CBD5E1] text-left">
+                      <th className="kick px-2 py-2">Roll</th><th className="kick px-2 py-2">Reg No</th>
+                      <th className="kick px-2 py-2">Student</th><th className="kick px-2 py-2">Father</th>
+                      <th className="kick px-2 py-2">Parent phone</th><th className="kick px-2 py-2 text-right">Fee due</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {sectionRows.map((r) => (
+                      <tr key={r.id} className="border-b border-[#E2E8F0] hover:bg-[#F8FAFC]">
+                        <td className="px-2 py-2 font-black tabular-nums">{r.rollNo ?? "—"}</td>
+                        <td className="px-2 py-2 tabular-nums">{r.regNo ?? "—"}</td>
+                        <td className="px-2 py-2">
+                          <Link href={`/principal/students/${r.id}`} className="font-black text-[#14213D] hover:text-[#2563EB]">{r.fullName}</Link>
+                        </td>
+                        <td className="px-2 py-2">{r.fatherName ?? "—"}</td>
+                        <td className="px-2 py-2 tabular-nums">{parentPhone(r) ?? "—"}</td>
+                        <td className="px-2 py-2 text-right font-black tabular-nums" style={r.feeDuePaisa ? { color: "#B45309" } : undefined}>
+                          {r.feeDuePaisa ? rupees(r.feeDuePaisa) : "—"}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              {sectionRows.length === 0 && <Empty>No enrolled student in this section yet.</Empty>}
+            </section>
+          ) : (
+            <div className="grid gap-3" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))" }}>
+              {(effectiveClass ? groups.filter((g) => g.classId === effectiveClass) : groups)
+                .flatMap((g) => g.sections).map((s) => (
+                  <Link key={s.id} href={`/principal/students?view=sections&section=${s.id}`}
+                    className="card block hover:border-[#2563EB]">
+                    <span className="block text-[18px] font-black">Class {sectionLabel(s)}</span>
+                    <span className="muted block text-[13px]">{ctx.sectionCounts.get(s.id) ?? 0} students · roll order list, print and CSV</span>
+                  </Link>
+                ))}
+            </div>
+          )}
+          {ctx.sections.length === 0 && <Empty>No sections yet. Add classes and sections first.</Empty>}
+        </>
+      )}
+
+      {view === "reports" && (
+        <>
+          <p className="muted text-[14px]">
+            Open a report as a list you can search and act on, print it for the office or a meeting, or export it as CSV for Excel.
+            CSV and print carry parent phone numbers unless you choose the no-phone version.
+          </p>
+          <div className="grid gap-4" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))" }}>
+            {REPORTS.map((r) => {
+              const params = { f: r.id === "all" ? undefined : r.id };
+              return (
+                <section key={r.id} className="card flex flex-col gap-2.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <h2 className="h2">{r.label}</h2>
+                    <span className="text-[28px] leading-8 font-black tabular-nums">{reportCount(ctx, r.id)}</span>
+                  </div>
+                  <p className="muted flex-1 text-[14px]">{r.about}</p>
+                  <div className="flex flex-wrap gap-2">
+                    <Link href={href("/principal/students", { view: "all", ...params })} className="btn">Open list</Link>
+                    <Link href={href("/print/student-list", params)} target="_blank" className="btn-ghost">Print</Link>
+                    <Link href={href("/principal/students/export.csv", params)} className="btn-ghost">CSV</Link>
+                    <Link href={href("/principal/students/export.csv", { ...params, phone: "0" })} className="btn-ghost">CSV, no phone</Link>
+                  </div>
+                </section>
+              );
+            })}
+          </div>
+        </>
+      )}
     </>
+  );
+}
+
+function StudentLine({ r, checked }: { r: StudentRow; checked: boolean }) {
+  const tag: [string, string] = r.status !== "enrolled" ? [STATUS_LABEL[r.status] ?? r.status, r.status === "struck_off" ? "r" : ""]
+    : r.absencesRecent >= 3 ? ["Absent often", "r"]
+    : r.average != null && r.average < 0.5 ? ["Below 50%", "y"]
+    : r.feeDuePaisa > 0 ? ["Fee due", "y"] : ["Good", "g"];
+  const phone = parentPhone(r);
+  return (
+    <div className="flex flex-wrap items-center gap-2 rounded-[14px] px-2 py-2 hover:bg-[#F8FAFC]">
+      <label className="flex w-8 flex-none items-center justify-center" aria-label={`Tick ${r.fullName}`}>
+        <input key={`${r.id}-${checked}`} type="checkbox" name="sel" value={r.id} defaultChecked={checked}
+          className="h-5 w-5 accent-[#14213D]" />
+      </label>
+      <Link href={`/principal/students/${r.id}`} className="flex min-w-[240px] flex-1 items-center gap-2.5">
+        {r.photoUrl
+          ? <img src={r.photoUrl} alt="" className="h-10 w-10 flex-none rounded-full object-cover" />
+          : <span className="flex h-10 w-10 flex-none items-center justify-center rounded-full bg-[#7C3AED] text-[14px] font-black text-white">{ini(r.fullName)}</span>}
+        <span className="min-w-0">
+          <span className="block truncate font-black">{r.fullName}</span>
+          <span className="muted block truncate text-[12px]">
+            {r.regNo ? `Reg ${r.regNo} · ` : ""}{classSectionLabel(r)}{r.rollNo ? ` · Roll ${r.rollNo}` : ""}
+            {r.fatherName ? ` · ${r.fatherName}` : ""}{phone ? ` · ${phone}` : ""}
+          </span>
+        </span>
+      </Link>
+      <span className="w-20 text-right">
+        <span className="kick block md:hidden" style={{ fontSize: 9 }}>Attend.</span>
+        <span className="font-black tabular-nums">{r.attendanceRate == null ? "—" : pct(r.attendanceRate)}</span>
+      </span>
+      <span className="w-28 text-right">
+        <span className="kick block md:hidden" style={{ fontSize: 9 }}>Fee due</span>
+        <span className="font-black tabular-nums" style={r.feeDuePaisa ? { color: "#B45309" } : undefined}>
+          {r.feeDuePaisa ? rupees(r.feeDuePaisa) : "—"}
+        </span>
+      </span>
+      <span className={`tagx ${tag[1]} w-24 justify-center text-center`}>{tag[0]}</span>
+    </div>
   );
 }

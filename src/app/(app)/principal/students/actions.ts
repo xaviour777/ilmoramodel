@@ -51,37 +51,37 @@ export async function saveStudent(f: FormData) {
   await office();
   const supabase = await createClient();
   const id = str(f, "student_id");
-  const back = `/principal/students/${id}`;
-  // leaving and re-joining go through the "Leave / re-join" tab, so the date and reason are kept
+  const back = `/principal/students/${id}?tab=profile`;
+  // leaving and re-joining go through the History tab, so the date and reason are kept
   const status = STATUSES.includes(str(f, "status")) ? { status: str(f, "status") } : {};
   const studentPhone = str(f, "student_phone");
-  if (studentPhone && !mobilePK(studentPhone)) redirect(`${back}?error=${encodeURIComponent("Write the student's mobile like 03001234567.")}`);
+  if (studentPhone && !mobilePK(studentPhone)) redirect(`${back}&error=${encodeURIComponent("Write the student's mobile like 03001234567.")}`);
   const { error } = await supabase.from("students").update({
     full_name: str(f, "full_name"), roll_no: str(f, "roll_no") || null,
     gender: str(f, "gender") || null, date_of_birth: str(f, "date_of_birth") || null,
     section_id: str(f, "section_id") || null, ...status,
     ...(f.has("student_phone") ? { phone: studentPhone || null } : {}),
   }).eq("id", id);
-  if (error) redirect(`${back}?error=${encodeURIComponent(error.message)}`);
+  if (error) redirect(`${back}&error=${encodeURIComponent(error.message)}`);
   revalidatePath("/principal/students");
-  redirect(`${back}?saved=student`);
+  redirect(`${back}&saved=student`);
 }
 
 export async function saveFamily(f: FormData) {
   await office();
   const supabase = await createClient();
-  const back = `/principal/students/${str(f, "student_id")}`;
+  const back = `/principal/students/${str(f, "student_id")}?tab=profile`;
   for (const k of ["phone", "reminder_phone"]) {
-    if (str(f, k) && !mobilePK(str(f, k))) redirect(`${back}?error=${encodeURIComponent("Write mobile numbers like 03001234567.")}`);
+    if (str(f, k) && !mobilePK(str(f, k))) redirect(`${back}&error=${encodeURIComponent("Write mobile numbers like 03001234567.")}`);
   }
   const { error } = await supabase.from("families").update({
     name: str(f, "name"), phone: str(f, "phone") || null, address: str(f, "address") || null,
     reminder_phone: str(f, "reminder_phone") || null,
     reminder_channel: CHANNELS.includes(str(f, "reminder_channel")) ? str(f, "reminder_channel") : "auto",
   }).eq("id", str(f, "family_id"));
-  if (error) redirect(`${back}?error=${encodeURIComponent(error.message)}`);
+  if (error) redirect(`${back}&error=${encodeURIComponent(error.message)}`);
   revalidatePath("/principal/students");
-  redirect(`${back}?saved=family`);
+  redirect(`${back}&saved=family`);
 }
 
 // Everything the board form and the school record need beyond the basics.
@@ -89,11 +89,14 @@ export async function saveStudentDetails(f: FormData) {
   await office();
   const supabase = await createClient();
   const id = str(f, "student_id");
-  const back = `/principal/students/${id}`;
+  const back = `/principal/students/${id}?tab=profile`;
   for (const k of ["father_cnic", "b_form"]) {
-    if (str(f, k) && !cnic(str(f, k))) redirect(`${back}?error=${encodeURIComponent(`${k === "b_form" ? "B-form" : "Father's CNIC"} must have 13 digits, like 35202-1234567-1.`)}`);
+    if (str(f, k) && !cnic(str(f, k))) redirect(`${back}&error=${encodeURIComponent(`${k === "b_form" ? "B-form" : "Father's CNIC"} must have 13 digits, like 35202-1234567-1.`)}`);
   }
-  const { error } = await supabase.from("students").update({
+  for (const k of ["mother_phone", "guardian_phone", "emergency_phone"]) {
+    if (str(f, k) && !mobilePK(str(f, k))) redirect(`${back}&error=${encodeURIComponent("Write mobile numbers like 03001234567.")}`);
+  }
+  const base = {
     father_name: str(f, "father_name") || null, father_cnic: cnic(str(f, "father_cnic")),
     mother_name: str(f, "mother_name") || null, guardian_occupation: str(f, "guardian_occupation") || null,
     b_form: cnic(str(f, "b_form")), religion: str(f, "religion") || null, nationality: str(f, "nationality") || "Pakistani",
@@ -103,10 +106,31 @@ export async function saveStudentDetails(f: FormData) {
     hafiz_quran: f.get("hafiz_quran") === "on",
     board_group: BOARD_GROUPS[str(f, "board_group")] ? str(f, "board_group") : null,
     board_reg_no: str(f, "board_reg_no") || null,
-  }).eq("id", id);
-  if (error) redirect(`${back}?error=${encodeURIComponent(error.message)}`);
-  revalidatePath(back);
-  redirect(`${back}?saved=details`);
+  };
+  // Mother/guardian/emergency/health columns arrive with a database update. Until it
+  // has run, save everything else and say plainly that the new fields were not kept.
+  const extra = {
+    mother_phone: str(f, "mother_phone") || null,
+    guardian_name: str(f, "guardian_name") || null, guardian_phone: str(f, "guardian_phone") || null,
+    guardian_relation: str(f, "guardian_relation") || null,
+    emergency_name: str(f, "emergency_name") || null, emergency_phone: str(f, "emergency_phone") || null,
+    medical_note: str(f, "medical_note") || null, allergy_note: str(f, "allergy_note") || null,
+  };
+  let { error } = await supabase.from("students").update({ ...base, ...extra }).eq("id", id);
+  if (error && (error.code === "42703" || error.code === "PGRST204" || /column|schema cache/i.test(error.message))) {
+    const retry = await supabase.from("students").update(base).eq("id", id);
+    if (!retry.error) {
+      revalidatePath(`/principal/students/${id}`);
+      const entered = Object.values(extra).some(Boolean);
+      redirect(entered
+        ? `${back}&saved=details&error=${encodeURIComponent("Saved, except the new mother / guardian / emergency / health fields: they need the database update first. Please enter them again after it runs.")}`
+        : `${back}&saved=details`);
+    }
+    error = retry.error;
+  }
+  if (error) redirect(`${back}&error=${encodeURIComponent(error.message)}`);
+  revalidatePath(`/principal/students/${id}`);
+  redirect(`${back}&saved=details`);
 }
 
 // The office took a photo: kind is "student" or "staff".
