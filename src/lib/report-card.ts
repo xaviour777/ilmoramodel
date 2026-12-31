@@ -29,12 +29,23 @@ export async function sectionReportCards(supabase: Supabase, sectionId: string) 
   const [{ data: section }, { data: students }, { data: exams }, { data: sectionSubjects }] = await Promise.all([
     supabase.from("sections").select("name, classes(name), class_teacher:profiles!sections_class_teacher_id_fkey(full_name)").eq("id", sectionId).maybeSingle(),
     supabase.from("students").select("id, full_name, father_name, roll_no, admission_no, photo_url").eq("section_id", sectionId).eq("status", "enrolled").order("roll_no").order("full_name"),
-    supabase.from("exams").select("id, name, total_marks, starts_on, grading_scales(bands), terms!inner(academic_sessions!inner(name, is_current, starts_on, ends_on)), exam_sections!inner(section_id)")
-      .eq("status", "results").eq("terms.academic_sessions.is_current", true).eq("exam_sections.section_id", sectionId).order("starts_on"),
+    supabase.from("exams").select("id, name, status, total_marks, starts_on, grading_scales(bands), terms!inner(academic_sessions!inner(name, is_current, starts_on, ends_on)), exam_sections!inner(section_id, result_published_at)")
+      .eq("terms.academic_sessions.is_current", true).eq("exam_sections.section_id", sectionId).order("starts_on"),
     supabase.from("section_subjects").select("subjects(name)").eq("section_id", sectionId),
   ]);
-  type E = { id: string; name: string; total_marks: number; grading_scales: { bands: Band[] } | null; terms: { academic_sessions: { name: string; starts_on: string; ends_on: string } } };
-  const ex = (exams ?? []) as unknown as E[];
+  type E = { id: string; name: string; status: string; total_marks: number; exam_sections: { result_published_at?: string | null }[]; grading_scales: { bands: Band[] } | null; terms: { academic_sessions: { name: string; starts_on: string; ends_on: string } } };
+  // Only exams published for THIS section. Before the section-publish
+  // migration the column is absent and the query above returns nothing,
+  // so fall back to the old whole-exam published rule.
+  let ex = ((exams ?? []) as unknown as E[])
+    .filter((e) => e.exam_sections?.some((x) => x.result_published_at));
+  if (!exams) {
+    const legacy = await supabase.from("exams")
+      .select("id, name, status, total_marks, starts_on, grading_scales(bands), terms!inner(academic_sessions!inner(name, is_current, starts_on, ends_on)), exam_sections!inner(section_id)")
+      .eq("status", "results").eq("terms.academic_sessions.is_current", true)
+      .eq("exam_sections.section_id", sectionId).order("starts_on");
+    ex = ((legacy.data ?? []) as unknown as E[]);
+  }
   const ids = (students ?? []).map((s) => s.id);
   const session = ex[0]?.terms.academic_sessions ?? null;
   const [{ data: marks }, { data: att }] = await Promise.all([

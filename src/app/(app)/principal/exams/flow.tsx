@@ -6,6 +6,7 @@ import { Empty } from "@/components/ilm";
 import { dayLabel, hours, positions, timeSaved } from "@/lib/exam-flow";
 import { addPaper, addStandardClasses, createExam, setExamStatus, unlockExamMarks } from "../actions";
 import { autoDateSheet, quickSetupTerms, remindLateTeachers, sendDateSheet, sendResults } from "./actions";
+import { effectivePapers } from "@/lib/section-exam";
 
 export type FlowSearch = { term?: string; exam?: string; step?: string; tpl?: string; new?: string; saved?: string };
 
@@ -43,9 +44,12 @@ export async function ExamFlow({ sp }: { sp: FlowSearch }) {
     supabase.from("academic_sessions").select("id, name, starts_on, ends_on").eq("is_current", true).maybeSingle(),
   ]);
   const term = (terms ?? []).find((t) => t.id === sp.term) ?? (terms ?? []).find((t) => t.starts_on <= today && t.ends_on >= today) ?? (terms ?? [])[0];
-  const { data: exams } = term
-    ? await supabase.from("exams").select("id, name, kind, starts_on, ends_on, total_marks, weight_percent, status, created_at, exam_sections(section_id)").eq("term_id", term.id).order("starts_on", { nullsFirst: false })
-    : { data: [] };
+  const examsRes = term
+    ? await supabase.from("exams").select("id, name, kind, starts_on, ends_on, total_marks, weight_percent, status, created_at, exam_sections(section_id, result_published_at, date_sheet_published_at)").eq("term_id", term.id).order("starts_on", { nullsFirst: false })
+    : { data: [], error: null };
+  const exams = examsRes.error && term
+    ? (await supabase.from("exams").select("id, name, kind, starts_on, ends_on, total_marks, weight_percent, status, created_at, exam_sections(section_id)").eq("term_id", term.id).order("starts_on", { nullsFirst: false })).data
+    : examsRes.data;
   const list = exams ?? [];
   const creating = sp.new === "1" || !list.length;
   const exam = creating ? undefined : list.find((e) => e.id === sp.exam) ?? list.find((e) => e.status !== "results") ?? list.at(-1);
@@ -184,20 +188,20 @@ function CreateCard({ termId, terms, classes, scales }: {
   );
 }
 
-type Exam = { id: string; name: string; kind: string; starts_on: string | null; ends_on: string | null; total_marks: number; weight_percent: number; status: string; created_at: string; exam_sections: { section_id: string }[] };
+type Exam = { id: string; name: string; kind: string; starts_on: string | null; ends_on: string | null; total_marks: number; weight_percent: number; status: string; created_at: string; exam_sections: { section_id: string; result_published_at?: string | null; date_sheet_published_at?: string | null }[] };
 
 async function Steps({ exam, termId, step, base, today }: { exam: Exam; termId: string; step?: string; base: (o: Record<string, string | undefined>) => string; today: string }) {
   const supabase = await createClient();
   const secIds = exam.exam_sections.map((s) => s.section_id);
   const ids = secIds.length ? secIds : NONE;
   type Sec = { id: string; name: string; class_id: string; classes: { name: string; sort: number } };
-  type P = { id: string; class_id: string; subject_id: string; paper_date: string; starts_at: string | null; ends_at: string | null; subjects: { name: string } };
+  type P = { id: string; class_id: string; section_id: string | null; subject_id: string; paper_date: string; starts_at: string | null; ends_at: string | null; subjects: { name: string } };
   type SS = { section_id: string; subject_id: string; teacher_id: string | null; subjects: { name: string }; profiles: { full_name: string; phone: string | null } | null };
   type M = { subject_id: string; student_id: string; obtained: number | null; is_absent: boolean };
   type Kid = { id: string; full_name: string; section_id: string; family_id: string };
   const [{ data: secData }, { data: paperData }, { data: ssData }, marks, kids, { count: owing }] = await Promise.all([
     supabase.from("sections").select("id, name, class_id, classes(name, sort)").in("id", ids),
-    supabase.from("exam_papers").select("id, class_id, subject_id, paper_date, starts_at, ends_at, subjects(name)").eq("exam_id", exam.id).order("paper_date"),
+    supabase.from("exam_papers").select("id, class_id, section_id, subject_id, paper_date, starts_at, ends_at, subjects(name)").eq("exam_id", exam.id).order("paper_date"),
     supabase.from("section_subjects").select("section_id, subject_id, teacher_id, subjects(name), profiles(full_name, phone)").in("section_id", ids),
     fetchAll<M>((a, b) => supabase.from("marks").select("subject_id, student_id, obtained, is_absent").eq("exam_id", exam.id).order("id").range(a, b) as unknown as PromiseLike<{ data: M[] | null; error: unknown }>),
     fetchAll<Kid>((a, b) => supabase.from("students").select("id, full_name, section_id, family_id").eq("status", "enrolled").in("section_id", ids).order("id").range(a, b) as unknown as PromiseLike<{ data: Kid[] | null; error: unknown }>),
@@ -212,7 +216,7 @@ async function Steps({ exam, termId, step, base, today }: { exam: Exam; termId: 
   // the subjects of each section: from its subject teachers, else from the date sheet of its class
   const subjOf = (s: Sec) => {
     const own = ss.filter((x) => x.section_id === s.id).map((x) => ({ id: x.subject_id, name: x.subjects.name, teacher: x.profiles?.full_name ?? null, teacherId: x.teacher_id, phone: x.profiles?.phone ?? null }));
-    return own.length ? own : papers.filter((p) => p.class_id === s.class_id).map((p) => ({ id: p.subject_id, name: p.subjects.name, teacher: null, teacherId: null, phone: null }));
+    return own.length ? own : effectivePapers(papers, s.id, s.class_id).map((p) => ({ id: p.subject_id, name: p.subjects.name, teacher: null, teacherId: null, phone: null }));
   };
   const size = new Map<string, number>();
   const secOfKid = new Map<string, string>();
@@ -224,12 +228,14 @@ async function Steps({ exam, termId, step, base, today }: { exam: Exam; termId: 
   const have = cells.reduce((t, c) => t + c.have, 0);
   const marksDone = need ? have / need : 0;
 
+  const publishedSections = exam.exam_sections.filter((x) => x.result_published_at).length;
+  const allPublished = exam.status === "results" || (secs.length > 0 && publishedSections >= secs.length);
   const done: Record<string, boolean> = {
     sheet: papers.length > 0,
     import: need > 0 && marksDone >= 1,
     tally: need > 0 && marksDone >= 1,
-    result: exam.status === "results",
-    cards: exam.status === "results",
+    result: allPublished,
+    cards: publishedSections > 0 || exam.status === "results",
   };
   const current = ["sheet", "day", "marks", "result"].includes(step ?? "") ? step! : papers.length ? "marks" : "sheet";
   const late = exam.ends_on && exam.ends_on < today && marksDone < 1;
@@ -252,8 +258,8 @@ async function Steps({ exam, termId, step, base, today }: { exam: Exam; termId: 
         </label>
       )}
       <div className="flex flex-wrap items-center gap-2">
-        <button className="btn" type="submit">{missing > 0 ? `Publish incomplete results (${pct(marksDone)} in)` : "Publish results"}</button>
-        <span className="muted text-[12px]">Publishing locks the marks and parents can see them. If locking fails, results are not published and you will see the error.</span>
+        <button className="btn" type="submit">{missing > 0 ? `Publish ALL sections incomplete (${pct(marksDone)} in)` : "Publish ALL sections"}</button>
+        <span className="muted text-[12px]">This publishes every section. To publish only one section, open Result Cards, choose that section, and tap Publish this section. Other sections stay draft.</span>
       </div>
     </form>
   );
@@ -335,9 +341,9 @@ async function Steps({ exam, termId, step, base, today }: { exam: Exam; termId: 
           </details>
           {papers.length > 0 && (
             <div className="flex flex-wrap gap-2">
-              {exam.status === "draft" && statusForm("date_sheet", "Publish date sheet")}
+              {exam.status === "draft" && statusForm("date_sheet", "Publish date sheet for ALL sections")}
               <Link href={`/print/date-sheet?exam=${exam.id}`} target="_blank" className="btn-ghost">Print date sheet</Link>
-              <form action={sendDateSheet}>{hidden}<button className="btn-ghost" type="submit">Send to parents on WhatsApp</button></form>
+              <form action={sendDateSheet}>{hidden}<button className="btn-ghost" type="submit">Send published sections to parents</button></form>
             </div>
           )}
         </div>
@@ -390,9 +396,9 @@ async function Steps({ exam, termId, step, base, today }: { exam: Exam; termId: 
         </div>
       )}
 
-      {current === "result" && (exam.status !== "results" ? (
+      {current === "result" && (!allPublished ? (
         <div className="flex flex-col gap-2">
-          <p className="font-bold">{pct(marksDone)} of marks are in{missing > 0 ? ` — ${missing} still missing` : ""}. Publish when ready; marks lock and parents see them.</p>
+          <p className="font-bold">{pct(marksDone)} of marks are in{missing > 0 ? ` — ${missing} still missing` : ""}. {publishedSections} of {secs.length} sections published. Publish one section on Result Cards, or publish all sections here.</p>
           {publishForm()}
           <div className="flex flex-wrap gap-2">
             <Link href={href("marks")} className="btn-ghost">See missing marks</Link>
@@ -520,20 +526,20 @@ async function ResultPanel({ exam, secs, kids, marks, hidden, expectedBySection 
         </div>
       </div>
       <div className="flex flex-wrap gap-2">
-        <form action={sendResults}>{hidden}<button className="btn" type="submit">Send each parent their child&apos;s result</button></form>
+        <form action={sendResults}>{hidden}<button className="btn" type="submit">Send published sections results to parents</button></form>
         <Link href={`/principal/exams?tab=results&exam=${exam.id}&view=student&show=low`} className="btn-ghost">Who needs help</Link>
         <Link href={`/principal/exams?tab=results&exam=${exam.id}`} className="btn-ghost">Full analysis</Link>
         <Link href={`/principal/exams/result-card?exam=${exam.id}&all=1`} className="btn-ghost">Result cards</Link>
       </div>
       <form action={unlockExamMarks} className="flex flex-col gap-2 rounded-[14px] border-2 border-[#DC2626] bg-white p-3">
         {hidden}
-        <div className="font-black">Unlock marks for a correction</div>
+        <div className="font-black">Unlock ALL sections for a correction</div>
         <p className="muted text-[12.5px]">This is the only way to change locked marks. It unpublishes the results and moves the exam back to marks entry at the same time, so parents never see marks changing under a published result. Every mark you then edit is recorded in the marks log (who, when, old to new). Publish again to re-lock.</p>
         <label className="flex items-start gap-2 text-[13px] font-bold">
           <input type="checkbox" name="confirm_unlock" value="1" required className="mt-0.5" />
-          <span>I understand this unpublishes the results and unlocks every mark in this exam.</span>
+          <span>I understand this unpublishes every section and unlocks every mark in this exam. To unpublish one section only, use Result Cards.</span>
         </label>
-        <button className="btn-ghost self-start" type="submit">Unlock and unpublish</button>
+        <button className="btn-ghost self-start" type="submit">Unlock and unpublish all</button>
       </form>
     </div>
   );

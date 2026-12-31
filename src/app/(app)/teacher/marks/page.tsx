@@ -3,6 +3,9 @@ import { requireRole } from "@/lib/me";
 import { createClient } from "@/lib/supabase/server";
 import { mySections, mySubjects } from "@/lib/teacher";
 import { saveMarks } from "../actions";
+import { effectivePapers, sectionPublishRows } from "@/lib/section-exam";
+import { dayLabel } from "@/lib/exam-flow";
+import { PrintButton } from "@/app/print/paper-check/[id]/print-button";
 
 type Search = { exam?: string; subject?: string; section?: string; saved?: string; error?: string };
 
@@ -21,13 +24,22 @@ export default async function MarksPage({ searchParams }: { searchParams: Promis
     .filter((r) => r.section_id === section?.id);
   const subject = subs.find((s) => s.subject_id === sp.subject) ?? subs[0];
 
+  const papersRes = exam && section
+    ? await supabase.from("exam_papers").select("subject_id, class_id, section_id, paper_date").eq("exam_id", exam.id)
+    : { data: [], error: null };
+  const paper = subject && section
+    ? effectivePapers(((papersRes.data ?? []) as { subject_id: string; class_id: string; section_id: string | null; paper_date: string }[]), section.id, section.classId)
+        .find((x) => x.subject_id === subject.subject_id)
+      ?? ((papersRes.data ?? []) as { subject_id: string; paper_date: string }[]).find((x) => x.subject_id === subject.subject_id)
+    : undefined;
   const [{ data: students }, { data: marks }] = await Promise.all([
     section ? supabase.from("students").select("id, full_name, roll_no").eq("section_id", section.id).eq("status", "enrolled").order("roll_no") : Promise.resolve({ data: [] }),
     exam && subject ? supabase.from("marks").select("student_id, obtained, is_absent, locked").eq("exam_id", exam.id).eq("subject_id", subject.subject_id) : Promise.resolve({ data: [] }),
   ]);
   const m = new Map((marks ?? []).map((r: { student_id: string; obtained: number | null; is_absent: boolean; locked: boolean }) => [r.student_id, r]));
   const link = (o: Partial<Search>) => `/teacher/marks?exam=${o.exam ?? exam?.id ?? ""}&section=${o.section ?? section?.id ?? ""}&subject=${o.subject ?? subject?.subject_id ?? ""}`;
-  const published = exam?.status === "results";
+  const publishRows = exam && section ? await sectionPublishRows(supabase, exam.id, [section.id]) : null;
+  const published = publishRows ? !!publishRows[0]?.result_published_at : exam?.status === "results";
   const pillStyle = (on: boolean) => on
     ? { borderColor: "var(--blue-ring)", background: "var(--blue-soft)", color: "var(--blue-ink)" }
     : { borderColor: "var(--line)", background: "#fff" };
@@ -36,12 +48,12 @@ export default async function MarksPage({ searchParams }: { searchParams: Promis
     <>
       <div>
         <h1 className="h1 text-[32px] leading-[1.1] font-black tracking-tight text-[#14213D] border-l-8 border-l-[#DB2777] pl-3">Marks entry</h1>
-        <p className="muted text-base">Type marks for each student in your own section, or A for absent. Saved marks stay editable until results are published. After publishing, marks are locked.</p>
+        <p className="muted text-base">Choose class and subject. Add marks for every student, then Save. Type A for absent.</p>
       </div>
       <section className="card bg-white rounded-2xl border border-[#E2E8F0] border-t-4 border-t-[#DB2777] shadow-sm">
         <div className="flex flex-col gap-3">
           <div className="flex flex-wrap gap-2">{(exams ?? []).map((e) => (
-            <Link key={e.id} href={link({ exam: e.id })} className="inline-flex min-h-[44px] items-center rounded-full border-2 px-3.5 text-[15px] font-extrabold" style={pillStyle(e.id === exam?.id)}>{e.name}{e.status === "results" ? " (published, locked)" : ""}</Link>
+            <Link key={e.id} href={link({ exam: e.id })} className="inline-flex min-h-[44px] items-center rounded-full border-2 px-3.5 text-[15px] font-extrabold" style={pillStyle(e.id === exam?.id)}>{e.name}</Link>
           ))}</div>
           <div className="flex flex-wrap gap-2">{sections.map((s) => (
             <Link key={s.id} href={link({ section: s.id, subject: "" })} className="inline-flex min-h-[44px] items-center rounded-full border-2 px-3.5 text-[15px] font-extrabold" style={pillStyle(s.id === section?.id)}>{s.label}</Link>
@@ -57,8 +69,12 @@ export default async function MarksPage({ searchParams }: { searchParams: Promis
             <input type="hidden" name="exam_id" value={exam.id} />
             <input type="hidden" name="subject_id" value={subject.subject_id} />
             <input type="hidden" name="section_id" value={section!.id} />
-            <h2 className="h2 text-[22px] leading-tight font-black text-[#14213D]">{exam.name} · {subject.subjects.name} · {section!.label} <span className="muted">out of {exam.total_marks}</span></h2>
-            {published && <div className="notice-bad rounded-2xl border-2 border-[#DC2626] bg-white p-4 text-[16px] font-bold text-[#14213D]">Results are published, so these marks are locked and cannot be changed here. Ask the principal to unlock the exam if a mark is wrong. Unlocking unpublishes the results first.</div>}
+            <div>
+              <h2 className="h2 text-[22px] leading-tight font-black text-[#14213D]">{exam.name} · {subject.subjects.name} · {section!.label}</h2>
+              <p className="text-[16px] font-black">{paper ? `Test: ${dayLabel(paper.paper_date)}` : "Test date not on date sheet"} · Total marks: {exam.total_marks}</p>
+              <PrintButton label="Print marks list" />
+            </div>
+            {published && <div className="notice-bad rounded-2xl border-2 border-[#DC2626] bg-white p-4 text-[16px] font-bold text-[#14213D]">This section result is published, so its marks are locked and cannot be changed here. Ask the principal to unpublish this section if a mark is wrong. Other sections stay editable.</div>}
             {sp.saved && <div className="notice-ok rounded-2xl border-2 border-[#16A34A] bg-white p-4 text-[16px] font-bold text-[#14213D]">Marks saved.</div>}
             {sp.error && <div className="notice-bad rounded-2xl border-2 border-[#DC2626] bg-white p-4 text-[16px] font-bold text-[#14213D]">{sp.error}</div>}
             {(students ?? []).map((s: { id: string; full_name: string; roll_no: string }) => {

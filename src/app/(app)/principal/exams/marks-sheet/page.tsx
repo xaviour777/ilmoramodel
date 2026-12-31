@@ -5,7 +5,7 @@ import { pct } from "@/lib/format";
 import { ordinal } from "@/lib/exam-flow";
 import { PageHead, Empty } from "@/components/ilm";
 import { PrintButton } from "@/app/print/paper-check/[id]/print-button";
-import { ExaminationCards, ExamChips, SectionChips, loadExams, loadSheet, EXAM_STATUS, PRINT_AREA_CSS } from "../examination";
+import { ExaminationCards, loadExams, loadSheet, PRINT_AREA_CSS } from "../examination";
 
 type Search = { exam?: string; section?: string };
 
@@ -26,7 +26,7 @@ export default async function MarksSheetPage({ searchParams }: { searchParams: P
   return (
     <>
       <style>{PRINT_AREA_CSS}</style>
-      <PageHead kick="Examination" title="Marks Sheet" sub="Pick the exam and the class. Totals, percentage, grade and position are worked out for you.">
+      <PageHead kick="2. Marks Sheet" title="Marks Sheet" sub="Choose exam and class. Add marks, save, print. Totals and position are worked out for you.">
         <Link href="/principal/exams" className="btn-ghost">Exam steps</Link>
         {exam && section && <Link href={`/principal/exams/import?exam=${exam.id}&section=${section.id}`} className="btn" style={{ background: "#16A34A", fontSize: 17, padding: "12px 20px" }}>Import marks CSV</Link>}
         {exam && section && <Link href={`/principal/exams/marks?exam=${exam.id}&section=${section.id}`} className="btn-ghost">Type marks</Link>}
@@ -35,8 +35,25 @@ export default async function MarksSheetPage({ searchParams }: { searchParams: P
       <div className="no-print flex flex-col gap-4">
         <ExaminationCards current="marks-sheet" />
         {!exams.length && <Empty>No exam in this session yet. Make one on the Exam steps page, then the marks sheet shows here.</Empty>}
-        {exam && <ExamChips exams={exams} current={exam.id} base="/principal/exams/marks-sheet" />}
-        {exam && <SectionChips exam={exam} current={section?.id} base="/principal/exams/marks-sheet" />}
+        {exam && section && (
+          <section className="grid gap-3 rounded-[16px] border-2 border-[#14213D] bg-white p-4 md:grid-cols-2">
+            <form method="get" action="/principal/exams/marks-sheet" className="flex flex-col gap-2">
+              <label className="text-[16px] font-black" htmlFor="sheet-exam">Exam</label>
+              <select id="sheet-exam" name="exam" defaultValue={exam.id} className="input" style={{ minHeight: 54, fontSize: 17, fontWeight: 900 }}>
+                {exams.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
+              </select>
+              <button className="btn-ghost" type="submit">Open exam</button>
+            </form>
+            <form method="get" action="/principal/exams/marks-sheet" className="flex flex-col gap-2">
+              <input type="hidden" name="exam" value={exam.id} />
+              <label className="text-[16px] font-black" htmlFor="sheet-section">Class and section</label>
+              <select id="sheet-section" name="section" defaultValue={section.id} className="input" style={{ minHeight: 54, fontSize: 17, fontWeight: 900 }}>
+                {exam.sections.map((x) => <option key={x.id} value={x.id}>{x.className}-{x.name}{x.resultPublishedAt ? " (published)" : " (draft)"}</option>)}
+              </select>
+              <button className="btn-ghost" type="submit">Open class</button>
+            </form>
+          </section>
+        )}
         {exam && section && (
           <section className="card flex flex-wrap items-center justify-between gap-3" style={{ borderTop: "8px solid #16A34A" }}>
             <div>
@@ -51,9 +68,9 @@ export default async function MarksSheetPage({ searchParams }: { searchParams: P
       {exam && section && sheet && (
         <section id="print-area" className="card overflow-x-auto bg-white">
           <div className="mb-3 text-center">
-            <div className="text-[22px] font-black text-[#14213D]">{me.campus_name}</div>
+            <div className="text-[26px] font-black text-[#14213D]">Model Science School &amp; College (Allahabad)</div><div className="text-[16px] font-black text-[#475569]">{me.campus_name}</div>
             <div className="text-[18px] font-black text-[#2563EB]">Marks Sheet · {exam.name} · {section.className}-{section.name}</div>
-            <div className="text-[14px] font-bold text-[#475569]">Each subject out of {exam.total_marks} · {EXAM_STATUS[exam.status] ?? exam.status}{missing > 0 ? ` · ${missing} marks still missing` : " · all marks in"}</div>
+            <div className="text-[14px] font-bold text-[#475569]">Each subject out of {exam.total_marks} · {section.resultPublishedAt ? "Published" : "Draft"}{missing > 0 ? ` · ${missing} marks still missing` : " · all marks in"}</div>
           </div>
           {!sheet.subjects.length ? <Empty>No subjects for this section yet. Set subject teachers on Classes, or make the date sheet first.</Empty> : (
             <table className="w-full" style={{ borderCollapse: "collapse", fontSize: 15 }}>

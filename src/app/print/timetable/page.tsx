@@ -36,7 +36,7 @@ export default async function TimetablePrint({ searchParams }: { searchParams: P
         <div style={{ display: "flex", alignItems: "center", gap: "4mm", background: "#14213D", color: "#fff", padding: "4mm 5mm", borderBottom: "2.5mm solid #7F1D2D", marginBottom: "4mm" }}>
           {school?.logo_url && <img src={school.logo_url} alt="" style={{ height: "16mm", background: "#fff", borderRadius: "2mm", padding: "1mm" }} />}
           <div style={{ flex: 1, textAlign: "center" }}>
-            <div style={{ fontSize: "18pt", fontWeight: 900 }}>{(school?.name ?? "").toUpperCase()}</div>
+            <div style={{ fontSize: "18pt", fontWeight: 900 }}>{school?.name?.trim() ? school.name : "Model Science School & College (Allahabad)"}</div>
             <div style={{ fontWeight: 700 }}>{campus?.name}</div>
           </div>
           <div style={{ textAlign: "right", fontWeight: 900, fontSize: "13pt" }}>Class Timetable</div>

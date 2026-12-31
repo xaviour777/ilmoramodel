@@ -3,6 +3,10 @@ import { requireRole } from "@/lib/me";
 import { createClient } from "@/lib/supabase/server";
 import { PageHead, Empty } from "@/components/ilm";
 import { saveOfficeMarks } from "../actions";
+import { effectivePapers, sectionPublishRows } from "@/lib/section-exam";
+import { dayLabel } from "@/lib/exam-flow";
+import { PrintButton } from "@/app/print/paper-check/[id]/print-button";
+import { PRINT_AREA_CSS } from "../examination";
 
 type Search = { exam?: string; section?: string; subject?: string; student?: string; back_to?: string; saved?: string; error?: string };
 
@@ -20,13 +24,15 @@ export default async function OfficeMarks({ searchParams }: { searchParams: Prom
   const section = secs.find((s) => s.id === sp.section) ?? secs[0];
   const [{ data: ss }, { data: papers }] = await Promise.all([
     supabase.from("section_subjects").select("subject_id, subjects(name), profiles(full_name)").eq("section_id", section?.id ?? ""),
-    supabase.from("exam_papers").select("subject_id, subjects(name)").eq("exam_id", exam.id).eq("class_id", section?.class_id ?? ""),
+    supabase.from("exam_papers").select("subject_id, class_id, section_id, paper_date, starts_at, subjects(name)").eq("exam_id", exam.id).eq("class_id", section?.class_id ?? ""),
   ]);
   const subjects = [...new Map([
     ...((ss ?? []) as unknown as { subject_id: string; subjects: { name: string }; profiles: { full_name: string } | null }[]).map((x) => [x.subject_id, { name: x.subjects.name, teacher: x.profiles?.full_name ?? null }] as const),
-    ...((papers ?? []) as unknown as { subject_id: string; subjects: { name: string } }[]).map((x) => [x.subject_id, { name: x.subjects.name, teacher: null }] as const),
+    ...effectivePapers(((papers ?? []) as unknown as { subject_id: string; class_id: string; section_id: string | null; subjects: { name: string } }[]), section?.id ?? "", section?.class_id ?? "").map((x) => [x.subject_id, { name: x.subjects.name, teacher: null }] as const),
   ].reverse()).entries()].sort((a, b) => a[1].name.localeCompare(b[1].name));
   const subject = subjects.find(([id]) => id === sp.subject) ?? subjects[0];
+  const paper = effectivePapers(((papers ?? []) as unknown as { subject_id: string; class_id: string; section_id: string | null; paper_date: string; starts_at: string | null }[]), section?.id ?? "", section?.class_id ?? "")
+    .find((x) => x.subject_id === subject?.[0]);
   const [{ data: students }, { data: marks }] = await Promise.all([
     supabase.from("students").select("id, full_name, roll_no").eq("section_id", section?.id ?? "").eq("status", "enrolled").order("roll_no").order("full_name"),
     supabase.from("marks").select("student_id, obtained, is_absent, locked").eq("exam_id", exam.id).eq("subject_id", subject?.[0] ?? ""),
@@ -41,34 +47,57 @@ export default async function OfficeMarks({ searchParams }: { searchParams: Prom
   const at = subjects.findIndex(([id]) => id === subject?.[0]);
   const nextSubject = subjects[at + 1];
   const filled = (students ?? []).filter((s) => m.has(s.id)).length;
-  const locked = exam.status === "results";
-  const chip = (on: boolean) => `inline-flex min-h-[48px] items-center rounded-xl border-2 px-3 text-[13px] font-extrabold ${on ? "border-[#14213D] bg-[#14213D] text-white" : "border-[#CBD5E1] bg-white"}`;
+  const publishRows = section ? await sectionPublishRows(supabase, exam.id, [section.id]) : null;
+  const locked = publishRows ? !!publishRows[0]?.result_published_at : exam.status === "results";
 
   return (
     <>
-      <PageHead kick={`Exams · ${exam.name}`} title="Type marks" sub={`Out of ${exam.total_marks}. Type A for absent. Leave a box empty to skip it.`}>
+      <PageHead kick="2. Marks Sheet" title="Type marks" sub="Choose class and subject. Add marks for every student, then Save. Type A for absent.">
         {backTo && <Link href={backTo} className="btn-ghost">Back to result card</Link>}
         <Link href={`/principal/exams?term=${exam.term_id}&exam=${exam.id}&step=marks`} className="btn-ghost">Back to the exam</Link>
       </PageHead>
+      <style>{PRINT_AREA_CSS}</style>
       {sp.error && <div className="notice-bad">{sp.error}</div>}
       {sp.saved && <div className="notice-ok">Marks saved. Total, percentage, grade and position update on the result card.</div>}
       {focus && !locked && <div className="notice-ok">Editing marks for {focus.full_name}. The highlighted row is this student. Change the subject above to edit another subject, then save.</div>}
-      <section className="card flex flex-col gap-2">
-        <div className="kick">Section</div>
-        <div className="flex flex-wrap gap-1.5">{secs.map((s) => <Link key={s.id} href={link({ section: s.id, subject: "" })} className={chip(s.id === section?.id)}>{s.classes.name.replace("Class ", "")}-{s.name}</Link>)}</div>
-        <div className="kick mt-1">Subject</div>
-        <div className="flex flex-wrap gap-1.5">{subjects.map(([id, s]) => <Link key={id} href={link({ subject: id })} className={chip(id === subject?.[0])}>{s.name}</Link>)}</div>
-        {subjects.length === 0 && <p className="muted">No subjects for this section. Make the date sheet or set subject teachers on Classes.</p>}
+      <section className="card no-print grid gap-3 md:grid-cols-3">
+        <form method="get" action="/principal/exams/marks" className="flex flex-col gap-2">
+          <input type="hidden" name="exam" value={exam.id} />
+          <label className="text-[16px] font-black" htmlFor="marks-section">1. Class and section</label>
+          <select id="marks-section" name="section" defaultValue={section?.id} className="input" style={{ minHeight: 54, fontSize: 17, fontWeight: 900 }}>
+            {secs.map((x) => <option key={x.id} value={x.id}>{x.classes.name}-{x.name}</option>)}
+          </select>
+          <button className="btn-ghost" type="submit">Open class</button>
+        </form>
+        <form method="get" action="/principal/exams/marks" className="flex flex-col gap-2">
+          <input type="hidden" name="exam" value={exam.id} /><input type="hidden" name="section" value={section?.id ?? ""} />
+          <label className="text-[16px] font-black" htmlFor="marks-subject">2. Subject</label>
+          <select id="marks-subject" name="subject" defaultValue={subject?.[0]} className="input" style={{ minHeight: 54, fontSize: 17, fontWeight: 900 }}>
+            {subjects.map(([id, x]) => <option key={id} value={id}>{x.name}</option>)}
+          </select>
+          <button className="btn-ghost" type="submit">Open subject</button>
+        </form>
+        <div className="rounded-[14px] border-2 border-[#2563EB] bg-[#EFF6FF] p-3">
+          <div className="text-[16px] font-black text-[#14213D]">3. Test day and total</div>
+          <div className="mt-1 text-[17px] font-black">{paper ? dayLabel(paper.paper_date) : "Date not on date sheet"}</div>
+          <div className="text-[16px] font-bold">Total marks: {exam.total_marks}</div>
+          <div className="mt-2"><PrintButton label="Print marks list" /></div>
+        </div>
+        {subjects.length === 0 && <p className="muted">No subjects for this section. Make the date sheet first, subjects will come here.</p>}
       </section>
       {section && subject && (
-        <form action={saveOfficeMarks} className="card flex flex-col gap-2">
+        <form action={saveOfficeMarks} id="print-area" className="card flex flex-col gap-2">
           <input type="hidden" name="exam_id" value={exam.id} /><input type="hidden" name="section_id" value={section.id} /><input type="hidden" name="subject_id" value={subject[0]} />
           <input type="hidden" name="student_focus" value={focus?.id ?? ""} /><input type="hidden" name="back_to" value={backTo} />
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="h2">{section.classes.name}-{section.name} · {subject[1].name}</h2>
+            <div>
+              <div className="text-center text-[22px] font-black text-[#14213D]">Model Science School &amp; College (Allahabad)</div>
+              <h2 className="h2">{exam.name} · {section.classes.name}-{section.name} · {subject[1].name}</h2>
+              <p className="text-[16px] font-black">{paper ? `Test: ${dayLabel(paper.paper_date)}` : "Test date not set"} · Total marks: {exam.total_marks}</p>
+            </div>
             <span className="muted text-[13px]">{subject[1].teacher ? `Teacher: ${subject[1].teacher} · ` : ""}{filled} of {(students ?? []).length} filled</span>
           </div>
-          {locked && <p className="notice-bad">Results are published, so these marks are locked and cannot be saved here. To correct a mark, a principal must explicitly unlock the exam on the Exams page, Result step — that unpublishes the results first.</p>}
+          {locked && <p className="notice-bad">This section result is published, so its marks are locked and cannot be saved here. To correct a mark, unpublish this section on Result Cards first. Other sections stay editable.</p>}
           <div className="grid gap-x-6" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))" }}>
             {(students ?? []).map((s, i) => {
               const r = m.get(s.id);

@@ -12,6 +12,7 @@ import { pushTo } from "@/lib/push";
 import { dayLabel, ordinal, positions, schoolDays } from "@/lib/exam-flow";
 import { examCompleteness, lockedMarksError } from "@/lib/marks-guard";
 import { matchImport } from "@/lib/marks-import";
+import { SECTION_SQL, effectivePapers, sectionPublishRows } from "@/lib/section-exam";
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 const back = (path: string, error?: string, ok?: string): never => {
@@ -138,7 +139,8 @@ export async function autoDateSheet(f: FormData) {
     campus_id: me.campus_id, exam_id: examId, class_id: c, subject_id: subject, paper_date: days[i],
     starts_at: str(f, "starts_at") || null, ends_at: str(f, "ends_at") || null,
   })));
-  await supabase.from("exam_papers").delete().eq("exam_id", examId);
+  const del = await supabase.from("exam_papers").delete().eq("exam_id", examId).is("section_id", null);
+  if (del.error) await supabase.from("exam_papers").delete().eq("exam_id", examId);
   const { error } = await supabase.from("exam_papers").insert(rows);
   if (!error) await supabase.from("exams").update({ starts_on: days[0], ends_on: days.at(-1) }).eq("id", examId);
   back(flowBack(f), error?.message, "datesheet");
@@ -149,16 +151,37 @@ export async function sendDateSheet(f: FormData) {
   const me = await requireRole("principal", "owner");
   const supabase = await createClient();
   const examId = str(f, "exam_id");
-  const [{ data: exam }, { data: papers }, { secs, kids }] = await Promise.all([
-    supabase.from("exams").select("name").eq("id", examId).single(),
-    supabase.from("exam_papers").select("class_id, paper_date, starts_at, subjects(name)").eq("exam_id", examId).order("paper_date"),
+  const onlySection = str(f, "section_id");
+  const papersRes = await supabase.from("exam_papers")
+    .select("class_id, section_id, subject_id, paper_date, starts_at, syllabus, subjects(name)")
+    .eq("exam_id", examId).order("paper_date");
+  const [{ data: exam }, { secs, kids: allKids }] = await Promise.all([
+    supabase.from("exams").select("name, status").eq("id", examId).single(),
     examPeople(supabase, examId),
   ]);
+  const papers = papersRes.error
+    ? (await supabase.from("exam_papers").select("class_id, subject_id, paper_date, starts_at, subjects(name)").eq("exam_id", examId).order("paper_date")).data
+    : papersRes.data;
   if (!papers?.length) back(flowBack(f), "Make the date sheet first.");
+  // Only published section sheets go to parents. One section means only
+  // that section parents; no section means every published section.
+  const publishRows = await sectionPublishRows(supabase, examId);
+  const publishedSecs = publishRows
+    ? new Set(publishRows.filter((r) => r.date_sheet_published_at).map((r) => r.section_id))
+    : new Set(exam?.status !== "draft" ? secs.map((x) => x.id) : []);
+  const targetSecs = secs.filter((x) => publishedSecs.has(x.id) && (!onlySection || x.id === onlySection));
+  if (!targetSecs.length) back(flowBack(f), onlySection
+    ? "Publish this section date sheet first, then send it to its parents."
+    : "No section date sheet is published yet. Publish a section first, then send.");
+  const targetIds = new Set(targetSecs.map((x) => x.id));
+  const kids = allKids.filter((k) => targetIds.has(k.section_id));
   const sec = new Map(secs.map((s) => [s.id, s]));
-  const byClass = new Map<string, string[]>();
-  for (const p of (papers ?? []) as unknown as { class_id: string; paper_date: string; starts_at: string | null; subjects: { name: string } }[])
-    byClass.set(p.class_id, [...(byClass.get(p.class_id) ?? []), `${dayLabel(p.paper_date)}: ${p.subjects.name}${p.starts_at ? ` (${p.starts_at.slice(0, 5)})` : ""}`]);
+  type PaperRow = { class_id: string; section_id: string | null; subject_id: string; paper_date: string; starts_at: string | null; syllabus?: string | null; subjects: { name: string } };
+  const bySection = new Map<string, string[]>();
+  for (const x of targetSecs) {
+    bySection.set(x.id, effectivePapers((papers ?? []) as unknown as PaperRow[], x.id, x.classId)
+      .map((p) => `${dayLabel(p.paper_date)}: ${p.subjects.name}${p.starts_at ? ` (${p.starts_at.slice(0, 5)})` : ""}${p.syllabus ? ` — Syllabus: ${p.syllabus}` : ""}`));
+  }
   const kidsOf = new Map<string, Kid[]>();
   for (const k of kids) kidsOf.set(k.family_id, [...(kidsOf.get(k.family_id) ?? []), k]);
   const families = await familiesByIds(supabase, [...kidsOf.keys()]);
@@ -166,7 +189,7 @@ export async function sendDateSheet(f: FormData) {
     campusId: me.campus_id, families, kind: "notice",
     text: (fam) => [`${me.campus_name}: ${exam!.name} date sheet`, ...kidsOf.get(fam.id)!.map((k) => {
       const s = sec.get(k.section_id)!;
-      return `\n${k.full_name} (${s.className}-${s.name})\n${(byClass.get(s.classId) ?? ["No papers"]).join("\n")}`;
+      return `\n${k.full_name} (${s.className}-${s.name})\n${(bySection.get(k.section_id) ?? ["No papers"]).join("\n")}`;
     }), "\nPlease make sure your child comes on time. Fees must be clear for the admit card."].join("\n"),
   });
   if (q.error) back(flowBack(f), q.error);
@@ -217,11 +240,21 @@ export async function sendResults(f: FormData) {
   const me = await requireRole("principal", "owner");
   const supabase = await createClient();
   const examId = str(f, "exam_id");
-  const [{ data: exam }, { secs, kids }] = await Promise.all([
+  const onlySection = str(f, "section_id");
+  const [{ data: exam }, { secs: allSecs, kids: allKids }] = await Promise.all([
     supabase.from("exams").select("name, total_marks, status").eq("id", examId).single(),
     examPeople(supabase, examId),
   ]);
-  if (exam?.status !== "results") back(flowBack(f), "Publish the results first.");
+  const publishRows = await sectionPublishRows(supabase, examId);
+  const publishedSecs = publishRows
+    ? new Set(publishRows.filter((r) => r.result_published_at).map((r) => r.section_id))
+    : new Set(exam?.status === "results" ? allSecs.map((x) => x.id) : []);
+  const secs = allSecs.filter((x) => publishedSecs.has(x.id) && (!onlySection || x.id === onlySection));
+  if (!secs.length) back(flowBack(f), onlySection
+    ? "Publish this section result first, then send it to its parents."
+    : "No section result is published yet. Publish a section first, then send.");
+  const secIds = new Set(secs.map((x) => x.id));
+  const kids = allKids.filter((k) => secIds.has(k.section_id));
   type M = { student_id: string; obtained: number | null; is_absent: boolean; subjects: { name: string } };
   const marks = await fetchAll<M>((a, b) => supabase.from("marks").select("student_id, obtained, is_absent, subjects(name)").eq("exam_id", examId).order("id").range(a, b) as unknown as PromiseLike<{ data: M[] | null; error: unknown }>);
   const per = new Map<string, M[]>();
@@ -304,42 +337,247 @@ export async function addScheduledTest(f: FormData) {
   back(to, undefined, "test");
 }
 
-// ---------- Date sheet editor: date, time and syllabus per paper ----------
-const MIGRATION_HINT = "Run supabase/migrations/20261230000011_date_sheet_syllabus.sql in Supabase first, then save again. Nothing was changed.";
+// ---------- Date sheet editor: one section at a time ----------
+// A section with no own papers uses the shared class sheet. The first edit
+// for a section copies every shared paper to that section, so from then on
+// that section sheet is fully its own and other sections do not change.
+const MIGRATION_HINT = SECTION_SQL;
+
+type PaperFull = {
+  id: string; campus_id: string; exam_id: string; class_id: string;
+  section_id: string | null; subject_id: string; paper_date: string;
+  starts_at: string | null; ends_at: string | null; syllabus: string | null;
+  invigilator_id: string | null;
+};
+
+async function allPapers(supabase: Supabase, examId: string): Promise<PaperFull[] | null> {
+  const { data, error } = await supabase.from("exam_papers")
+    .select("id, campus_id, exam_id, class_id, section_id, subject_id, paper_date, starts_at, ends_at, syllabus, invigilator_id")
+    .eq("exam_id", examId).order("paper_date");
+  if (error) return null;
+  return (data ?? []) as PaperFull[];
+}
+
+// Copy the shared class sheet into a section if it has no own papers yet.
+// Returns the section own papers after copying.
+async function materializeSectionSheet(
+  supabase: Supabase, examId: string, sectionId: string, classId: string,
+): Promise<PaperFull[] | null> {
+  const papers = await allPapers(supabase, examId);
+  if (!papers) return null;
+  const own = papers.filter((x) => x.section_id === sectionId);
+  if (own.length) return own;
+  const shared = papers.filter((x) => !x.section_id && x.class_id === classId);
+  if (!shared.length) return [];
+  const rows = shared.map((x) => ({
+    campus_id: x.campus_id, exam_id: examId, class_id: classId, section_id: sectionId,
+    subject_id: x.subject_id, paper_date: x.paper_date, starts_at: x.starts_at,
+    ends_at: x.ends_at, syllabus: x.syllabus, invigilator_id: x.invigilator_id,
+  }));
+  const { error } = await supabase.from("exam_papers").insert(rows);
+  if (error) return null;
+  const after = await allPapers(supabase, examId);
+  return after ? after.filter((x) => x.section_id === sectionId) : null;
+}
+
+const sheetBack = (f: FormData) => {
+  const b = str(f, "back_to");
+  return b.startsWith("/principal/exams/date-sheet")
+    ? b
+    : `/principal/exams/date-sheet?exam=${str(f, "exam_id")}&section=${str(f, "section_id")}`;
+};
 
 export async function savePaperSheet(f: FormData) {
-  await requireRole("principal", "owner", "accountant");
+  const me = await requireRole("principal", "owner", "accountant");
   const supabase = await createClient();
   const examId = str(f, "exam_id");
-  const cls = str(f, "cls");
-  const to = `/principal/exams/date-sheet?exam=${examId}${cls ? `&cls=${cls}` : ""}`;
+  const sectionId = str(f, "section_id");
+  const to = sheetBack(f);
+  if (!sectionId) return back(to, "Choose a class and section first. Nothing was changed.");
+  const { data: section } = await supabase.from("sections").select("id, class_id").eq("id", sectionId).maybeSingle();
+  if (!section) return back(to, "That section was not found. Nothing was changed.");
   const ids = f.getAll("paper_id").map(String);
   for (const id of ids) {
-    const date = str(f, `date_${id}`);
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return back(to, "Every paper needs a date. Nothing was changed.");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(str(f, `date_${id}`))) return back(to, "Every paper needs a date. Nothing was changed.");
+  }
+  const own = await materializeSectionSheet(supabase, examId, sectionId, section.class_id);
+  if (!own) return back(to, MIGRATION_HINT);
+  // Form rows may carry shared-paper ids; match them to this section copy
+  // by subject, so editing never touches another section.
+  const papers = await allPapers(supabase, examId);
+  const byId = new Map((papers ?? []).map((x) => [x.id, x]));
+  const ownBySubject = new Map(own.map((x) => [x.subject_id, x]));
+  for (const id of ids) {
+    const source = byId.get(id);
+    const target = source ? ownBySubject.get(source.subject_id) : undefined;
+    if (!target) continue;
     const { error } = await supabase.from("exam_papers").update({
-      paper_date: date,
+      paper_date: str(f, `date_${id}`),
       starts_at: str(f, `starts_${id}`) || null,
       ends_at: str(f, `ends_${id}`) || null,
       syllabus: str(f, `syllabus_${id}`) || null,
-    }).eq("id", id);
-    if (error) return back(to, /syllabus|column|schema cache/i.test(error.message) ? MIGRATION_HINT : error.message);
+    }).eq("id", target.id);
+    if (error) return back(to, /syllabus|section_id|column|schema cache/i.test(error.message) ? MIGRATION_HINT : error.message);
+  }
+  void me;
+  back(to, undefined, "sheet");
+}
+
+
+// Subjects auto-picked from the class: one date per subject, saved as this
+// section own date sheet in one tap.
+export async function saveAutoSubjects(f: FormData) {
+  const me = await requireRole("principal", "owner", "accountant");
+  const supabase = await createClient();
+  const examId = str(f, "exam_id");
+  const sectionId = str(f, "section_id");
+  const to = sheetBack(f);
+  const { data: section } = await supabase.from("sections").select("id, class_id").eq("id", sectionId).maybeSingle();
+  if (!section) return back(to, "That section was not found. Nothing was saved.");
+  const ids = f.getAll("subject_id").map(String).filter(Boolean);
+  if (!ids.length) return back(to, "No class subjects found. Add a subject manually below.");
+  for (const id of ids) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(str(f, `date_${id}`))) return back(to, "Choose a date for every subject. Nothing was saved.");
+  }
+  const own = await materializeSectionSheet(supabase, examId, sectionId, section.class_id);
+  if (!own) return back(to, MIGRATION_HINT);
+  for (const id of ids) {
+    const row = {
+      campus_id: me.campus_id, exam_id: examId, class_id: section.class_id, section_id: sectionId,
+      subject_id: id, paper_date: str(f, `date_${id}`),
+      starts_at: str(f, "starts_at") || null, ends_at: str(f, "ends_at") || null,
+      syllabus: str(f, `syllabus_${id}`) || null,
+    };
+    const existing = own.find((x) => x.subject_id === id);
+    const { error } = existing
+      ? await supabase.from("exam_papers").update(row).eq("id", existing.id)
+      : await supabase.from("exam_papers").insert(row);
+    if (error) return back(to, /section_id|column|schema cache/i.test(error.message) ? MIGRATION_HINT : error.message);
   }
   back(to, undefined, "sheet");
+}
+
+export async function addSectionPaper(f: FormData) {
+  const me = await requireRole("principal", "owner", "accountant");
+  const supabase = await createClient();
+  const examId = str(f, "exam_id");
+  const sectionId = str(f, "section_id");
+  const to = sheetBack(f);
+  const { data: section } = await supabase.from("sections").select("id, class_id").eq("id", sectionId).maybeSingle();
+  if (!section || !str(f, "subject_id") || !str(f, "paper_date")) {
+    return back(to, "Choose the subject and paper date. Nothing was added.");
+  }
+  const own = await materializeSectionSheet(supabase, examId, sectionId, section.class_id);
+  if (!own) return back(to, MIGRATION_HINT);
+  const row = {
+    campus_id: me.campus_id, exam_id: examId, class_id: section.class_id, section_id: sectionId,
+    subject_id: str(f, "subject_id"), paper_date: str(f, "paper_date"),
+    starts_at: str(f, "starts_at") || null, ends_at: str(f, "ends_at") || null,
+    syllabus: str(f, "syllabus") || null,
+  };
+  const existing = own.find((x) => x.subject_id === row.subject_id);
+  const { error } = existing
+    ? await supabase.from("exam_papers").update(row).eq("id", existing.id)
+    : await supabase.from("exam_papers").insert(row);
+  back(to, error ? (/section_id|column|schema cache/i.test(error.message) ? MIGRATION_HINT : error.message) : undefined, "paper");
+}
+
+export async function removeSectionPaper(f: FormData) {
+  await requireRole("principal", "owner", "accountant");
+  const supabase = await createClient();
+  const examId = str(f, "exam_id");
+  const sectionId = str(f, "section_id");
+  const to = sheetBack(f);
+  const { data: section } = await supabase.from("sections").select("id, class_id").eq("id", sectionId).maybeSingle();
+  if (!section) return back(to, "That section was not found. Nothing was changed.");
+  const own = await materializeSectionSheet(supabase, examId, sectionId, section.class_id);
+  if (!own) return back(to, MIGRATION_HINT);
+  const target = own.find((x) => x.subject_id === str(f, "subject_id"));
+  if (!target) return back(to, "That paper is not on this section sheet.");
+  const { error } = await supabase.from("exam_papers").delete().eq("id", target.id);
+  back(to, error?.message, "removed");
+}
+
+// Copy another section (or class) sheet into this section, replacing it.
+export async function copyDateSheet(f: FormData) {
+  const me = await requireRole("principal", "owner", "accountant");
+  const supabase = await createClient();
+  const examId = str(f, "exam_id");
+  const sectionId = str(f, "section_id");
+  const sourceId = str(f, "source_section");
+  const to = sheetBack(f);
+  if (!sourceId || sourceId === sectionId) return back(to, "Pick another section to copy from.");
+  const { data: secs } = await supabase.from("sections").select("id, class_id").in("id", [sectionId, sourceId]);
+  const target = (secs ?? []).find((x) => x.id === sectionId);
+  const source = (secs ?? []).find((x) => x.id === sourceId);
+  if (!target || !source) return back(to, "That section was not found. Nothing was copied.");
+  const papers = await allPapers(supabase, examId);
+  if (!papers) return back(to, MIGRATION_HINT);
+  const sourcePapers = effectivePapers(papers, sourceId, source.class_id);
+  if (!sourcePapers.length) return back(to, "That section has no date sheet yet. Make it first, or pick another section.");
+  const { error: delError } = await supabase.from("exam_papers")
+    .delete().eq("exam_id", examId).eq("section_id", sectionId);
+  if (delError) return back(to, delError.message);
+  const rows = sourcePapers.map((x) => ({
+    campus_id: me.campus_id, exam_id: examId, class_id: target.class_id, section_id: sectionId,
+    subject_id: x.subject_id, paper_date: x.paper_date, starts_at: x.starts_at,
+    ends_at: x.ends_at, syllabus: x.syllabus, invigilator_id: null,
+  }));
+  const { error } = await supabase.from("exam_papers").insert(rows);
+  if (error) return back(to, error.message);
+  // Copy instructions too, when the source section has its own.
+  const publish = await sectionPublishRows(supabase, examId, [sourceId]);
+  const src = publish?.[0];
+  if (src && (src.date_instructions || src.date_parent_note)) {
+    await supabase.from("exam_sections").update({
+      date_instructions: src.date_instructions, date_parent_note: src.date_parent_note,
+    }).eq("exam_id", examId).eq("section_id", sectionId);
+  }
+  back(to, undefined, `copied-${rows.length}`);
 }
 
 export async function saveExamNotes(f: FormData) {
   await requireRole("principal", "owner", "accountant");
   const supabase = await createClient();
   const examId = str(f, "exam_id");
-  const cls = str(f, "cls");
-  const to = `/principal/exams/date-sheet?exam=${examId}${cls ? `&cls=${cls}` : ""}`;
+  const sectionId = str(f, "section_id");
+  const to = sheetBack(f);
+  if (sectionId) {
+    const { error } = await supabase.from("exam_sections").update({
+      date_instructions: str(f, "instructions") || null,
+      date_parent_note: str(f, "parent_note") || null,
+    }).eq("exam_id", examId).eq("section_id", sectionId);
+    if (error) return back(to, /date_instructions|date_parent_note|column|schema cache/i.test(error.message) ? MIGRATION_HINT : error.message);
+    return back(to, undefined, "notes");
+  }
   const { error } = await supabase.from("exams").update({
     instructions: str(f, "instructions") || null,
     parent_note: str(f, "parent_note") || null,
   }).eq("id", examId);
   if (error) return back(to, /instructions|parent_note|column|schema cache/i.test(error.message) ? MIGRATION_HINT : error.message);
   back(to, undefined, "notes");
+}
+
+// Publish or unpublish ONE section date sheet. Parents of that section
+// see it; other sections stay as they are.
+export async function setSectionDateSheetPublished(f: FormData) {
+  await requireRole("principal", "owner");
+  const supabase = await createClient();
+  const examId = str(f, "exam_id");
+  const sectionId = str(f, "section_id");
+  const publish = str(f, "publish") === "1";
+  const to = sheetBack(f);
+  const rows = await sectionPublishRows(supabase, examId, [sectionId]);
+  if (!rows) return back(to, MIGRATION_HINT);
+  if (!rows.length) return back(to, "This section is not in this exam. Nothing was changed.");
+  const { error } = await supabase.from("exam_sections")
+    .update({ date_sheet_published_at: publish ? new Date().toISOString() : null })
+    .eq("exam_id", examId).eq("section_id", sectionId);
+  if (error) return back(to, /date_sheet_published|column|schema cache/i.test(error.message) ? MIGRATION_HINT : error.message);
+  if (publish) {
+    await supabase.from("exams").update({ status: "date_sheet" }).eq("id", examId).eq("status", "draft");
+  }
+  back(to, undefined, publish ? "date-published" : "date-unpublished");
 }
 
 // ---------- Import marks from a CSV / pasted list ----------
@@ -357,17 +595,19 @@ export async function importMarks(f: FormData) {
   if (!text) back(to, "Paste the marks list or choose the CSV file first. Nothing was saved.");
   const { data: exam } = await supabase.from("exams").select("id, name, total_marks, status").eq("id", examId).maybeSingle();
   if (!exam) back(to, "That exam was not found. Nothing was saved.");
-  if (exam!.status === "results") back(to, "Results are published and these marks are locked. Nothing was saved. Unlock the exam on the Exam steps page, Result step, then import again.");
+  const publishRows = await sectionPublishRows(supabase, examId, [sectionId]);
+  const sectionPublished = publishRows ? !!publishRows[0]?.result_published_at : exam!.status === "results";
+  if (sectionPublished) back(to, "This section result is published and its marks are locked. Nothing was saved. Unpublish this section on Result Cards, then import again. Other sections can still import.");
   const { data: section } = await supabase.from("sections").select("id, class_id").eq("id", sectionId).maybeSingle();
   if (!section) back(to, "That class-section was not found. Nothing was saved.");
   const [{ data: ss }, { data: papers }, { data: students }] = await Promise.all([
     supabase.from("section_subjects").select("subject_id, subjects(name)").eq("section_id", sectionId),
-    supabase.from("exam_papers").select("subject_id, subjects(name)").eq("exam_id", examId).eq("class_id", section!.class_id),
+    supabase.from("exam_papers").select("subject_id, class_id, section_id, subjects(name)").eq("exam_id", examId).eq("class_id", section!.class_id),
     supabase.from("students").select("id, full_name, roll_no").eq("section_id", sectionId).eq("status", "enrolled"),
   ]);
-  type Sub = { subject_id: string; subjects: { name: string } };
+  type Sub = { subject_id: string; class_id: string; section_id: string | null; subjects: { name: string } };
   const own = ((ss ?? []) as unknown as Sub[]).map((x) => ({ id: x.subject_id, name: x.subjects.name }));
-  const fromPapers = ((papers ?? []) as unknown as Sub[]).map((x) => ({ id: x.subject_id, name: x.subjects.name }));
+  const fromPapers = effectivePapers(((papers ?? []) as unknown as Sub[]), sectionId, section!.class_id).map((x) => ({ id: x.subject_id, name: x.subjects.name }));
   const subjects = [...new Map((own.length ? own : fromPapers).map((s) => [s.id, s])).values()];
   if (!subjects.length) back(to, "No subjects for this section yet. Set subject teachers on Classes, or make the date sheet first. Nothing was saved.");
   const result = matchImport(text, students ?? [], subjects, exam!.total_marks);
