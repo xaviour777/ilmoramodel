@@ -4,7 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { PageHead, Empty } from "@/components/ilm";
 import { saveOfficeMarks } from "../actions";
 
-type Search = { exam?: string; section?: string; subject?: string; saved?: string; error?: string };
+type Search = { exam?: string; section?: string; subject?: string; student?: string; back_to?: string; saved?: string; error?: string };
 
 // The office or principal types one section's marks for one subject: for schools where teachers
 // hand in paper award lists, or a teacher is away. Tab and Enter move down the list.
@@ -32,7 +32,11 @@ export default async function OfficeMarks({ searchParams }: { searchParams: Prom
     supabase.from("marks").select("student_id, obtained, is_absent, locked").eq("exam_id", exam.id).eq("subject_id", subject?.[0] ?? ""),
   ]);
   const m = new Map((marks ?? []).map((r) => [r.student_id, r]));
-  const link = (o: Partial<Search>) => `/principal/exams/marks?exam=${exam.id}&section=${o.section ?? section?.id}&subject=${o.subject ?? subject?.[0] ?? ""}`;
+  const backTo = sp.back_to?.startsWith("/principal/exams/result-card") ? sp.back_to : "";
+  const focus = (students ?? []).find((s) => s.id === sp.student);
+  const link = (o: Partial<Search>) => `/principal/exams/marks?exam=${exam.id}&section=${o.section ?? section?.id}&subject=${o.subject ?? subject?.[0] ?? ""}`
+    + (o.student ?? (o.section && o.section !== section?.id ? "" : sp.student ?? "") ? `&student=${o.student ?? sp.student}` : "")
+    + (backTo ? `&back_to=${encodeURIComponent(backTo)}` : "");
   // after saving, go to the next subject of this section that still has blanks
   const at = subjects.findIndex(([id]) => id === subject?.[0]);
   const nextSubject = subjects[at + 1];
@@ -43,10 +47,12 @@ export default async function OfficeMarks({ searchParams }: { searchParams: Prom
   return (
     <>
       <PageHead kick={`Exams · ${exam.name}`} title="Type marks" sub={`Out of ${exam.total_marks}. Type A for absent. Leave a box empty to skip it.`}>
+        {backTo && <Link href={backTo} className="btn-ghost">Back to result card</Link>}
         <Link href={`/principal/exams?term=${exam.term_id}&exam=${exam.id}&step=marks`} className="btn-ghost">Back to the exam</Link>
       </PageHead>
       {sp.error && <div className="notice-bad">{sp.error}</div>}
-      {sp.saved && <div className="notice-ok">Saved.</div>}
+      {sp.saved && <div className="notice-ok">Marks saved. Total, percentage, grade and position update on the result card.</div>}
+      {focus && !locked && <div className="notice-ok">Editing marks for {focus.full_name}. The highlighted row is this student. Change the subject above to edit another subject, then save.</div>}
       <section className="card flex flex-col gap-2">
         <div className="kick">Section</div>
         <div className="flex flex-wrap gap-1.5">{secs.map((s) => <Link key={s.id} href={link({ section: s.id, subject: "" })} className={chip(s.id === section?.id)}>{s.classes.name.replace("Class ", "")}-{s.name}</Link>)}</div>
@@ -57,6 +63,7 @@ export default async function OfficeMarks({ searchParams }: { searchParams: Prom
       {section && subject && (
         <form action={saveOfficeMarks} className="card flex flex-col gap-2">
           <input type="hidden" name="exam_id" value={exam.id} /><input type="hidden" name="section_id" value={section.id} /><input type="hidden" name="subject_id" value={subject[0]} />
+          <input type="hidden" name="student_focus" value={focus?.id ?? ""} /><input type="hidden" name="back_to" value={backTo} />
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="h2">{section.classes.name}-{section.name} · {subject[1].name}</h2>
             <span className="muted text-[13px]">{subject[1].teacher ? `Teacher: ${subject[1].teacher} · ` : ""}{filled} of {(students ?? []).length} filled</span>
@@ -66,7 +73,7 @@ export default async function OfficeMarks({ searchParams }: { searchParams: Prom
             {(students ?? []).map((s, i) => {
               const r = m.get(s.id);
               return (
-                <label key={s.id} className="flex items-center gap-2 border-t-2 border-[#E2E8F0] py-1.5">
+                <label key={s.id} className={`flex items-center gap-2 border-t-2 border-[#E2E8F0] px-2 py-1.5 ${s.id === focus?.id ? "rounded-[10px] border-2 border-[#F97316] bg-[#FFF7ED]" : ""}`}>
                   <span className="w-8 text-right text-[12px] font-black text-[#94a3b8] tabular-nums">{s.roll_no ?? i + 1}</span>
                   <span className="min-w-0 flex-1 truncate text-[14px] font-bold">{s.full_name}</span>
                   <input type="hidden" name="student_id" value={s.id} />
@@ -79,7 +86,8 @@ export default async function OfficeMarks({ searchParams }: { searchParams: Prom
           {(students ?? []).length === 0 && <Empty>No students in this section.</Empty>}
           {!locked && (students ?? []).length > 0 && (
             <div className="flex flex-wrap gap-2">
-              <button className="btn" type="submit">Save</button>
+              <button className="btn" type="submit">{backTo ? "Save and back to result card" : "Save marks"}</button>
+              {backTo && <button className="btn-ghost" type="submit" name="stay" value="1">Save and stay here</button>}
               {nextSubject && <button className="btn-ghost" type="submit" name="next" value={link({ subject: nextSubject[0] })}>Save, next: {nextSubject[1].name}</button>}
             </div>
           )}

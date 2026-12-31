@@ -12,10 +12,10 @@ export default async function MarksPage({ searchParams }: { searchParams: Promis
   const supabase = await createClient();
   const sections = await mySections(me.id);
   const [{ data: exams }, { data: subjectRows }] = await Promise.all([
-    supabase.from("exams").select("id, name, total_marks, status").in("status", ["marks_entry", "date_sheet"]).order("starts_on"),
+    supabase.from("exams").select("id, name, total_marks, status").in("status", ["marks_entry", "date_sheet", "results"]).order("starts_on"),
     mySubjects(me.id, sections).then((data) => ({ data })),
   ]);
-  const exam = (exams ?? []).find((e) => e.id === sp.exam) ?? (exams ?? [])[0];
+  const exam = (exams ?? []).find((e) => e.id === sp.exam) ?? (exams ?? []).find((e) => e.status !== "results") ?? (exams ?? [])[0];
   const section = sections.find((s) => s.id === sp.section) ?? sections[0];
   const subs = ((subjectRows ?? []) as unknown as { section_id: string; subject_id: string; subjects: { name: string } }[])
     .filter((r) => r.section_id === section?.id);
@@ -27,6 +27,7 @@ export default async function MarksPage({ searchParams }: { searchParams: Promis
   ]);
   const m = new Map((marks ?? []).map((r: { student_id: string; obtained: number | null; is_absent: boolean; locked: boolean }) => [r.student_id, r]));
   const link = (o: Partial<Search>) => `/teacher/marks?exam=${o.exam ?? exam?.id ?? ""}&section=${o.section ?? section?.id ?? ""}&subject=${o.subject ?? subject?.subject_id ?? ""}`;
+  const published = exam?.status === "results";
   const pillStyle = (on: boolean) => on
     ? { borderColor: "var(--blue-ring)", background: "var(--blue-soft)", color: "var(--blue-ink)" }
     : { borderColor: "var(--line)", background: "#fff" };
@@ -35,12 +36,12 @@ export default async function MarksPage({ searchParams }: { searchParams: Promis
     <>
       <div>
         <h1 className="h1 text-[32px] leading-[1.1] font-black tracking-tight text-[#14213D] border-l-8 border-l-[#DB2777] pl-3">Marks entry</h1>
-        <p className="muted text-base">Type marks for each student, or A for absent. Saved marks stay editable until the principal locks them.</p>
+        <p className="muted text-base">Type marks for each student in your own section, or A for absent. Saved marks stay editable until results are published. After publishing, marks are locked.</p>
       </div>
       <section className="card bg-white rounded-2xl border border-[#E2E8F0] border-t-4 border-t-[#DB2777] shadow-sm">
         <div className="flex flex-col gap-3">
           <div className="flex flex-wrap gap-2">{(exams ?? []).map((e) => (
-            <Link key={e.id} href={link({ exam: e.id })} className="inline-flex min-h-[44px] items-center rounded-full border-2 px-3.5 text-[15px] font-extrabold" style={pillStyle(e.id === exam?.id)}>{e.name}</Link>
+            <Link key={e.id} href={link({ exam: e.id })} className="inline-flex min-h-[44px] items-center rounded-full border-2 px-3.5 text-[15px] font-extrabold" style={pillStyle(e.id === exam?.id)}>{e.name}{e.status === "results" ? " (published, locked)" : ""}</Link>
           ))}</div>
           <div className="flex flex-wrap gap-2">{sections.map((s) => (
             <Link key={s.id} href={link({ section: s.id, subject: "" })} className="inline-flex min-h-[44px] items-center rounded-full border-2 px-3.5 text-[15px] font-extrabold" style={pillStyle(s.id === section?.id)}>{s.label}</Link>
@@ -57,6 +58,7 @@ export default async function MarksPage({ searchParams }: { searchParams: Promis
             <input type="hidden" name="subject_id" value={subject.subject_id} />
             <input type="hidden" name="section_id" value={section!.id} />
             <h2 className="h2 text-[22px] leading-tight font-black text-[#14213D]">{exam.name} · {subject.subjects.name} · {section!.label} <span className="muted">out of {exam.total_marks}</span></h2>
+            {published && <div className="notice-bad rounded-2xl border-2 border-[#DC2626] bg-white p-4 text-[16px] font-bold text-[#14213D]">Results are published, so these marks are locked and cannot be changed here. Ask the principal to unlock the exam if a mark is wrong. Unlocking unpublishes the results first.</div>}
             {sp.saved && <div className="notice-ok rounded-2xl border-2 border-[#16A34A] bg-white p-4 text-[16px] font-bold text-[#14213D]">Marks saved.</div>}
             {sp.error && <div className="notice-bad rounded-2xl border-2 border-[#DC2626] bg-white p-4 text-[16px] font-bold text-[#14213D]">{sp.error}</div>}
             {(students ?? []).map((s: { id: string; full_name: string; roll_no: string }) => {
@@ -65,13 +67,13 @@ export default async function MarksPage({ searchParams }: { searchParams: Promis
                 <div key={s.id} className="row-box bg-white rounded-2xl border border-[#E2E8F0] shadow-sm">
                   <input type="hidden" name="student_id" value={s.id} />
                   <div className="min-w-0 flex-1"><div className="truncate font-extrabold">{s.full_name}</div><div className="muted text-[14px]">Roll {s.roll_no}</div></div>
-                  {r?.locked && <span className="pill pill-gray inline-flex items-center rounded-full px-3 py-1 text-[13px] font-black bg-[#475569] text-white">Locked</span>}
-                  <input className="input min-h-[48px] rounded-xl border-2 border-[#CBD5E1] bg-white px-3 text-[16px] font-semibold text-[#14213D] w-24 text-center" name={`m_${s.id}`} inputMode="decimal" disabled={r?.locked}
+                  {(published || r?.locked) && <span className="pill pill-gray inline-flex items-center rounded-full px-3 py-1 text-[13px] font-black bg-[#475569] text-white">Locked</span>}
+                  <input className="input min-h-[48px] rounded-xl border-2 border-[#CBD5E1] bg-white px-3 text-[16px] font-semibold text-[#14213D] w-24 text-center" name={`m_${s.id}`} inputMode="decimal" disabled={published || r?.locked}
                     defaultValue={r ? (r.is_absent ? "A" : r.obtained ?? "") : ""} aria-label={`Marks for ${s.full_name}`} />
                 </div>
               );
             })}
-            <button className="btn inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl px-5 text-[16px] font-extrabold self-end" type="submit">Save marks</button>
+            {!published && <button className="btn inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl px-5 text-[16px] font-extrabold self-end" type="submit">Save marks</button>}
           </form>
         )}
       </section>

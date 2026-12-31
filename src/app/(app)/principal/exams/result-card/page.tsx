@@ -5,13 +5,15 @@ import { fetchAll } from "@/lib/fetch-all";
 import { pct } from "@/lib/format";
 import { ordinal } from "@/lib/exam-flow";
 import { printSchool } from "@/lib/print-school";
+import { examCompleteness } from "@/lib/marks-guard";
 import { PageHead, Empty } from "@/components/ilm";
 import { ResultIntimationCard } from "@/components/result-intimation-card";
-import { PrintButton } from "@/app/print/paper-check/[id]/print-button";
+import { AutoPrint, PrintButton } from "@/app/print/paper-check/[id]/print-button";
+import { setExamStatus } from "../../actions";
 import { saveResultRemark } from "../actions";
-import { ExaminationCards, ExamChips, SectionChips, loadExams, loadSheet, PRINT_AREA_CSS } from "../examination";
+import { loadExams, loadSheet, PRINT_AREA_CSS } from "../examination";
 
-type Search = { exam?: string; section?: string; student?: string; all?: string; per?: string; saved?: string; error?: string };
+type Search = { exam?: string; section?: string; student?: string; all?: string; q?: string; print?: string; saved?: string; error?: string };
 
 const remarkFor = (percent: number) =>
   percent >= 0.9 ? "Good effort and steady progress. Continue practicing daily."
@@ -19,12 +21,11 @@ const remarkFor = (percent: number) =>
   : percent >= 0.7 ? "Good work. More practice will bring a higher grade."
   : percent >= 0.6 ? "Fair progress. Regular practice is needed."
   : percent >= 0.5 ? "Needs more effort and daily practice."
-  : percent >= 0.4 ? "Needs serious attention. Please meet the class teacher."
   : "Needs serious attention. Please meet the class teacher.";
 
 // Printed card follows the school Result Intimation Card template: photo on
 // the right, father name, achievement, grade system, admin office note.
-// Print the whole class one card per A4 page, or two cards per A4 page.
+// Print all: one card per A4 page. Single print: only the selected student.
 const BATCH_CSS = `@media print {
   @page { size: A4 portrait; margin: 0; }
   html, body { margin: 0 !important; padding: 0 !important; }
@@ -33,6 +34,9 @@ const BATCH_CSS = `@media print {
   .result-card:last-child { break-after: auto; page-break-after: auto; }
   .result-card * { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
 }`;
+
+const bigBtn = "flex min-h-[64px] w-full items-center justify-center rounded-[14px] px-4 text-center text-[19px] font-black text-white shadow-[0_4px_0_#14213D]";
+const selectCls = "min-h-[54px] w-full rounded-[12px] border-2 border-[#94A3B8] bg-white px-3 text-[17px] font-black text-[#14213D]";
 
 export default async function ResultCardPage({ searchParams }: { searchParams: Promise<Search> }) {
   const me = await requireRole("principal", "owner");
@@ -46,6 +50,10 @@ export default async function ResultCardPage({ searchParams }: { searchParams: P
   const row = sheet?.rows.find((r) => r.student.id === sp.student) ?? sheet?.rows[0];
   const published = exam?.status === "results";
   const brand = await printSchool(me.campus_name);
+  const completeness = exam && !published ? await examCompleteness(supabase, exam.id) : null;
+  const q = (sp.q ?? "").trim().toLowerCase();
+  const listed = (sheet?.rows ?? []).filter((r) =>
+    !q || r.student.full_name.toLowerCase().includes(q) || String(r.student.roll_no ?? "").toLowerCase().includes(q));
 
   let termName = "";
   let sessionName = "";
@@ -82,117 +90,237 @@ export default async function ResultCardPage({ searchParams }: { searchParams: P
   }
   const shown = all ? sheet?.rows ?? [] : row ? [row] : [];
   const base = exam && section ? `/principal/exams/result-card?exam=${exam.id}&section=${section.id}` : "";
+  const studentBase = row ? `${base}&student=${row.student.id}` : base;
+  const savedNote = sp.saved === "remark" ? "Remarks saved. The card below shows them."
+    : sp.saved === "marks" ? "Marks saved. Total, percentage, grade and position are updated on the card."
+    : sp.saved === "status" ? "Results published. Marks are now locked."
+    : sp.saved ? "Saved." : "";
+
+  const cardFor = (r: NonNullable<typeof row>) => {
+    const incomplete = r.entered < (sheet?.subjects.length ?? 0);
+    const achievement = r.position
+      ? `${ordinal(r.position)} position in class of ${sheet?.rows.length ?? 0}${r.position <= 3 ? " — excellent achievement" : ""}`
+      : "–";
+    return (
+      <ResultIntimationCard key={r.student.id} d={{
+        school: brand.name || "Model Science School",
+        campus: brand.campus,
+        logo: brand.logo ?? null,
+        term: termName || exam?.name || "",
+        session: sessionName,
+        studentName: r.student.full_name,
+        fatherName: r.student.father_name,
+        className: section?.className ?? "",
+        sectionName: section?.name ?? "",
+        rollNo: r.student.roll_no,
+        studentId: r.student.admission_no,
+        photoUrl: r.student.photo_url,
+        subjects: (sheet?.subjects ?? []).map((s, i) => ({ name: s.name, max: exam?.total_marks ?? 0, obtained: r.cells[i] })),
+        totalObtained: r.entered ? r.total : null,
+        totalMax: r.outOf,
+        percentText: r.entered ? `${(r.percent * 100).toFixed(2)}%` : "–",
+        position: r.position ? ordinal(r.position) : "–",
+        grade: r.grade,
+        status: !r.entered ? "–" : incomplete ? "Incomplete" : r.percent >= 0.4 ? "Passed" : "Failed",
+        achievement,
+        attendance: attendance.get(r.student.id) ?? "–",
+        remarks: remarksByStudent.get(r.student.id) || classRemark || (r.entered ? remarkFor(r.percent) : "No marks entered yet."),
+        incompleteNote: incomplete ? `Incomplete result: ${r.entered} of ${sheet?.subjects.length ?? 0} subject marks entered. Missing subjects count as 0.` : null,
+        draft: !published,
+        classIncharge: "",
+      }} />
+    );
+  };
+
+  const remarksBox = exam && section && sheet ? (
+    <details className="no-print rounded-[16px] border-2 border-[#CBD5E1] bg-white p-4">
+      <summary className="cursor-pointer text-[18px] font-black text-[#14213D]">Remarks (optional)</summary>
+      <p className="mt-2 text-[15px] font-bold text-[#475569]">Leave blank to use the automatic remark for the grade. A student remark replaces the class remark for that child only.</p>
+      <div className="mt-3 grid gap-4 md:grid-cols-2">
+        <form action={saveResultRemark} className="flex flex-col gap-2">
+          <input type="hidden" name="exam_id" value={exam.id} />
+          <input type="hidden" name="section_id" value={section.id} />
+          <input type="hidden" name="back_to" value={all ? `${base}&all=1` : studentBase} />
+          <label className="text-[16px] font-black" htmlFor="class-remark">Class remark for {section.className}-{section.name}</label>
+          <textarea id="class-remark" name="remark" defaultValue={classRemark} rows={3} maxLength={300} className="rounded-[12px] border-2 border-[#94A3B8] p-3 text-[16px] font-bold" placeholder="Example: Good effort and steady progress. Continue practicing daily." />
+          <button className="btn-ghost" type="submit">Save class remark</button>
+        </form>
+        {!all && row && (
+          <form action={saveResultRemark} className="flex flex-col gap-2">
+            <input type="hidden" name="exam_id" value={exam.id} />
+            <input type="hidden" name="section_id" value={section.id} />
+            <input type="hidden" name="student_id" value={row.student.id} />
+            <input type="hidden" name="back_to" value={studentBase} />
+            <label className="text-[16px] font-black" htmlFor="student-remark">Remark for {row.student.full_name}</label>
+            <textarea id="student-remark" name="remark" defaultValue={remarksByStudent.get(row.student.id) ?? ""} rows={3} maxLength={300} className="rounded-[12px] border-2 border-[#94A3B8] p-3 text-[16px] font-bold" placeholder={row.entered ? remarkFor(row.percent) : "No marks entered yet."} />
+            <button className="btn-ghost" type="submit">Save student remark</button>
+          </form>
+        )}
+      </div>
+    </details>
+  ) : null;
 
   return (
     <>
       <style>{PRINT_AREA_CSS + BATCH_CSS}</style>
-      <PageHead kick="Examination" title="Result Card" sub="Exact school report card with student photo. First Term light blue, Mid Term light cream, Final Term white. One card per A4 page.">
+      {sp.print === "1" && !all && row && <AutoPrint />}
+      <PageHead kick="Examination" title="Result Cards" sub="Pick a class, pick a student, print the card. First Term light blue, Mid Term light cream, Final Term white.">
         <Link href="/principal/exams" className="btn-ghost">Exam steps</Link>
-        {exam && section && !all && (
-          <>
-            <Link href={`${base}&all=1`} className="btn-ghost">Print all {sheet?.rows.length ?? 0} cards</Link>
-          </>
-        )}
-        {exam && section && all && (
-          <>
-            <Link href={base} className="btn-ghost">One student</Link>
-          </>
-        )}
-        {row && !all && <Link href={`/print/report-card/${row.student.id}`} target="_blank" className="btn-ghost">Full session report card</Link>}
-        <span className="no-print"><PrintButton /></span>
       </PageHead>
+
       <div className="no-print flex flex-col gap-4">
-        <ExaminationCards current="result-card" />
         {!exams.length && <Empty>No exam in this session yet. Make one on the Exam steps page, then result cards show here.</Empty>}
-        {exam && <ExamChips exams={exams} current={exam.id} base="/principal/exams/result-card" />}
-        {exam && <SectionChips exam={exam} current={section?.id} base="/principal/exams/result-card" />}
-        {exam && section && sheet && !all && (
-          <div className="flex flex-wrap gap-2" role="group" aria-label="Student">
-            {sheet.rows.map((r) => (
-              <Link key={r.student.id} href={`/principal/exams/result-card?exam=${exam.id}&section=${section.id}&student=${r.student.id}`} scroll={false}
-                className={`inline-flex min-h-[50px] items-center rounded-[13px] border-2 px-4 text-[15px] font-black ${r.student.id === row?.student.id ? "border-[#16A34A] bg-[#16A34A] text-white shadow-[0_3px_0_#14213D]" : "border-[#94A3B8] bg-white text-[#14213D] shadow-[0_3px_0_#94A3B8]"}`}>
-                {r.student.roll_no ? `${r.student.roll_no}. ` : ""}{r.student.full_name}
-              </Link>
-            ))}
-          </div>
-        )}
-        {all && sheet && (
-          <p className="text-[16px] font-black text-[#14213D]">
-            {sheet.rows.length} cards for {section?.className}-{section?.name}, one card on each A4 page ({sheet.rows.length} pages).
-            {" "}{published ? "Results are published." : "Not published yet — every card is marked DRAFT."}
-            {" "}Press Print, choose A4 portrait, margins None, background graphics ON, check the first page, then print the rest.
-          </p>
-        )}
-        {sp.saved && <p className="rounded-[13px] border-2 border-[#16A34A] bg-[#DCFCE7] p-3 text-[15px] font-black text-[#14532D]">Remarks saved. Print the card to see them.</p>}
-        {sp.error && <p className="rounded-[13px] border-2 border-[#DC2626] bg-[#FEE2E2] p-3 text-[15px] font-black text-[#7F1D1D]">{sp.error}</p>}
-        {exam && section && sheet && (
-          <section className="rounded-[16px] border-2 border-[#14213D] bg-white p-4">
-            <h2 className="text-[20px] font-black text-[#14213D]">Remarks</h2>
-            <p className="text-[14px] font-bold text-[#475569]">Leave blank to use the automatic remark for the grade. A student remark replaces the class remark for that child only.</p>
-            <div className="mt-3 grid gap-4 md:grid-cols-2">
-              <form action={saveResultRemark} className="flex flex-col gap-2">
-                <input type="hidden" name="exam_id" value={exam.id} />
-                <input type="hidden" name="section_id" value={section.id} />
-                <input type="hidden" name="back_to" value={all ? `${base}&all=1` : row ? `${base}&student=${row.student.id}` : base} />
-                <label className="text-[15px] font-black" htmlFor="class-remark">Class remark for {section.className}-{section.name}</label>
-                <textarea id="class-remark" name="remark" defaultValue={classRemark} rows={3} maxLength={300} className="rounded-[12px] border-2 border-[#94A3B8] p-3 text-[15px] font-bold" placeholder="Example: Good effort and steady progress. Continue practicing daily." />
-                <button className="btn-ghost" type="submit">Save class remark</button>
-              </form>
-              {!all && row && (
-                <form action={saveResultRemark} className="flex flex-col gap-2">
-                  <input type="hidden" name="exam_id" value={exam.id} />
-                  <input type="hidden" name="section_id" value={section.id} />
-                  <input type="hidden" name="student_id" value={row.student.id} />
-                  <input type="hidden" name="back_to" value={`${base}&student=${row.student.id}`} />
-                  <label className="text-[15px] font-black" htmlFor="student-remark">Remark for {row.student.full_name}</label>
-                  <textarea id="student-remark" name="remark" defaultValue={remarksByStudent.get(row.student.id) ?? ""} rows={3} maxLength={300} className="rounded-[12px] border-2 border-[#94A3B8] p-3 text-[15px] font-bold" placeholder={row.entered ? remarkFor(row.percent) : "No marks entered yet."} />
-                  <button className="btn-ghost" type="submit">Save student remark</button>
-                </form>
-              )}
+        {savedNote && <p className="rounded-[13px] border-2 border-[#16A34A] bg-[#DCFCE7] p-3 text-[16px] font-black text-[#14532D]">{savedNote}</p>}
+        {sp.error && <p className="rounded-[13px] border-2 border-[#DC2626] bg-[#FEE2E2] p-3 text-[16px] font-black text-[#7F1D1D]">{sp.error}</p>}
+
+        {exam && (
+          <>
+            <div className={`rounded-[16px] border-2 p-4 text-[18px] font-black ${published ? "border-[#16A34A] bg-[#DCFCE7] text-[#14532D]" : "border-[#F97316] bg-[#FFF7ED] text-[#7C2D12]"}`}>
+              {exam.name}: {published
+                ? "Status: Published. Marks are locked and parents can see the results."
+                : "Status: Draft, not published yet. Every card is marked DRAFT and marks can still be edited."}
             </div>
-          </section>
+
+            <div className="grid gap-3 md:grid-cols-3">
+              <div className="rounded-[16px] border-2 border-[#14213D] bg-white p-3">
+                {published ? (
+                  <>
+                    <div className={`${bigBtn} bg-[#16A34A]`}>Published, marks locked</div>
+                    <p className="mt-2 text-[15px] font-bold text-[#475569]">To correct a mark, unlock first. Unlocking unpublishes the results.</p>
+                    <Link href={`/principal/exams?term=${exam.term_id}&exam=${exam.id}&step=result`} className="btn-ghost mt-2">Unlock to correct marks</Link>
+                  </>
+                ) : (
+                  <form action={setExamStatus} className="flex flex-col gap-2">
+                    <input type="hidden" name="exam_id" value={exam.id} />
+                    <input type="hidden" name="term_id" value={exam.term_id} />
+                    <input type="hidden" name="status" value="results" />
+                    <input type="hidden" name="back_to" value={all ? `${base}&all=1` : studentBase} />
+                    <button className={`${bigBtn} bg-[#16A34A]`} type="submit">Publish results</button>
+                    {completeness && completeness.missing > 0 && (
+                      <label className="flex items-start gap-2 rounded-[12px] border-2 border-[#F97316] bg-[#FFF7ED] p-3 text-[15px] font-bold text-[#7C2D12]">
+                        <input type="checkbox" name="confirm_incomplete" value="1" required className="mt-1 h-5 w-5" />
+                        <span>{completeness.missing} of {completeness.need} marks are still missing. Publish incomplete results anyway. Missing subjects count as 0.</span>
+                      </label>
+                    )}
+                    <p className="text-[15px] font-bold text-[#475569]">Publishing locks the marks and parents can see them.</p>
+                  </form>
+                )}
+              </div>
+
+              <div className="rounded-[16px] border-2 border-[#14213D] bg-white p-3">
+                {all ? (
+                  <>
+                    <PrintButton label={`Print all ${sheet?.rows.length ?? 0} cards`} className={`${bigBtn} bg-[#2563EB]`} />
+                    <p className="mt-2 text-[15px] font-bold text-[#475569]">One card on each A4 page. Choose A4 portrait, margins None, background graphics ON.</p>
+                    <Link href={studentBase} className="btn-ghost mt-2">Back to one student</Link>
+                  </>
+                ) : (
+                  <>
+                    <Link href={`${base}&all=1`} className={`${bigBtn} bg-[#2563EB]`}>Print all cards ({sheet?.rows.length ?? 0})</Link>
+                    <p className="mt-2 text-[15px] font-bold text-[#475569]">Every student of {section ? `${section.className}-${section.name}` : "this class"}, one card per A4 page.</p>
+                  </>
+                )}
+              </div>
+
+              <div className="rounded-[16px] border-2 border-[#14213D] bg-white p-3">
+                <Link href={`/principal/exams/whatsapp?exam=${exam.id}${section ? `&section=${section.id}` : ""}`} className={`${bigBtn} bg-[#0F766E]`}>WhatsApp results</Link>
+                <p className="mt-2 text-[15px] font-bold text-[#475569]">{published ? "Send each parent their own child result. Test one first." : "Publish the results first, then send on WhatsApp."}</p>
+              </div>
+            </div>
+          </>
         )}
       </div>
-      {exam && section && sheet && shown.length > 0 && (
-        <div id="print-area" className="flex flex-col gap-4">
-          {shown.map((r) => {
-            const incomplete = r.entered < sheet.subjects.length;
-            const achievement = r.position
-              ? `${ordinal(r.position)} position in class of ${sheet.rows.length}${r.position <= 3 ? " — excellent achievement" : ""}`
-              : "–";
-            return (
-              <ResultIntimationCard key={r.student.id} d={{
-                school: brand.name || "Model Science School",
-                campus: brand.campus,
-                logo: brand.logo ?? null,
-                term: termName || exam.name,
-                session: sessionName,
-                studentName: r.student.full_name,
-                fatherName: r.student.father_name,
-                className: section.className,
-                sectionName: section.name,
-                rollNo: r.student.roll_no,
-                studentId: r.student.admission_no,
-                photoUrl: r.student.photo_url,
-                subjects: sheet.subjects.map((s, i) => ({ name: s.name, max: exam.total_marks, obtained: r.cells[i] })),
-                totalObtained: r.entered ? r.total : null,
-                totalMax: r.outOf,
-                percentText: r.entered ? `${(r.percent * 100).toFixed(2)}%` : "–",
-                position: r.position ? ordinal(r.position) : "–",
-                grade: r.grade,
-                status: !r.entered ? "–" : incomplete ? "Incomplete" : r.percent >= 0.4 ? "Passed" : "Failed",
-                achievement,
-                attendance: attendance.get(r.student.id) ?? "–",
-                remarks: remarksByStudent.get(r.student.id) || classRemark || (r.entered ? remarkFor(r.percent) : "No marks entered yet."),
-                incompleteNote: incomplete ? `Incomplete result: ${r.entered} of ${sheet.subjects.length} subject marks entered. Missing subjects count as 0.` : null,
-                draft: !published,
-                classIncharge: "",
-              }} />
-            );
-          })}
+
+      {exam && section && sheet && all && (
+        <div className="mt-4 flex flex-col gap-4">
+          <p className="no-print text-[17px] font-black text-[#14213D]">
+            {sheet.rows.length} cards for {section.className}-{section.name}, one card on each A4 page ({sheet.rows.length} pages).
+          </p>
+          {remarksBox}
+          <div id="print-area" className="flex flex-col gap-4">{shown.map(cardFor)}</div>
+          {!shown.length && <Empty>No students in this section.</Empty>}
         </div>
       )}
-      {exam && section && sheet && !shown.length && <Empty>No students in this section.</Empty>}
+
+      {exam && section && sheet && !all && (
+        <div className="mt-4 grid items-start gap-4 lg:grid-cols-[380px_1fr]">
+          <section className="no-print rounded-[16px] border-2 border-[#14213D] bg-white p-4">
+            <form method="get" action="/principal/exams/result-card" className="flex flex-col gap-2">
+              <label className="text-[16px] font-black text-[#14213D]" htmlFor="exam-select">Exam</label>
+              <select id="exam-select" name="exam" defaultValue={exam.id} className={selectCls}>
+                {exams.map((e) => <option key={e.id} value={e.id}>{e.name}{e.status === "results" ? " (published)" : " (draft)"}</option>)}
+              </select>
+              <button className="btn-ghost" type="submit">Open this exam</button>
+            </form>
+            <form method="get" action="/principal/exams/result-card" className="mt-4 flex flex-col gap-2">
+              <input type="hidden" name="exam" value={exam.id} />
+              <label className="text-[16px] font-black text-[#14213D]" htmlFor="section-select">Class and section</label>
+              <select id="section-select" name="section" defaultValue={section.id} className={selectCls}>
+                {exam.sections.map((s) => <option key={s.id} value={s.id}>{s.className}-{s.name}</option>)}
+              </select>
+              <button className="btn-ghost" type="submit">Open this class</button>
+            </form>
+            <form method="get" action="/principal/exams/result-card" className="mt-4 flex flex-col gap-2">
+              <input type="hidden" name="exam" value={exam.id} />
+              <input type="hidden" name="section" value={section.id} />
+              <label className="text-[16px] font-black text-[#14213D]" htmlFor="student-search">Search student by name or roll</label>
+              <input id="student-search" name="q" defaultValue={sp.q ?? ""} autoComplete="off" placeholder="Type name or roll number" className={selectCls} />
+              <div className="flex gap-2">
+                <button className="btn-ghost flex-1" type="submit">Search</button>
+                {q && <Link href={base} className="btn-ghost flex-1 text-center">Show all</Link>}
+              </div>
+            </form>
+            <p className="mt-4 text-[16px] font-black text-[#14213D]">{listed.length} of {sheet.rows.length} students, {section.className}-{section.name}</p>
+            <div className="mt-2 max-h-[560px] overflow-y-auto rounded-[12px] border-2 border-[#E2E8F0]">
+              {listed.map((r) => (
+                <div key={r.student.id} className={`flex items-center gap-2 border-b-2 border-[#E2E8F0] p-2 ${r.student.id === row?.student.id ? "bg-[#DCFCE7]" : "bg-white"}`}>
+                  <Link href={`${base}&student=${r.student.id}${q ? `&q=${encodeURIComponent(sp.q ?? "")}` : ""}`} scroll={false} className="min-w-0 flex-1">
+                    <span className="block truncate text-[17px] font-black text-[#14213D]">{r.student.roll_no ? `${r.student.roll_no}. ` : ""}{r.student.full_name}</span>
+                    <span className="block text-[15px] font-bold text-[#475569]">
+                      {r.entered ? `${r.total}/${r.outOf} · ${pct(r.percent, 1)}${r.grade ? ` · Grade ${r.grade}` : ""}${r.position ? ` · ${ordinal(r.position)}` : ""}` : "No marks entered"}
+                    </span>
+                  </Link>
+                  <Link href={`${base}&student=${r.student.id}&print=1`} className="shrink-0 rounded-[10px] bg-[#2563EB] px-3 py-2 text-[15px] font-black text-white">Print</Link>
+                </div>
+              ))}
+              {!listed.length && <p className="p-3 text-[16px] font-bold text-[#475569]">No student matches this search.</p>}
+            </div>
+          </section>
+
+          <section className="flex min-w-0 flex-col gap-4">
+            {row ? (
+              <>
+                <div className="no-print rounded-[16px] border-2 border-[#14213D] bg-white p-4">
+                  <h2 className="text-[24px] font-black text-[#14213D]">{row.student.roll_no ? `${row.student.roll_no}. ` : ""}{row.student.full_name}</h2>
+                  <p className="mt-1 text-[17px] font-bold text-[#334155]">
+                    {row.entered
+                      ? `Total ${row.total}/${row.outOf} · ${pct(row.percent, 1)}${row.grade ? ` · Grade ${row.grade}` : ""}${row.position ? ` · ${ordinal(row.position)} position` : ""}`
+                      : "No marks entered yet for this student."}
+                  </p>
+                  <div className="mt-3 flex flex-wrap gap-3">
+                    <span className="min-w-[220px] flex-1"><PrintButton label="Print this card" className={`${bigBtn} bg-[#2563EB]`} /></span>
+                    <Link href={`/principal/exams/marks?exam=${exam.id}&section=${section.id}&student=${row.student.id}&back_to=${encodeURIComponent(studentBase)}`}
+                      className={`${bigBtn} min-w-[220px] flex-1 ${published ? "bg-[#64748B]" : "bg-[#F97316]"}`}>
+                      {published ? "Marks locked, view marks" : "Edit marks"}
+                    </Link>
+                  </div>
+                  <p className="mt-2 text-[15px] font-bold text-[#475569]">
+                    {published
+                      ? "Results are published, so marks cannot be changed. Unlock on the Exam steps page, Publish step, to correct a mark."
+                      : "Edit marks opens Type marks for this exam and class. Save there and total, percentage, grade and position update here."}
+                  </p>
+                  <Link href={`/print/report-card/${row.student.id}`} target="_blank" className="btn-ghost mt-2">Full session report card</Link>
+                </div>
+                {remarksBox}
+                <div className="overflow-x-auto">
+                  <div id="print-area" className="flex flex-col gap-4">{shown.map(cardFor)}</div>
+                </div>
+              </>
+            ) : <Empty>No students in this section.</Empty>}
+          </section>
+        </div>
+      )}
+      {exam && !section && <Empty>This exam has no classes yet. Add classes on the Exam steps page.</Empty>}
     </>
   );
 }
