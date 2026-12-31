@@ -242,7 +242,6 @@ export async function sendResults(f: FormData) {
   const supabase = await createClient();
   const examId = str(f, "exam_id");
   const onlySection = str(f, "section_id");
-  const onlyClass = str(f, "class_id");
   const [{ data: exam }, { secs: allSecs, kids: allKids }] = await Promise.all([
     supabase.from("exams").select("name, total_marks, status").eq("id", examId).single(),
     examPeople(supabase, examId),
