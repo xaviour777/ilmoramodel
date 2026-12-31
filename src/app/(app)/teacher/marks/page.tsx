@@ -1,98 +1,156 @@
-import Link from "next/link";
 import { requireRole } from "@/lib/me";
 import { createClient } from "@/lib/supabase/server";
 import { mySections, mySubjects } from "@/lib/teacher";
 import { saveMarks } from "../actions";
 import { effectivePapers, sectionPublishRows } from "@/lib/section-exam";
-import { dayLabel } from "@/lib/exam-flow";
-import { PrintButton } from "@/app/print/paper-check/[id]/print-button";
+import { SubjectMarksEditor } from "@/components/subject-marks-editor";
+import { PRINT_AREA_CSS } from "@/app/(app)/principal/exams/examination";
 
-type Search = { exam?: string; subject?: string; section?: string; saved?: string; error?: string };
+type Search = { exam?: string; cls?: string; subject?: string; section?: string; saved?: string; error?: string };
 
+// Teacher Marks Sheet, same approved subject-wise flow as the office:
+// Exam -> Class -> Section -> Subject, obtained / total in front of
+// every student. A teacher only sees their own sections and subjects.
+// Saving writes the same marks Result Cards read, so the section result
+// total, percentage, grade, position and remark update there.
 export default async function MarksPage({ searchParams }: { searchParams: Promise<Search> }) {
   const me = await requireRole("teacher", "principal", "owner");
   const sp = await searchParams;
   const supabase = await createClient();
   const sections = await mySections(me.id);
-  const [{ data: exams }, { data: subjectRows }] = await Promise.all([
-    supabase.from("exams").select("id, name, total_marks, status").in("status", ["marks_entry", "date_sheet", "results"]).order("starts_on"),
-    mySubjects(me.id, sections).then((data) => ({ data })),
+  const [{ data: exams }, subjectRows] = await Promise.all([
+    supabase.from("exams")
+      .select("id, name, total_marks, status, starts_on, terms(starts_on), grading_scales(bands)")
+      .in("status", ["marks_entry", "date_sheet", "results"])
+      .order("starts_on", { ascending: false, nullsFirst: false }),
+    mySubjects(me.id, sections),
   ]);
-  const exam = (exams ?? []).find((e) => e.id === sp.exam) ?? (exams ?? []).find((e) => e.status !== "results") ?? (exams ?? [])[0];
-  const section = sections.find((s) => s.id === sp.section) ?? sections[0];
-  const subs = ((subjectRows ?? []) as unknown as { section_id: string; subject_id: string; subjects: { name: string } }[])
-    .filter((r) => r.section_id === section?.id);
+  type ExamRow = {
+    id: string; name: string; total_marks: number; status: string; starts_on: string | null;
+    terms: { starts_on: string } | { starts_on: string }[] | null;
+    grading_scales: { bands: { grade: string; min: number }[] } | null;
+  };
+  const examRows = ((exams ?? []) as unknown as ExamRow[]).map((e) => {
+    const term = Array.isArray(e.terms) ? e.terms[0] : e.terms;
+    const year = Number(String(term?.starts_on ?? e.starts_on ?? "").slice(0, 4)) || new Date().getFullYear();
+    return { ...e, year, label: new RegExp(`\\b${year}\\b`).test(e.name) ? e.name : `${e.name} ${year}` };
+  });
+  const exam = examRows.find((e) => e.id === sp.exam)
+    ?? examRows.find((e) => e.status !== "results")
+    ?? examRows[0];
+
+  const classes = [...new Map(sections.map((s) => [
+    s.classId,
+    { id: s.classId, name: s.label.replace(/-[^-]*$/, "") },
+  ])).values()];
+  const sectionByParam = sections.find((s) => s.id === sp.section);
+  const cls = classes.find((c) => c.id === sp.cls)
+    ?? classes.find((c) => c.id === sectionByParam?.classId)
+    ?? classes[0];
+  const sectionsOfClass = sections.filter((s) => s.classId === cls?.id);
+  const section = sectionsOfClass.find((s) => s.id === sp.section) ?? sectionsOfClass[0];
+  const subs = subjectRows.filter((r) => r.section_id === section?.id);
   const subject = subs.find((s) => s.subject_id === sp.subject) ?? subs[0];
 
   const papersRes = exam && section
     ? await supabase.from("exam_papers").select("subject_id, class_id, section_id, paper_date").eq("exam_id", exam.id)
-    : { data: [], error: null };
+    : { data: [] };
   const paper = subject && section
-    ? effectivePapers(((papersRes.data ?? []) as { subject_id: string; class_id: string; section_id: string | null; paper_date: string }[]), section.id, section.classId)
+    ? effectivePapers(
+        ((papersRes.data ?? []) as { subject_id: string; class_id: string; section_id: string | null; paper_date: string }[]),
+        section.id, section.classId,
+      ).find((x) => x.subject_id === subject.subject_id)
+      ?? ((papersRes.data ?? []) as { subject_id: string; paper_date: string }[])
         .find((x) => x.subject_id === subject.subject_id)
-      ?? ((papersRes.data ?? []) as { subject_id: string; paper_date: string }[]).find((x) => x.subject_id === subject.subject_id)
     : undefined;
-  const [{ data: students }, { data: marks }] = await Promise.all([
-    section ? supabase.from("students").select("id, full_name, roll_no").eq("section_id", section.id).eq("status", "enrolled").order("roll_no") : Promise.resolve({ data: [] }),
-    exam && subject ? supabase.from("marks").select("student_id, obtained, is_absent, locked").eq("exam_id", exam.id).eq("subject_id", subject.subject_id) : Promise.resolve({ data: [] }),
+  const [{ data: students }, { data: marks }, { data: ownMarks }] = await Promise.all([
+    section
+      ? supabase.from("students").select("id, full_name, roll_no")
+          .eq("section_id", section.id).eq("status", "enrolled").order("roll_no").order("full_name")
+      : Promise.resolve({ data: [] }),
+    exam && subject
+      ? supabase.from("marks").select("student_id, obtained, is_absent, locked")
+          .eq("exam_id", exam.id).eq("subject_id", subject.subject_id)
+      : Promise.resolve({ data: [] }),
+    exam && subs.length
+      ? supabase.from("marks").select("student_id, subject_id")
+          .eq("exam_id", exam.id).in("subject_id", subs.map((s) => s.subject_id))
+      : Promise.resolve({ data: [] }),
   ]);
-  const m = new Map((marks ?? []).map((r: { student_id: string; obtained: number | null; is_absent: boolean; locked: boolean }) => [r.student_id, r]));
-  const link = (o: Partial<Search>) => `/teacher/marks?exam=${o.exam ?? exam?.id ?? ""}&section=${o.section ?? section?.id ?? ""}&subject=${o.subject ?? subject?.subject_id ?? ""}`;
+  const markOf = new Map((marks ?? []).map((r) => [r.student_id, r]));
+  const studentIds = new Set((students ?? []).map((s) => s.id));
+  const missingSubjects = subs.map((s) => ({
+    id: s.subject_id, name: s.subjects.name,
+    missing: (students ?? []).length
+      - new Set((ownMarks ?? [])
+          .filter((m) => m.subject_id === s.subject_id && studentIds.has(m.student_id))
+          .map((m) => m.student_id)).size,
+    href: `/teacher/marks?exam=${exam?.id ?? ""}&cls=${cls?.id ?? ""}&section=${section?.id ?? ""}&subject=${s.subject_id}`,
+  })).filter((s) => s.missing > 0);
   const publishRows = exam && section ? await sectionPublishRows(supabase, exam.id, [section.id]) : null;
   const published = publishRows ? !!publishRows[0]?.result_published_at : exam?.status === "results";
-  const pillStyle = (on: boolean) => on
-    ? { borderColor: "var(--blue-ring)", background: "var(--blue-soft)", color: "var(--blue-ink)" }
-    : { borderColor: "var(--line)", background: "#fff" };
 
   return (
     <>
+      <style>{PRINT_AREA_CSS}</style>
       <div>
-        <h1 className="h1 text-[32px] leading-[1.1] font-black tracking-tight text-[#14213D] border-l-8 border-l-[#DB2777] pl-3">Marks entry</h1>
-        <p className="muted text-base">Choose class and subject. Add marks for every student, then Save. Type A for absent.</p>
+        <h1 className="h1 text-[32px] leading-[1.1] font-black tracking-tight text-[#14213D] border-l-8 border-l-[#DB2777] pl-3">Marks Sheet</h1>
+        <p className="muted text-base">
+          Choose exam, class and subject. Add marks out of the total, then Save.
+          Saved marks go straight to Result Cards. Type A for absent.
+        </p>
       </div>
-      <section className="card bg-white rounded-2xl border border-[#E2E8F0] border-t-4 border-t-[#DB2777] shadow-sm">
-        <div className="flex flex-col gap-3">
-          <div className="flex flex-wrap gap-2">{(exams ?? []).map((e) => (
-            <Link key={e.id} href={link({ exam: e.id })} className="inline-flex min-h-[44px] items-center rounded-full border-2 px-3.5 text-[15px] font-extrabold" style={pillStyle(e.id === exam?.id)}>{e.name}</Link>
-          ))}</div>
-          <div className="flex flex-wrap gap-2">{sections.map((s) => (
-            <Link key={s.id} href={link({ section: s.id, subject: "" })} className="inline-flex min-h-[44px] items-center rounded-full border-2 px-3.5 text-[15px] font-extrabold" style={pillStyle(s.id === section?.id)}>{s.label}</Link>
-          ))}</div>
-          <div className="flex flex-wrap gap-2">{subs.map((s) => (
-            <Link key={s.subject_id} href={link({ subject: s.subject_id })} className="inline-flex min-h-[44px] items-center rounded-full border-2 px-3.5 text-[15px] font-extrabold" style={pillStyle(s.subject_id === subject?.subject_id)}>{s.subjects.name}</Link>
-          ))}</div>
-        </div>
-        {!exam || !subject ? (
-          <p className="muted">No exam is open for marks, or you don&apos;t teach a subject in this section.</p>
-        ) : (
-          <form action={saveMarks} className="flex flex-col gap-2">
-            <input type="hidden" name="exam_id" value={exam.id} />
-            <input type="hidden" name="subject_id" value={subject.subject_id} />
-            <input type="hidden" name="section_id" value={section!.id} />
-            <div>
-              <h2 className="h2 text-[22px] leading-tight font-black text-[#14213D]">{exam.name} · {subject.subjects.name} · {section!.label}</h2>
-              <p className="text-[16px] font-black">{paper ? `Test: ${dayLabel(paper.paper_date)}` : "Test date not on date sheet"} · Total marks: {exam.total_marks}</p>
-              <PrintButton label="Print marks list" />
-            </div>
-            {published && <div className="notice-bad rounded-2xl border-2 border-[#DC2626] bg-white p-4 text-[16px] font-bold text-[#14213D]">This section result is published, so its marks are locked and cannot be changed here. Ask the principal to unpublish this section if a mark is wrong. Other sections stay editable.</div>}
-            {sp.saved && <div className="notice-ok rounded-2xl border-2 border-[#16A34A] bg-white p-4 text-[16px] font-bold text-[#14213D]">Marks saved.</div>}
-            {sp.error && <div className="notice-bad rounded-2xl border-2 border-[#DC2626] bg-white p-4 text-[16px] font-bold text-[#14213D]">{sp.error}</div>}
-            {(students ?? []).map((s: { id: string; full_name: string; roll_no: string }) => {
-              const r = m.get(s.id);
-              return (
-                <div key={s.id} className="row-box bg-white rounded-2xl border border-[#E2E8F0] shadow-sm">
-                  <input type="hidden" name="student_id" value={s.id} />
-                  <div className="min-w-0 flex-1"><div className="truncate font-extrabold">{s.full_name}</div><div className="muted text-[14px]">Roll {s.roll_no}</div></div>
-                  {(published || r?.locked) && <span className="pill pill-gray inline-flex items-center rounded-full px-3 py-1 text-[13px] font-black bg-[#475569] text-white">Locked</span>}
-                  <input className="input min-h-[48px] rounded-xl border-2 border-[#CBD5E1] bg-white px-3 text-[16px] font-semibold text-[#14213D] w-24 text-center" name={`m_${s.id}`} inputMode="decimal" disabled={published || r?.locked}
-                    defaultValue={r ? (r.is_absent ? "A" : r.obtained ?? "") : ""} aria-label={`Marks for ${s.full_name}`} />
-                </div>
-              );
-            })}
-            {!published && <button className="btn inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl px-5 text-[16px] font-extrabold self-end" type="submit">Save marks</button>}
-          </form>
-        )}
-      </section>
+      {!exam || !section || !subject ? (
+        <section className="card bg-white rounded-2xl border border-[#E2E8F0] border-t-4 border-t-[#DB2777] shadow-sm">
+          <p className="muted">No exam is open for marks, or you do not teach a subject in this section.</p>
+          {sp.error && <div className="notice-bad">{sp.error}</div>}
+        </section>
+      ) : (
+        <SubjectMarksEditor
+          key={`${exam.id}|${section.id}|${subject.subject_id}|${sp.saved ?? ""}`}
+          action={saveMarks}
+          basePath="/teacher/marks"
+          principal={false}
+          exams={examRows.map((e) => ({ id: e.id, name: e.label }))}
+          classes={classes}
+          sections={sectionsOfClass.map((s) => ({
+            id: s.id, name: s.label.slice((cls?.name.length ?? 0) + 1),
+          }))}
+          subjects={subs.map((s) => ({ id: s.subject_id, name: s.subjects.name }))}
+          classSubjects={subs.map((s) => ({ id: s.subject_id, name: s.subjects.name }))}
+          terms={[]}
+          years={[]}
+          examId={exam.id}
+          examName={exam.label}
+          classId={cls?.id ?? section.classId}
+          className={cls?.name ?? section.label.replace(/-[^-]*$/, "")}
+          sectionId={section.id}
+          sectionName={section.label.slice((cls?.name.length ?? 0) + 1)}
+          subjectId={subject.subject_id}
+          subjectName={subject.subjects.name}
+          testDate={paper?.paper_date ?? ""}
+          totalMarks={exam.total_marks}
+          bands={exam.grading_scales?.bands?.length
+            ? exam.grading_scales.bands
+            : [{ grade: "A+", min: 90 }, { grade: "A", min: 80 }, { grade: "B", min: 70 }, { grade: "C", min: 60 }, { grade: "D", min: 50 }, { grade: "E", min: 40 }, { grade: "F", min: 0 }]}
+          students={(students ?? []).map((s) => {
+            const r = markOf.get(s.id);
+            return {
+              id: s.id, name: s.full_name, roll: s.roll_no,
+              value: r ? (r.is_absent ? "A" : String(r.obtained ?? "")) : "",
+              locked: !!r?.locked,
+            };
+          })}
+          locked={published}
+          saved={!!sp.saved}
+          error={sp.error ?? ""}
+          missingSubjects={missingSubjects}
+          missingTotal={missingSubjects.reduce((t, s) => t + s.missing, 0)}
+          allSubjectsHref=""
+          resultHref=""
+          importHref=""
+        />
+      )}
     </>
   );
 }

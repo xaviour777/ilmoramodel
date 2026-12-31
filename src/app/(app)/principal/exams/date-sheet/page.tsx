@@ -166,7 +166,7 @@ export default async function DateSheetPage({ searchParams }: { searchParams: Pr
     const config = await loadMessagingConfig(supabase);
     const metaReady = !!(config?.whatsapp_enabled && config.whatsapp_phone_number_id && config.whatsapp_token);
     const qrReady = (config?.qr_numbers?.length ?? 0) > 0;
-    let status: { name: string; status: string; error: string | null }[] = [];
+    const status: { name: string; status: string; error: string | null }[] = [];
     if (sp.wa === "result" && familyIds.length) {
       const { data: msgs } = await supabase.from("messages")
         .select("family_id, status, error, created_at")

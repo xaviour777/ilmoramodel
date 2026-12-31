@@ -12,6 +12,7 @@ import { AutoPrint, PrintButton } from "@/app/print/paper-check/[id]/print-butto
 import { setExamStatus, unlockExamMarks } from "../../actions";
 import { saveResultRemark } from "../actions";
 import { ExaminationCards, loadExams, loadSheet, PRINT_AREA_CSS } from "../examination";
+import { ResultSelectors } from "./selectors";
 
 type Search = { exam?: string; section?: string; student?: string; all?: string; q?: string; print?: string; saved?: string; error?: string };
 
@@ -186,6 +187,26 @@ export default async function ResultCardPage({ searchParams }: { searchParams: P
                 : "This section is Draft, not published yet. Its cards are marked DRAFT and its marks can still be edited. Publishing it will not publish other sections."}
             </div>
 
+            {sheet && section && sheet.subjects.some((sub, i) => sheet.rows.some((r) => r.cells[i] === null)) && (
+              <div className="rounded-[16px] border-2 border-[#F97316] bg-[#FFF7ED] p-4">
+                <div className="text-[17px] font-black text-[#7C2D12]">Missing subjects in this section</div>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {sheet.subjects.map((sub, i) => {
+                    const missing = sheet.rows.filter((r) => r.cells[i] === null).length;
+                    if (!missing) return null;
+                    return (
+                      <Link key={sub.id}
+                        href={`/principal/exams/marks-sheet?exam=${exam.id}&cls=${section.class_id}&section=${section.id}&subject=${sub.id}`}
+                        className="inline-flex min-h-[44px] items-center rounded-full border-2 border-[#F97316] bg-white px-3 text-[15px] font-black text-[#7C2D12]">
+                        {sub.name}: {missing} missing — add marks
+                      </Link>
+                    );
+                  })}
+                </div>
+                <p className="mt-2 text-[14px] font-bold text-[#475569]">Save each subject on the Marks Sheet, then come back here. Missing subjects count as 0 until saved.</p>
+              </div>
+            )}
+
             <div className="grid gap-3 md:grid-cols-3">
               <div className="rounded-[16px] border-2 border-[#14213D] bg-white p-3">
                 {published ? (
@@ -260,21 +281,12 @@ export default async function ResultCardPage({ searchParams }: { searchParams: P
       {exam && section && sheet && !all && (
         <div className="mt-4 grid items-start gap-4 lg:grid-cols-[380px_1fr]">
           <section className="no-print rounded-[16px] border-2 border-[#14213D] bg-white p-4">
-            <form method="get" action="/principal/exams/result-card" className="flex flex-col gap-2">
-              <label className="text-[16px] font-black text-[#14213D]" htmlFor="exam-select">Exam</label>
-              <select id="exam-select" name="exam" defaultValue={exam.id} className={selectCls}>
-                {exams.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
-              </select>
-              <button className="btn-ghost" type="submit">Open this exam</button>
-            </form>
-            <form method="get" action="/principal/exams/result-card" className="mt-4 flex flex-col gap-2">
-              <input type="hidden" name="exam" value={exam.id} />
-              <label className="text-[16px] font-black text-[#14213D]" htmlFor="section-select">Class and section</label>
-              <select id="section-select" name="section" defaultValue={section.id} className={selectCls}>
-                {exam.sections.map((s) => <option key={s.id} value={s.id}>{s.className}-{s.name}{s.resultPublishedAt ? " (published)" : " (draft)"}</option>)}
-              </select>
-              <button className="btn-ghost" type="submit">Open this class</button>
-            </form>
+            <ResultSelectors
+              exams={exams.map((e) => ({ id: e.id, name: new RegExp(`\\b${e.year}\\b`).test(e.name) ? e.name : `${e.name} ${e.year}` }))}
+              sections={exam.sections.map((s) => ({ id: s.id, name: `${s.className}-${s.name}${s.resultPublishedAt ? " (published)" : " (draft)"}` }))}
+              examId={exam.id}
+              sectionId={section.id}
+            />
             <form method="get" action="/principal/exams/result-card" className="mt-4 flex flex-col gap-2">
               <input type="hidden" name="exam" value={exam.id} />
               <input type="hidden" name="section" value={section.id} />
@@ -314,7 +326,7 @@ export default async function ResultCardPage({ searchParams }: { searchParams: P
                   </p>
                   <div className="mt-3 flex flex-wrap gap-3">
                     <span className="min-w-[220px] flex-1"><PrintButton label="Print this card" className={`${bigBtn} bg-[#2563EB]`} /></span>
-                    <Link href={`/principal/exams/marks?exam=${exam.id}&section=${section.id}&student=${row.student.id}&back_to=${encodeURIComponent(studentBase)}`}
+                    <Link href={`/principal/exams/marks-sheet?exam=${exam.id}&cls=${section.class_id}&section=${section.id}&student=${row.student.id}`}
                       className={`${bigBtn} min-w-[220px] flex-1 ${published ? "bg-[#64748B]" : "bg-[#F97316]"}`}>
                       {published ? "Marks locked, view marks" : "Edit marks"}
                     </Link>
@@ -322,7 +334,7 @@ export default async function ResultCardPage({ searchParams }: { searchParams: P
                   <p className="mt-2 text-[15px] font-bold text-[#475569]">
                     {published
                       ? "This section is published, so its marks cannot be changed. Unpublish this section above to correct a mark."
-                      : "Edit marks opens Type marks for this exam and class. Save there and total, percentage, grade and position update here."}
+                      : "Edit marks opens the subject-wise Marks Sheet for this exam and class. Save there, then Go to Result Cards: total, percentage, grade, position and remark update here."}
                   </p>
                   <Link href={`/print/report-card/${row.student.id}`} target="_blank" className="btn-ghost mt-2">Full session report card</Link>
                 </div>
