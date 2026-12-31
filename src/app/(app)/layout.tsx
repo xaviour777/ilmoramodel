@@ -51,7 +51,7 @@ const NAV: Record<Role, NavItem[]> = {
     // first four are the phone's bottom bar; the rest sit under "More"
     { href: "/teacher", label: "Attendance", icon: "check", also: ["/teacher/scan"] , color: "#2563EB" },
     { href: "/teacher/class/students", label: "Students", icon: "people", also: ["/teacher/class"] , color: "#0284C7" },
-    { href: "/teacher/homework", label: "Homework", icon: "book" , color: "#16A34A" },
+    { href: "/principal/homework", label: "Homework & Syllabus", icon: "book", also: ["/teacher/homework"] , color: "#16A34A" },
     { href: "/teacher/marks", label: "Marks", icon: "star" , color: "#F97316" },
     { href: "/teacher/coordinator", label: "My classes (coordinator)", icon: "people" , color: "#7C3AED" },
     { href: "/teacher/plans", label: "Lesson plans", icon: "book", also: ["/teacher/diary"] , color: "#7C3AED" },

@@ -71,6 +71,8 @@ export async function ChildToday({ kid, ur, due, challan }: { kid: Kid; ur: bool
           <div key={h.id} className="row-box">
             <span aria-hidden>{h.handedIn ? "✅" : "📘"}</span>
             <div className="flex-1"><div className="font-extrabold">{h.subject}: {h.title}</div>
+              {h.instructions && <div className="muted text-xs">{h.instructions}</div>}
+              {h.attachment_url && <a href={h.attachment_url} target="_blank" rel="noreferrer" className="text-xs font-extrabold text-[#2563EB] underline">{t("Open attachment", "منسلک فائل کھولیں")}</a>}
               <div className="muted text-xs">{h.due_on === d.today ? t("Due today", "آج جمع کرانا ہے") : `${t("Due", "جمع")} ${shortDate(h.due_on)}`} · {h.checked ? t("Checked by teacher", "استاد نے چیک کر لیا") : h.handedIn ? t("Handed in", "جمع ہو گیا") : t("Not handed in yet", "ابھی جمع نہیں ہوا")}</div></div>
           </div>
         ))}

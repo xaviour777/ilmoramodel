@@ -7,6 +7,8 @@ import { effectivePapers } from "@/lib/section-exam";
 // Examination: three clear solid cards on top of the existing exam
 // system (exams, exam_sections, exam_papers, marks). No new tables.
 // Simple flow: 1 Date Sheet, 2 Marks Sheet, 3 Result Card.
+// Below the three steps: Admit Cards (print one section or all) and
+// Result Report (pass %, strong and weak subjects, top students).
 // Test Schedule was removed on Shahid order: it had no use.
 export const EXAMINATION = [
   { id: "date-sheet", label: "1. Date Sheet", href: "/principal/exams/date-sheet", color: "#7C3AED", sub: "Choose class and section. Subjects come from the class. Pick dates, print." },
@@ -27,6 +29,18 @@ export function ExaminationCards({ current }: { current?: string }) {
             <div className="mt-1 text-[14px] leading-5 font-bold">{c.sub}</div>
           </Link>
         ))}
+      </div>
+      <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <Link href="/principal/exams/admit-cards" aria-current={current === "admit-cards" ? "page" : undefined}
+          className="flex min-h-[64px] items-center justify-center rounded-[14px] bg-[#C2410C] px-4 text-center text-[19px] font-black text-white shadow-[0_4px_0_#020617]"
+          style={{ outline: current === "admit-cards" ? "4px solid #14213D" : undefined }}>
+          Admit Cards — print section or all
+        </Link>
+        <Link href="/principal/exams/result-report" aria-current={current === "result-report" ? "page" : undefined}
+          className="flex min-h-[64px] items-center justify-center rounded-[14px] bg-[#0F766E] px-4 text-center text-[19px] font-black text-white shadow-[0_4px_0_#020617]"
+          style={{ outline: current === "result-report" ? "4px solid #14213D" : undefined }}>
+          Result Report — pass %, top students
+        </Link>
       </div>
     </section>
   );

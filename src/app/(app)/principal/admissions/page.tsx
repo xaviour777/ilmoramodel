@@ -4,7 +4,11 @@ import { todayPK } from "@/lib/format";
 import Link from "next/link";
 import { PhotoField } from "@/components/photo-field";
 import { PageHead } from "@/components/ilm";
-import { admitStudent, saveEntryTest, uploadEntryPaper } from "../actions";
+import { headers } from "next/headers";
+import { admitStudent, moveAdmission, saveEntryTest, uploadEntryPaper } from "../actions";
+import { uploadStudentDocument, viewStudentDocument } from "./actions";
+import { ShareAdmissionLink } from "./share-link";
+import { fetchAll } from "@/lib/fetch-all";
 import { editStudentRecord } from "../classes/actions";
 import { NewAdmissionForm } from "./new-admission-form";
 
@@ -79,6 +83,35 @@ export default async function AdmissionsPage({ searchParams }: { searchParams: P
   }
   const secLabel = (id: string) => { const s = secs.find((x) => x.id === id); return s ? `${s.className}-${s.name}` : "Section not set"; };
 
+  // Online applications (public form / website) wait here for approval.
+  // Approving uses the same admit flow as the entry test list below.
+  const isOnline = (a: { source?: string | null }) => a.source === "online" || a.source === "website";
+  const onlineRows = (openRows ?? []).filter(isOnline);
+  const waitingRows = (openRows ?? []).filter((a) => !isOnline(a));
+  const hdrs = await headers();
+  const host = (hdrs.get("x-forwarded-host") ?? hdrs.get("host") ?? "").split(",")[0].trim();
+  const applyUrl = host ? `${host.startsWith("localhost") ? "http" : "https"}://${host}/apply` : "/apply";
+
+  // Documents: every student file needs B-Form, father CNIC and previous result.
+  const REQUIRED_DOCS = [
+    { kind: "b_form", label: "B-Form" },
+    { kind: "guardian_cnic", label: "Father CNIC" },
+    { kind: "previous_result", label: "Previous result" },
+  ];
+  type Doc = { id: string; student_id: string; kind: string; file_path: string | null };
+  const [allStudents, allDocs] = await Promise.all([
+    fetchAll<{ id: string; full_name: string; section_id: string }>((f, to) =>
+      supabase.from("students").select("id, full_name, section_id").eq("status", "enrolled")
+        .order("full_name").range(f, to) as unknown as PromiseLike<{ data: { id: string; full_name: string; section_id: string }[] | null; error: unknown }>),
+    fetchAll<Doc>((f, to) =>
+      supabase.from("student_documents").select("id, student_id, kind, file_path")
+        .in("kind", REQUIRED_DOCS.map((d) => d.kind)).order("created_at", { ascending: false }).range(f, to) as unknown as PromiseLike<{ data: Doc[] | null; error: unknown }>),
+  ]);
+  const docOf = new Map<string, Doc>();
+  for (const d of allDocs) if (!docOf.has(`${d.student_id}:${d.kind}`)) docOf.set(`${d.student_id}:${d.kind}`, d);
+  const missingOf = (studentId: string) => REQUIRED_DOCS.filter((d) => !docOf.get(`${studentId}:${d.kind}`)?.file_path);
+  const missingStudents = allStudents.filter((s) => missingOf(s.id).length > 0);
+
   const btn = "flex min-h-[56px] items-center justify-center rounded-xl px-3 text-center text-[16px] font-black text-white";
   return (
     <>
@@ -86,11 +119,13 @@ export default async function AdmissionsPage({ searchParams }: { searchParams: P
       {sp.error && <div className="notice-bad">{sp.error}</div>}
       {sp.saved && <div className="notice-ok">Saved.</div>}
 
-      <nav aria-label="Admissions" className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+      <nav aria-label="Admissions" className="grid grid-cols-2 gap-2 lg:grid-cols-3">
         <a href="#new" className={btn} style={{ background: "#16A34A" }}>+ New Admission</a>
+        <a href="#online" className={btn} style={{ background: "#0891B2" }}>Online Form{onlineRows.length ? ` (${onlineRows.length} waiting)` : ""}</a>
         <a href="#test" className={btn} style={{ background: "#7C3AED" }}>Entry Test</a>
         <a href="#report" className={btn} style={{ background: "#2563EB" }}>Admissions Report</a>
         <a href="#search" className={btn} style={{ background: "#F59E0B" }}>Search Student</a>
+        <a href="#documents" className={btn} style={{ background: "#DB2777" }}>Documents{missingStudents.length ? ` (${missingStudents.length} missing)` : ""}</a>
       </nav>
 
       <section id="report" className="grid scroll-mt-6 gap-3 sm:grid-cols-3">
@@ -110,6 +145,47 @@ export default async function AdmissionsPage({ searchParams }: { searchParams: P
             )}
           </div>
         ))}
+      </section>
+
+      <section id="online" className="card scroll-mt-6">
+        <h2 className="h2">Online Admission Form</h2>
+        <p className="muted text-[13px]">Share this link with parents. Applications come here for approval, then go through the normal entry test and admit flow. The form opens on the school web address.</p>
+        <div className="mt-3"><ShareAdmissionLink url={applyUrl} school={me.campus_name} /></div>
+        {onlineRows.length === 0
+          ? <p className="muted mt-3 text-[13px]">No online applications waiting.</p>
+          : (
+            <div className="mt-4 flex flex-col gap-2">
+              <h3 className="text-[16px] font-black">Online applications waiting ({onlineRows.length})</h3>
+              {onlineRows.map((a) => (
+                <div key={a.id} className="rounded-xl border-2 border-[#A5F3FC] bg-white p-3">
+                  <div className="flex flex-wrap justify-between gap-2">
+                    <b>{a.child_name}</b>
+                    <span className="muted text-[13px]">{a.classes?.name ?? "Class not set"} · {a.guardian_name} · {a.phone}{a.enquiry_ref ? ` · Ref ${a.enquiry_ref}` : ""} · {String(a.created_at).slice(0, 10)}</span>
+                  </div>
+                  {a.notes && <p className="muted mt-1 whitespace-pre-line text-[13px]">{a.notes}</p>}
+                  <div className="mt-2 flex flex-wrap items-end gap-2">
+                    <form action={admitStudent} className="flex flex-wrap items-end gap-2">
+                      <input type="hidden" name="admission_id" value={a.id} />
+                      <label className="field">Section
+                        <select className="input" name="section_id" required>
+                          {secs.filter((s) => !a.applying_class_id || s.class_id === a.applying_class_id).map((s) => <option key={s.id} value={s.id}>{s.className}-{s.name}</option>)}
+                        </select>
+                      </label>
+                      <label className="field">Discount by Admin (Rs.)<input className="input w-32" name="discount_rs" inputMode="numeric" placeholder="0" /></label>
+                      <label className="flex min-h-[48px] items-center gap-2 text-[13px] font-extrabold"><input type="checkbox" name="first_challan" defaultChecked className="h-4 w-4" /> First challan</label>
+                      <button className="btn min-h-[48px]" style={{ background: "#16A34A" }} type="submit">Approve → Admit</button>
+                    </form>
+                    <form action={moveAdmission}>
+                      <input type="hidden" name="admission_id" value={a.id} />
+                      <input type="hidden" name="status" value="declined" />
+                      <button className="btn-ghost min-h-[48px]" style={{ color: "#DC2626" }} type="submit">Reject</button>
+                    </form>
+                  </div>
+                  <p className="muted mt-1 text-[12px]">Entry test first? Save it in Entry Test below, or approve directly here.</p>
+                </div>
+              ))}
+            </div>
+          )}
       </section>
 
       <section id="new" className="card scroll-mt-6">
@@ -157,10 +233,10 @@ export default async function AdmissionsPage({ searchParams }: { searchParams: P
           <button className="btn min-h-[52px] self-end" style={{ background: "#7C3AED" }} type="submit">Save Entry Test</button>
         </form>
 
-        {(openRows ?? []).length > 0 && (
+        {waitingRows.length > 0 && (
           <div className="mt-4 flex flex-col gap-2">
             <h3 className="text-[16px] font-black">Waiting to admit</h3>
-            {(openRows ?? []).map((a) => (
+            {waitingRows.map((a) => (
               <div key={a.id} className="rounded-xl border-2 border-[#E2E8F0] bg-white p-3">
                 <div className="flex flex-wrap justify-between gap-2">
                   <b>{a.child_name}</b>
@@ -200,6 +276,37 @@ export default async function AdmissionsPage({ searchParams }: { searchParams: P
                 <span className="muted">{s.monthly_fee_paisa ? `Fee Rs. ${Math.round(s.monthly_fee_paisa / 100).toLocaleString("en-IN")}` : "Fee not set"}</span>
                 <Link href={`/principal/students/${s.id}`} className="font-black text-[#2563EB]">Open</Link>
               </div>
+              <div className="mt-2 flex flex-col gap-1.5">
+                {REQUIRED_DOCS.map((d) => {
+                  const doc = docOf.get(`${s.id}:${d.kind}`);
+                  return (
+                    <div key={d.kind} className="flex flex-wrap items-center gap-2 text-[13px]">
+                      <b className="w-32">{d.label}</b>
+                      {doc?.file_path ? (
+                        <>
+                          <span className="font-black text-[#16A34A]">Uploaded ✓</span>
+                          <form action={viewStudentDocument}>
+                            <input type="hidden" name="document_id" value={doc.id} />
+                            <input type="hidden" name="back_to" value={`/principal/admissions?q=${encodeURIComponent(q)}`} />
+                            <button className="font-black text-[#2563EB]" type="submit">View</button>
+                          </form>
+                        </>
+                      ) : (
+                        <>
+                          <span className="font-black text-[#DC2626]">Missing</span>
+                          <form action={uploadStudentDocument} className="flex flex-wrap items-center gap-1.5">
+                            <input type="hidden" name="student_id" value={s.id} />
+                            <input type="hidden" name="kind" value={d.kind} />
+                            <input type="hidden" name="back_to" value={`/principal/admissions?q=${encodeURIComponent(q)}`} />
+                            <input className="input w-auto" type="file" name="file" accept=".pdf,image/jpeg,image/png,image/webp" required aria-label={`Upload ${d.label} for ${s.full_name}`} />
+                            <button className="btn-ghost min-h-[40px]" type="submit">Upload</button>
+                          </form>
+                        </>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
               <details className="mt-2">
                 <summary className="cursor-pointer text-[13px] font-black text-[#7C3AED]">Edit student / change section</summary>
                 <form action={editStudentRecord} className="mt-3 flex flex-col gap-3">
@@ -224,6 +331,22 @@ export default async function AdmissionsPage({ searchParams }: { searchParams: P
               </details>
             </div>
           ))}
+        </div>
+      </section>
+
+      <section id="documents" className="card scroll-mt-6">
+        <h2 className="h2">Student Documents</h2>
+        <p className="muted text-[13px]">Every student file needs B-Form, father CNIC and previous result. {missingStudents.length === 0 ? "All students are complete." : `${missingStudents.length} of ${allStudents.length} students are missing a document.`} Search the student above to upload or view.</p>
+        <div className="mt-3 flex flex-col gap-1.5">
+          {missingStudents.slice(0, 20).map((s) => (
+            <div key={s.id} className="flex flex-wrap items-center gap-2 border-t border-[#E5E7EB] py-1.5 text-[14px]">
+              <b className="min-w-[160px] flex-1">{s.full_name}</b>
+              <span className="muted">{secLabel(s.section_id)}</span>
+              <span className="font-black text-[#DC2626]">Missing: {missingOf(s.id).map((d) => d.label).join(", ")}</span>
+              <Link href={`/principal/admissions?q=${encodeURIComponent(s.full_name)}#search`} className="font-black text-[#2563EB]">Upload</Link>
+            </div>
+          ))}
+          {missingStudents.length > 20 && <p className="muted text-[13px]">And {missingStudents.length - 20} more. Search by name above.</p>}
         </div>
       </section>
     </>

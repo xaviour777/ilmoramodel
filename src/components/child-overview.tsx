@@ -17,7 +17,7 @@ export async function ChildOverview({ child }: { child: Child }) {
   const [{ data: att }, { data: homework }, { data: marks }, { data: notes }, { data: diary }, { data: tests }] = await Promise.all([
     supabase.from("attendance").select("date, status").eq("student_id", child.id).gte("date", since).order("date", { ascending: false }),
     child.section_id
-      ? supabase.from("homework").select("id, title, due_on, subjects(name)").eq("section_id", child.section_id).gte("due_on", today).order("due_on").limit(6)
+      ? supabase.from("homework").select("id, title, instructions, due_on, attachment_url, subjects(name)").eq("section_id", child.section_id).gte("due_on", today).order("due_on").limit(6)
       : Promise.resolve({ data: [] }),
     supabase.from("marks").select("obtained, is_absent, subjects(name), exams(name, total_marks)").eq("student_id", child.id).limit(30),
     supabase.from("behaviour_notes").select("id, kind, note, created_at").eq("student_id", child.id).order("created_at", { ascending: false }).limit(3),
@@ -62,10 +62,12 @@ export async function ChildOverview({ child }: { child: Child }) {
         <section className="card">
           <h2 className="h2">Homework due</h2>
           {(homework ?? []).length === 0 && <p className="muted">Nothing due. </p>}
-          {((homework ?? []) as unknown as { id: string; title: string; due_on: string; subjects: { name: string } | null }[]).map((h) => (
+          {((homework ?? []) as unknown as { id: string; title: string; instructions: string | null; due_on: string; attachment_url: string | null; subjects: { name: string } | null }[]).map((h) => (
             <div key={h.id} className="row-box">
               <span className="h-2.5 w-2.5 rounded-full" style={{ background: h.due_on === today ? "var(--orange)" : "var(--blue)" }} />
-              <div className="flex-1"><div className="font-extrabold">{h.title}</div><div className="muted text-xs">{h.subjects?.name} · due {shortDate(h.due_on)}
+              <div className="flex-1"><div className="font-extrabold">{h.title}</div>
+                {h.instructions && <div className="muted text-xs">{h.instructions}</div>}
+                {h.attachment_url && <a href={h.attachment_url} target="_blank" rel="noreferrer" className="text-xs font-extrabold text-[#2563EB] underline">Open attachment</a>}<div className="muted text-xs">{h.subjects?.name} · due {shortDate(h.due_on)}
                 {subOf.get(h.id)?.checked_at ? ` · checked${subOf.get(h.id)!.marks != null ? `: ${subOf.get(h.id)!.marks}` : ""}${subOf.get(h.id)!.remark ? ` · "${subOf.get(h.id)!.remark}"` : ""}` : subOf.get(h.id)?.submitted_at ? " · handed in" : ""}</div></div>
               {!subOf.get(h.id)?.checked_at && <HomeworkSubmit homeworkId={h.id} studentId={child.id} done={!!subOf.get(h.id)?.submitted_at} />}
             </div>
