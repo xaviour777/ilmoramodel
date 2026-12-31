@@ -484,7 +484,7 @@ export async function addInquiry(f: FormData) {
   const { error } = await supabase.from("admissions").insert({
     campus_id: me.campus_id, child_name: str(f, "child_name"), guardian_name: str(f, "guardian_name"),
     phone: str(f, "phone"), applying_class_id: str(f, "class_id") || null, notes: str(f, "notes") || null,
-    reminder_phone: reminder || null, reminder_channel: channelChoice(f), ...childDetails(f),
+    reminder_phone: reminder || null, reminder_channel: channelChoice(f), student_phone: str(f, "student_phone") || null, ...childDetails(f),
     photo_url: str(f, "photo_url").startsWith("http") ? str(f, "photo_url") : null,
   });
   back("/principal/admissions", error?.message, "inquiry");
@@ -521,28 +521,137 @@ export async function admitStudent(f: FormData) {
     }).eq("id", fam.id);
   }
   if (a.address) await supabase.from("families").update({ address: a.address }).eq("id", fam.id).is("address", null);
+  const sectionId = str(f, "section_id");
+  const { data: secRow } = await supabase.from("sections").select("id, classes(name)").eq("id", sectionId).maybeSingle();
+  const className = (secRow as unknown as { classes: { name: string } } | null)?.classes?.name ?? "";
+  const rollNo = str(f, "roll_no") || await nextRoll(supabase, sectionId);
+  const feeRs = feeForAdmission(className, str(f, "monthly_fee"), str(f, "discount_rs"));
   const { data: stu, error: e2 } = await supabase.from("students").insert({
-    campus_id: me.campus_id, family_id: fam.id, section_id: str(f, "section_id"), full_name: a.child_name,
-    roll_no: str(f, "roll_no") || null,
+    campus_id: me.campus_id, family_id: fam.id, section_id: sectionId, full_name: a.child_name,
+    roll_no: rollNo, phone: a.student_phone ?? null,
     father_name: a.guardian_name, father_cnic: a.father_cnic, b_form: a.b_form, gender: a.gender, date_of_birth: a.date_of_birth,
     address: a.address, previous_school: a.previous_school, last_class_passed: a.last_class_passed, photo_url: a.photo_url ?? null,
     guardian_occupation: str(f, "guardian_occupation") || null,
-    ...(Number(str(f, "monthly_fee").replace(/[,\s]/g, "")) > 0 ? { monthly_fee_paisa: Math.round(Number(str(f, "monthly_fee").replace(/[,\s]/g, "")) * 100) } : {}),
+    ...(feeRs > 0 ? { monthly_fee_paisa: Math.round(feeRs * 100) } : {}),
   }).select("id").single();
   if (e2) return back("/principal/admissions", e2.message);
   const { error: e3 } = await supabase.from("admissions").update({ status: "admitted", student_id: stu.id }).eq("id", a.id);
   if (e3) return back("/principal/admissions", e3.message);
   if (f.get("first_challan") === "on") {
     // a fee written for this child: this month's challan from it; otherwise the class's fee heads
-    const ownFee = Number(str(f, "monthly_fee").replace(/[,\s]/g, "")) > 0;
+    const ownFee = feeRs > 0;
     const c = ownFee
       ? await ensureMonthChallan(supabase, me, fam.id)
-      : await firstChallan(supabase, me, { familyId: fam.id, studentId: stu.id, studentName: a.child_name, sectionId: str(f, "section_id") });
+      : await firstChallan(supabase, me, { familyId: fam.id, studentId: stu.id, studentName: a.child_name, sectionId });
     if (c.error) redirect(`/principal/students/${stu.id}?saved=admitted&error=${encodeURIComponent(c.error)}`);
     redirect(`/principal/students/${stu.id}?saved=admitted&challan=${fam.id}`);
   }
   revalidatePath("/principal/admissions");
   redirect(`/principal/students/${stu.id}?saved=admitted`);
+}
+
+
+// Fee bands Shahid fixed: Play-Class 4 Rs.1,800, Class 5-8 Rs.2,100, Pre 9/Matric Rs.2,500.
+function feeBandRs(className: string): number {
+  const n = className.toLowerCase();
+  if (/pre\s*9|matric|class\s*(9|10|11|12)|\b(9th|10th)\b/.test(n)) return 2500;
+  const m = n.match(/class\s*(\d+)/);
+  if (m) { const k = Number(m[1]); return k >= 9 ? 2500 : k >= 5 ? 2100 : 1800; }
+  if (/play|nursery|prep|kg|kindergarten/.test(n)) return 1800;
+  return 0;
+}
+function feeForAdmission(className: string, feeText: string, discountText: string): number {
+  const written = Number(feeText.replace(/[,\s]/g, ""));
+  const base = written > 0 ? written : feeBandRs(className);
+  const discount = Math.max(0, Number(discountText.replace(/[,\s]/g, "")) || 0);
+  return Math.max(0, base - discount);
+}
+async function nextRoll(supabase: Awaited<ReturnType<typeof createClient>>, sectionId: string): Promise<string> {
+  const { data } = await supabase.from("students").select("roll_no").eq("section_id", sectionId).eq("status", "enrolled");
+  const max = (data ?? []).reduce((t, r) => Math.max(t, Number(r.roll_no) || 0), 0);
+  return String(max + 1);
+}
+
+// Direct New Admission: family + student + admission record in one save.
+// Roll number auto (next in section), registration number auto (student code trigger).
+export async function newAdmission(f: FormData) {
+  const me = await requireRole("principal", "owner", "accountant");
+  const supabase = await createClient();
+  const child = str(f, "child_name"), father = str(f, "guardian_name"), fatherPhone = str(f, "phone");
+  const sectionId = str(f, "section_id");
+  if (!child || !father) return back("/principal/admissions#new", "Write the student name and father name.");
+  if (!mobilePK(fatherPhone)) return back("/principal/admissions#new", "Write the father WhatsApp number like 03001234567.");
+  if (!sectionId) return back("/principal/admissions#new", "Choose the class and section.");
+  const { data: secRow } = await supabase.from("sections").select("id, class_id, classes(name)").eq("id", sectionId).maybeSingle();
+  if (!secRow) return back("/principal/admissions#new", "That section was not found. Choose again.");
+  const className = (secRow as unknown as { classes: { name: string } }).classes.name;
+  const feeRs = feeForAdmission(className, str(f, "monthly_fee"), str(f, "discount_rs"));
+  let { data: fam } = await supabase.from("families").select("id").eq("phone", fatherPhone).maybeSingle();
+  if (!fam) {
+    const res = await supabase.from("families").insert({
+      campus_id: me.campus_id, name: `${father} family`, phone: fatherPhone, reminder_phone: fatherPhone, reminder_channel: "whatsapp",
+    }).select("id").single();
+    if (res.error) return back("/principal/admissions#new", res.error.message);
+    fam = res.data;
+  }
+  const { data: stu, error } = await supabase.from("students").insert({
+    campus_id: me.campus_id, family_id: fam.id, section_id: sectionId, full_name: child,
+    father_name: father, phone: str(f, "student_phone") || null,
+    date_of_birth: str(f, "date_of_birth") || null,
+    photo_url: str(f, "photo_url").startsWith("http") ? str(f, "photo_url") : null,
+    roll_no: await nextRoll(supabase, sectionId),
+    ...(feeRs > 0 ? { monthly_fee_paisa: Math.round(feeRs * 100) } : {}),
+  }).select("id").single();
+  if (error) return back("/principal/admissions#new", error.message);
+  await supabase.from("admissions").insert({
+    campus_id: me.campus_id, child_name: child, guardian_name: father, phone: fatherPhone,
+    student_phone: str(f, "student_phone") || null, applying_class_id: secRow.class_id,
+    date_of_birth: str(f, "date_of_birth") || null,
+    photo_url: str(f, "photo_url").startsWith("http") ? str(f, "photo_url") : null,
+    status: "admitted", student_id: stu.id,
+  });
+  if (str(f, "save_mode") === "challan") {
+    const c = await ensureMonthChallan(supabase, me, fam.id);
+    if (c.error) redirect(`/principal/students/${stu.id}?saved=admitted&error=${encodeURIComponent(c.error)}`);
+    redirect(`/principal/students/${stu.id}?saved=admitted&challan=${fam.id}`);
+  }
+  revalidatePath("/principal/admissions"); revalidatePath("/principal/classes");
+  redirect(`/principal/students/${stu.id}?saved=admitted`);
+}
+
+// Entry test: save marks + pass/fail. Pass keeps the child ready to admit below.
+export async function saveEntryTest(f: FormData) {
+  const me = await requireRole("principal", "owner", "accountant");
+  const supabase = await createClient();
+  const marks = Number(str(f, "test_marks")), total = Number(str(f, "test_total")) || 100;
+  if (!str(f, "child_name") || !str(f, "class_id")) return back("/principal/admissions#test", "Write the student name and choose the class.");
+  if (!Number.isFinite(marks) || marks < 0 || marks > total) return back("/principal/admissions#test", `Marks must be between 0 and ${total}.`);
+  const result = str(f, "test_result") === "fail" ? "fail" : "pass";
+  const { error } = await supabase.from("admissions").insert({
+    campus_id: me.campus_id, child_name: str(f, "child_name"), guardian_name: str(f, "guardian_name") || "Parent",
+    phone: str(f, "phone"), student_phone: str(f, "student_phone") || null,
+    applying_class_id: str(f, "class_id"), status: result === "pass" ? "offered" : "test",
+    test_marks: marks, test_total: total, test_result: result,
+    notes: `Entry test ${marks}/${total} - ${result === "pass" ? "Pass" : "Fail"}`,
+  });
+  back("/principal/admissions#test", error?.message ? `${error.message} (run SQL 20261231000003 if test marks columns are missing)` : undefined, "entry-test");
+}
+
+// Sample paper per class (Shahid supplies the papers; upload replaces the old one).
+export async function uploadEntryPaper(f: FormData) {
+  const me = await requireRole("principal", "owner", "accountant");
+  const supabase = await createClient();
+  const file = f.get("paper") as File | null;
+  if (!str(f, "class_id") || !file || file.size === 0) return back("/principal/admissions#test", "Choose the class and the sample paper file.");
+  const ext = (file.name.split(".").pop() || "pdf").toLowerCase().replace(/[^a-z0-9]/g, "") || "pdf";
+  const path = `${me.campus_id}/entry-test-${str(f, "class_id")}.${ext}`;
+  const up = await supabase.storage.from("photos").upload(path, file, { upsert: true, contentType: file.type || "application/pdf" });
+  if (up.error) return back("/principal/admissions#test", up.error.message);
+  const url = supabase.storage.from("photos").getPublicUrl(path).data.publicUrl;
+  const { error } = await supabase.from("entry_test_papers").upsert(
+    { campus_id: me.campus_id, class_id: str(f, "class_id"), title: str(f, "title") || file.name, file_url: url },
+    { onConflict: "campus_id,class_id" });
+  back("/principal/admissions#test", error?.message ? `${error.message} (run SQL 20261231000003 first)` : undefined, "paper");
 }
 
 // ---------- Notices ----------

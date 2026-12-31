@@ -322,3 +322,37 @@ export async function whatsappAbsentSimple(f: FormData) {
   await deliverQueued(supabase, 60, me.campus_id);
   redirect(`${secPath(f)}&report=1`);
 }
+
+// Edit one student record (same record from Admissions search and Classes & Sections).
+// Section change gives the next roll number in the new section; registration number stays.
+export async function editStudentRecord(f: FormData) {
+  await requireRole("principal", "owner", "accountant");
+  const supabase = await createClient();
+  const backTo = str(f, "back_to") || "/principal/classes";
+  const studentId = str(f, "student_id");
+  const { data: stu } = await supabase.from("students").select("id, family_id, section_id").eq("id", studentId).maybeSingle();
+  if (!stu) back(backTo, "Student not found.");
+  const toSection = str(f, "section_id") || stu!.section_id;
+  let roll: string | undefined;
+  if (toSection !== stu!.section_id) {
+    const { data } = await supabase.from("students").select("roll_no").eq("section_id", toSection).eq("status", "enrolled");
+    roll = String((data ?? []).reduce((t, r) => Math.max(t, Number(r.roll_no) || 0), 0) + 1);
+  }
+  const fatherPhone = str(f, "father_phone");
+  if (fatherPhone && !mobilePK(fatherPhone)) back(backTo, "Write the father WhatsApp number like 03001234567.");
+  const { error } = await supabase.from("students").update({
+    full_name: str(f, "full_name") || undefined,
+    father_name: str(f, "father_name") || null,
+    phone: str(f, "student_phone") || null,
+    date_of_birth: str(f, "date_of_birth") || null,
+    ...(str(f, "photo_url").startsWith("http") ? { photo_url: str(f, "photo_url") } : {}),
+    section_id: toSection,
+    ...(roll ? { roll_no: roll } : {}),
+  }).eq("id", studentId);
+  if (error) back(backTo, error.message);
+  if (fatherPhone) {
+    await supabase.from("families").update({ phone: fatherPhone, reminder_phone: fatherPhone }).eq("id", stu!.family_id);
+  }
+  revalidatePath("/principal/admissions");
+  back(backTo, undefined, "student-edited");
+}
