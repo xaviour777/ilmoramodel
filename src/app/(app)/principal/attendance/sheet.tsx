@@ -2,7 +2,7 @@ import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { shortDate, todayPK } from "@/lib/format";
 import { mobilePK } from "@/lib/messages";
-import { saveDayAttendance, whatsappAbsentDay } from "./actions";
+import { whatsappAbsentDay } from "./actions";
 
 // Monthly Attendance Sheet, exactly as approved:
 // Class -> Section -> Month -> Year. Roll, Reg No, Student, 1-31 P/A/L, totals, %.
@@ -59,6 +59,10 @@ export async function AttendanceSheet({ sp }: { sp: SheetSearch }) {
     return { p, a, l, pct: p + a + l ? Math.round((p / (p + a + l)) * 100) : null };
   };
   const absentKids = day ? kids.filter((k) => mark.get(`${k.id}|${day}`) === "absent") : [];
+  const { data: dayAtt } = day ? await supabase.from("attendance").select("section_id,status").eq("date", day) : { data: [] };
+  const { data: allKids } = await supabase.from("students").select("section_id").eq("status", "enrolled");
+  const strengthOf = new Map<string, number>(); for (const k of allKids ?? []) strengthOf.set(k.section_id, (strengthOf.get(k.section_id) ?? 0) + 1);
+  const dayMarks = dayAtt ?? [];
 
   let reportRows: { name: string; status: string }[] = [];
   if (sp.report && day && absentKids.length) {
@@ -83,7 +87,7 @@ export async function AttendanceSheet({ sp }: { sp: SheetSearch }) {
   return (
     <section className="card">
       <h2 className="h2">Attendance Sheet</h2>
-      <p className="muted text-[14px]">Choose class and section. Click any date number to mark or correct that day.</p>
+      <p className="muted text-[14px]">Choose class and section. Teachers mark attendance in their app. Click any date to view that day and send absent WhatsApp.</p>
       {sp.error && <div className="notice-err mt-2">{sp.error}</div>}
       {sp.saved === "day" && <div className="notice-ok mt-2">Attendance saved. Month totals are updated.</div>}
 
@@ -107,92 +111,28 @@ export async function AttendanceSheet({ sp }: { sp: SheetSearch }) {
         <button className="btn self-end" type="submit">Show sheet</button>
       </form>
 
+      {day && <div className="mt-4 rounded-2xl bg-[#F8FAFC] p-4"><h3 className="text-[17px] font-black">Admin submission report · {shortDate(day)}</h3><div className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{secs.map((sec) => { const sm = dayMarks.filter((m) => m.section_id === sec.id); const strength = strengthOf.get(sec.id) ?? 0; const submitted = strength > 0 && sm.length >= strength; const cn = cls.find((c) => c.id === sec.class_id)?.name ?? ""; return <div key={sec.id} className="rounded-xl bg-white p-3 text-[13px]"><b>{cn}-{sec.name}</b><br />Strength {strength} · Present {sm.filter((m) => m.status === "present" || m.status === "late").length} · Absent {sm.filter((m) => m.status === "absent").length}<br /><b style={{ color: submitted ? "#16A34A" : "#DC2626" }}>{submitted ? "Submitted" : "Not submitted"}</b></div>; })}</div></div>}
       {!chosenSec ? <p className="muted mt-3">No section in this class yet.</p> : (
         <>
           <div className="mt-4 flex flex-wrap items-center gap-2">
             <b className="text-[17px]">{chosenClass?.name}-{chosenSec.name} · {MONTHS[month - 1]} {year}</b>
             <span className="muted text-[13px]">Strength {kids.length}{chosenSec.profiles?.full_name ? ` · Teacher ${chosenSec.profiles.full_name}` : ""}</span>
             <span className="ml-auto flex flex-wrap gap-2">
-              <Link href={q({ month: today.slice(5, 7), year: today.slice(0, 4), day: today })} className="btn" style={{ background: "#16A34A" }}>Mark today attendance</Link>
-              <a href={`/print/attendance-sheet?section=${chosenSec.id}&month=${mm}&year=${year}`} target="_blank" rel="noreferrer" className="btn" style={{ background: "#2563EB" }}>Print attendance sheet</a>
+              <a href={`/print/attendance-sheet?section=${chosenSec.id}&month=${mm}&year=${year}`} target="_blank" rel="noreferrer" className="btn" style={{ background: "#2563EB" }}>Print this section</a>
+              <a href={`/print/attendance-sheet?class=${chosenClass?.id}&month=${mm}&year=${year}`} target="_blank" rel="noreferrer" className="btn" style={{ background: "#7C3AED" }}>Print this class</a>
+              <a href={`/print/attendance-sheet?all=1&month=${mm}&year=${year}`} target="_blank" rel="noreferrer" className="btn" style={{ background: "#DB2777" }}>Print all classes</a>
             </span>
           </div>
 
-          <div className="mt-3 overflow-x-auto">
-            <table className="w-full border-collapse text-[12px]">
-              <thead>
-                <tr className="bg-[#14213D] text-white">
-                  <th className="p-2 text-left">Roll</th><th className="p-2 text-left">Reg No</th><th className="p-2 text-left">Student</th>
-                  {dates.map((d) => {
-                    const sun = new Date(d + "T00:00:00Z").getUTCDay() === 0;
-                    return (
-                      <th key={d} className="p-0 text-center" style={{ background: d === day ? "#16A34A" : sun || holiday.has(d) ? "#475569" : undefined }}>
-                        <Link href={q({ day: d })} className="block px-1 py-2 font-black text-white" title={`${shortDate(d)} — click to mark/edit`}>
-                          {Number(d.slice(8))}
-                        </Link>
-                      </th>
-                    );
-                  })}
-                  <th className="p-2">P</th><th className="p-2">A</th><th className="p-2">L</th><th className="p-2">%</th>
-                </tr>
-              </thead>
-              <tbody>
-                {kids.map((k) => {
-                  const t = totals(k.id);
-                  return (
-                    <tr key={k.id} className="border-b border-[#E5E7EB]">
-                      <td className="p-2 font-bold">{k.roll_no ?? "—"}</td>
-                      <td className="p-2 whitespace-nowrap">{k.admission_no ?? "—"}</td>
-                      <td className="p-2 whitespace-nowrap"><b>{k.full_name}</b></td>
-                      {dates.map((d) => {
-                        const s = mark.get(`${k.id}|${d}`);
-                        const letter = s ? LETTER[s] : "";
-                        const sun = new Date(d + "T00:00:00Z").getUTCDay() === 0;
-                        return <td key={d} className="p-1 text-center font-black" style={{ color: letter ? COLOR[letter] : undefined, background: d === day ? "#ECFDF5" : sun || holiday.has(d) ? "#F1F5F9" : undefined }}>{letter || "—"}</td>;
-                      })}
-                      <td className="p-2 text-center font-black">{t.p}</td>
-                      <td className="p-2 text-center font-black">{t.a}</td>
-                      <td className="p-2 text-center font-black">{t.l}</td>
-                      <td className="p-2 text-center font-black">{t.pct == null ? "—" : `${t.pct}%`}</td>
-                    </tr>
-                  );
-                })}
-                {kids.length === 0 && <tr><td colSpan={dates.length + 7} className="muted p-3">No students in this section yet.</td></tr>}
-              </tbody>
-            </table>
-          </div>
           <p className="muted mt-2 text-[12px]">P = Present · A = Absent · L = Leave. Grey dates are Sundays/holidays. No phone number on this sheet or print.</p>
 
           {day && (
             <div className="mt-4 rounded-2xl border-2 border-[#BBF7D0] bg-[#F0FDF4] p-4">
               <h3 className="text-[18px] font-black">
-                {day === today ? "Mark today" : "Mark / correct this day"} — {shortDate(day)} · {chosenClass?.name}-{chosenSec.name}
+                Attendance report — {shortDate(day)} · {chosenClass?.name}-{chosenSec.name}
               </h3>
-              {day > today ? <p className="muted text-[14px]">This date is in the future. Attendance cannot be marked yet.</p> : (
+              {day > today ? <p className="muted text-[14px]">This date is in the future. No attendance yet.</p> : (
                 <>
-                  <form action={saveDayAttendance}>
-                    <input type="hidden" name="class_id" value={chosenClass?.id} />
-                    <input type="hidden" name="section_id" value={chosenSec.id} />
-                    <input type="hidden" name="date" value={day} />
-                    <div className="mt-2 flex flex-col">
-                      {kids.map((k) => (
-                        <div key={k.id} className="flex flex-wrap items-center gap-2 border-b border-[#DCFCE7] py-2">
-                          <span className="w-10 text-[13px] font-bold text-[#64748B]">{k.roll_no ?? "—"}</span>
-                          <span className="w-24 text-[13px] text-[#64748B]">{k.admission_no ?? "—"}</span>
-                          <b className="min-w-[140px] flex-1 text-[15px]">{k.full_name}</b>
-                          <input type="hidden" name="student_id" value={k.id} />
-                          <select name={`status_${k.id}`} defaultValue={mark.get(`${k.id}|${day}`) ?? "present"} className="input w-auto font-bold" aria-label={`Attendance for ${k.full_name} on ${day}`}>
-                            <option value="present">P · Present</option>
-                            <option value="absent">A · Absent</option>
-                            <option value="leave">L · Leave</option>
-                            <option value="late">Late</option>
-                            <option value="">— Not marked</option>
-                          </select>
-                        </div>
-                      ))}
-                    </div>
-                    {kids.length > 0 && <button className="btn mt-3" type="submit">Save {shortDate(day)} attendance</button>}
-                  </form>
                   <form action={whatsappAbsentDay} className="mt-3">
                     <input type="hidden" name="class_id" value={chosenClass?.id} />
                     <input type="hidden" name="section_id" value={chosenSec.id} />

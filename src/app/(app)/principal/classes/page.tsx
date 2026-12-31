@@ -16,7 +16,7 @@ import { addNewSubjectToSection } from "./actions";
 import { WeekGrid } from "@/components/week-grid";
 import { liveWeek, weekdayOf } from "@/lib/timetable";
 
-type Search = { report?: string; sec?: string; lvm?: string; ws?: string; sf?: string; kind?: string; class?: string; f?: string; lv?: string; batch?: string; all?: string; q?: string; from?: string; sort?: string; tab?: string; profile?: string; section?: string; view?: string; teacher?: string; day?: string; saved?: string; error?: string };
+type Search = { report?: string; sec?: string; lvm?: string; ws?: string; sf?: string; kind?: string; class?: string; f?: string; lv?: string; batch?: string; all?: string; q?: string; from?: string; sort?: string; tab?: string; profile?: string; section?: string; view?: string; teacher?: string; day?: string; date?: string; saved?: string; error?: string };
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 export default async function ClassesPage({ searchParams }: { searchParams: Promise<Search> }) {
@@ -35,7 +35,7 @@ export default async function ClassesPage({ searchParams }: { searchParams: Prom
       {tab !== "sections" && <ClassesTabs current={tab} />}
       {sp.error && <div className="notice-bad">{sp.error}</div>}
       {sp.saved && <div className="notice-ok">{savedText(sp.saved)}</div>}
-      {tab === "sections" && <SimpleClasses classId={sp.class} secId={sp.sec} report={sp.report === "1"} />}
+      {tab === "sections" && <SimpleClasses classId={sp.class} secId={sp.sec} report={sp.report === "1"} date={sp.date} />}
       {tab === "rooms" && <RoomsMode sort={sp.sort} />}
       {tab === "classes" && <ClassesOverview classId={sp.class} level={sp.lv} />}
       {tab === "promote" && <PromotionTab sectionId={sp.section} batch={sp.batch} all={sp.all === "1"} />}

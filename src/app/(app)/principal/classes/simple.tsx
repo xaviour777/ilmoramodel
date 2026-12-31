@@ -2,7 +2,7 @@ import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { todayPK } from "@/lib/format";
 import { mobilePK } from "@/lib/messages";
-import { addStudentSimple, moveStudentSimple, removeStudentSimple, saveAttendanceSimple, whatsappAbsentSimple } from "./actions";
+import { addStudentSimple, moveStudentSimple, removeStudentSimple, whatsappAbsentSimple } from "./actions";
 
 // Simple Classes flow, exactly as approved:
 // Choose class -> sections (strength, present, absent) -> students of one section.
@@ -13,9 +13,9 @@ type Stu = { id: string; full_name: string; father_name: string | null; roll_no:
 
 const COLORS = ["#2563EB", "#7C3AED", "#16A34A", "#F59E0B", "#DB2777", "#0891B2"];
 
-export async function SimpleClasses({ classId, secId, report }: { classId?: string; secId?: string; report?: boolean }) {
+export async function SimpleClasses({ classId, secId, report, date }: { classId?: string; secId?: string; report?: boolean; date?: string }) {
   const supabase = await createClient();
-  const today = todayPK();
+  const today = date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : todayPK(); const dateLabel = new Date(today + "T00:00:00Z").toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
   const [{ data: classes }, { data: sections }, { data: staff }] = await Promise.all([
     supabase.from("classes").select("id, name, program, sort").order("sort").order("name"),
     supabase.from("sections").select("id, name, class_id, class_teacher_id"),
@@ -106,8 +106,8 @@ export async function SimpleClasses({ classId, secId, report }: { classId?: stri
         </section>
 
         <section className="card">
-          <h3 className="h2">Students</h3>
-          <form action={saveAttendanceSimple}>
+          <h3 className="h2">Students</h3><p className="text-[15px] font-black">Attendance date: {dateLabel} · Present {present(chosenSec.id)} · Absent {absent(chosenSec.id)}</p><form method="get" action="/principal/classes" className="mt-2 flex items-end gap-2"><input type="hidden" name="class" value={secClass.id}/><input type="hidden" name="sec" value={chosenSec.id}/><label className="field">Attendance date<input type="date" name="date" defaultValue={today} className="input font-bold"/></label><button className="btn">Show date</button></form>
+          <div>
             <input type="hidden" name="class_id" value={secClass.id} /><input type="hidden" name="section_id" value={chosenSec.id} />
             <div className="flex flex-col">
               {kids.length > 0 && (
@@ -125,17 +125,12 @@ export async function SimpleClasses({ classId, secId, report }: { classId?: stri
                   <b className="min-w-[140px] flex-1 text-[15px]">{s.full_name}</b>
                   <span className="min-w-[120px] text-[14px]">{s.father_name ?? "—"}</span>
                   <span className="min-w-[120px] text-[14px]">{phoneOf.get(s.family_id) ?? "No phone"}</span>
-                  <input type="hidden" name="student_id" value={s.id} />
-                  <select name={`status_${s.id}`} defaultValue={attOf.get(s.id) ?? "present"} className="input w-auto font-bold" aria-label={`Attendance for ${s.full_name}`}>
-                    <option value="present">P · Present</option><option value="absent">A · Absent</option>
-                    <option value="leave">L · Leave</option><option value="late">Late</option>
-                  </select>
+                  <b className="text-[14px]">{attOf.get(s.id) ? attOf.get(s.id) : "Not marked"}</b>
                 </div>
               ))}
               {kids.length === 0 && <p className="muted">No students in this section yet. Add the first one below.</p>}
             </div>
-            {kids.length > 0 && <button className="btn mt-3" type="submit">Save attendance</button>}
-          </form>
+          </div>
           <div className="mt-4 flex flex-col gap-2">
             {kids.map((s) => (
               <div key={s.id} className="flex flex-wrap items-center gap-2 text-[13px]">

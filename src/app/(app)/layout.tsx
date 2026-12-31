@@ -42,6 +42,7 @@ const NAV: Record<Role, NavItem[]> = {
   accountant: [
     { href: "/accounts", label: "Fee desk", icon: "coin", also: ["/accounts/setup", "/principal/staff/salaries"] },
     { href: "/accounts/bulk-entry", label: "Bulk fee entry", icon: "coin" },
+    { href: "/accounts/attendance", label: "Attendance entry", icon: "check" },
     { href: "/accounts/messages", label: "Messages", icon: "chat", also: ["/whatsapp"] },
     { href: "/principal/admissions", label: "Admissions", icon: "door" },
     { href: "/principal/reports", label: "Reports", icon: "star" },
