@@ -13,9 +13,9 @@ type Stu = { id: string; full_name: string; father_name: string | null; roll_no:
 
 const COLORS = ["#2563EB", "#7C3AED", "#16A34A", "#F59E0B", "#DB2777", "#0891B2"];
 
-export async function SimpleClasses({ classId, secId, report }: { classId?: string; secId?: string; report?: boolean }) {
+export async function SimpleClasses({ classId, secId, report, date }: { classId?: string; secId?: string; report?: boolean; date?: string }) {
   const supabase = await createClient();
-  const today = todayPK();
+  const today = date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : todayPK(); const dateLabel = new Date(today + "T00:00:00Z").toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
   const [{ data: classes }, { data: sections }, { data: staff }] = await Promise.all([
     supabase.from("classes").select("id, name, program, sort").order("sort").order("name"),
     supabase.from("sections").select("id, name, class_id, class_teacher_id"),
@@ -106,7 +106,7 @@ export async function SimpleClasses({ classId, secId, report }: { classId?: stri
         </section>
 
         <section className="card">
-          <h3 className="h2">Students</h3>
+          <h3 className="h2">Students</h3><p className="text-[15px] font-black">Attendance date: {dateLabel} · Present {present(chosenSec.id)} · Absent {absent(chosenSec.id)}</p><form method="get" action="/principal/classes" className="mt-2 flex items-end gap-2"><input type="hidden" name="class" value={secClass.id}/><input type="hidden" name="sec" value={chosenSec.id}/><label className="field">Attendance date<input type="date" name="date" defaultValue={today} className="input font-bold"/></label><button className="btn">Show date</button></form>
           <div>
             <input type="hidden" name="class_id" value={secClass.id} /><input type="hidden" name="section_id" value={chosenSec.id} />
             <div className="flex flex-col">
