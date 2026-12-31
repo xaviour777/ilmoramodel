@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { GetStarted } from "@/components/school-setup";
-import { FeesTabs } from "@/components/fees-tabs";
+import { FeeFlowNav, FeeMoreLinks } from "@/components/fee-flow-nav";
 import { PageHead } from "@/components/ilm";
 import { AcademicsTop } from "@/components/academics-top";
 import { FeesOverview } from "./overview";
@@ -20,18 +20,19 @@ import { LiveSearch } from "@/components/live-search";
 import { loadMessagingConfig, readyChannels } from "@/lib/deliver";
 
 // The school takes fees only in cash or through JazzCash and Easypaisa.
-const MODES = [["cash", "Cash"], ["jazzcash", "JazzCash"], ["easypaisa", "Easypaisa"]];
-const MODE_LABEL: Record<string, string> = { cash: "Cash", jazzcash: "JazzCash", easypaisa: "Easypaisa", cheque: "Cheque", bank_deposit: "Bank deposit", onebill: "1Bill", raast: "Raast", card: "Card" };
+const MODES = [["cash", "Cash"], ["jazzcash", "JazzCash"], ["easypaisa", "Easypaisa"], ["bank_deposit", "Bank"]];
+const MODE_LABEL: Record<string, string> = { cash: "Cash", jazzcash: "JazzCash", easypaisa: "Easypaisa", bank_deposit: "Bank", cheque: "Cheque", bank_deposit: "Bank deposit", onebill: "1Bill", raast: "Raast", card: "Card" };
 
 // Find a family by parent name or phone, or by a child's name, roll no or B-form.
 async function searchFamilies(supabase: Awaited<ReturnType<typeof createClient>>, q: string) {
   const t = q.replace(/[%,()*]/g, "").trim();
   // one letter: names that start with it; more: anywhere in the name
   const like = t.length === 1 ? `${t}%` : `%${t}%`;
-  const [{ data: fams, error: e1 }, { data: kids, error: e2 }] = await Promise.all([
+  const [{ data: fams, error: e1 }, { data: kids, error: e2 }, { data: challans }] = await Promise.all([
     supabase.from("families").select("id, name, phone").or(["name", "phone", "reminder_phone"].map((c) => `${c}.ilike.${like}`).join(",")).order("name").limit(8),
     supabase.from("students").select("family_id, full_name, roll_no, sections(name, classes(name)), families(id, name, phone)")
-      .or(["full_name", "father_name", "roll_no", "b_form"].map((c) => `${c}.ilike.${like}`).join(",")).eq("status", "enrolled").order("full_name").limit(15),
+      .or(["full_name", "father_name", "roll_no", "b_form", "admission_no"].map((c) => `${c}.ilike.${like}`).join(",")).eq("status", "enrolled").order("full_name").limit(15),
+    supabase.from("invoices").select("family_id, challan_no, families(id, name, phone)").ilike("challan_no", like).limit(8),
   ]);
   type Kid = { family_id: string; full_name: string; roll_no: string | null; sections: { name: string; classes: { name: string } } | null; families: { id: string; name: string; phone: string } | null };
   const out = new Map<string, { id: string; name: string; phone: string; kids?: string }>();
@@ -41,6 +42,11 @@ async function searchFamilies(supabase: Awaited<ReturnType<typeof createClient>>
     const label = `${k.full_name}${k.sections ? ` · ${k.sections.classes.name}-${k.sections.name}` : ""}`;
     const cur = out.get(k.families.id) ?? { ...k.families };
     out.set(k.families.id, { ...cur, kids: cur.kids ? `${cur.kids}, ${label}` : label });
+  }
+  for (const c of (challans ?? []) as unknown as { challan_no: string; families: { id: string; name: string; phone: string } | null }[]) {
+    if (!c.families) continue;
+    const cur = out.get(c.families.id) ?? { ...c.families };
+    out.set(c.families.id, { ...cur, kids: cur.kids ? `${cur.kids} · Challan ${c.challan_no}` : `Challan ${c.challan_no}` });
   }
   return { data: [...out.values()].slice(0, 12), error: e1?.message ?? e2?.message };
 }
@@ -58,7 +64,7 @@ export default async function FeeDesk({ searchParams }: { searchParams: Promise<
         <Link href="/accounts/setup" className="btn inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl px-5 text-[16px] font-extrabold">Make challans</Link>
       </PageHead>
       <AcademicsTop current="fee" />
-      <FeesTabs current="overview" salaries={me.role === "accountant"} />
+      <FeeFlowNav current="report" /><FeeMoreLinks />
       <FeesOverview />
     </>
   );
@@ -132,7 +138,12 @@ export default async function FeeDesk({ searchParams }: { searchParams: Promise<
           {canSend && <AutoSend waiting={waiting ?? 0} />}
         </div>
       </div>
-      <FeesTabs current="desk" salaries={me.role === "accountant"} />
+      <FeeFlowNav current="submit" /><FeeMoreLinks />
+      <section className="grid gap-3 md:grid-cols-3">
+        <div className="rounded-2xl border border-[#E2E8F0] bg-white p-4 shadow-sm"><div className="text-[12px] font-black uppercase text-[#64748B]">Today collected</div><div className="text-[26px] font-black text-[#16A34A]">{rupees(total)}</div></div>
+        <div className="rounded-2xl border border-[#E2E8F0] bg-white p-4 shadow-sm"><div className="text-[12px] font-black uppercase text-[#64748B]">Still due</div><div className="text-[26px] font-black text-[#DC2626]">{owedFamilies} families · {rupees(owedTotal)}</div></div>
+        <div className="rounded-2xl border border-[#E2E8F0] bg-white p-4 shadow-sm"><div className="text-[12px] font-black uppercase text-[#64748B]">Messages waiting</div><div className="text-[26px] font-black text-[#14213D]">{waiting ?? 0}</div></div>
+      </section>
       {me.role === "accountant" && <GetStarted role="accountant" />}
       {/* Prinqo AI: today tasks first, then the money report, from the real numbers above. */}
       <section className="card bg-white rounded-2xl border border-[#E2E8F0] border-t-4 border-t-[#DB2777] shadow-sm">
@@ -178,7 +189,7 @@ export default async function FeeDesk({ searchParams }: { searchParams: Promise<
       <div className="flex flex-col gap-5 xl:flex-row xl:items-start">
         <section className="card bg-white rounded-2xl border border-[#E2E8F0] border-t-4 border-t-[#2563EB] shadow-sm flex-[2]">
           <div data-guide="a-find">
-            <LiveSearch label="Find a child or family" placeholder="Type a name: child, father, roll no, B-form or phone" keep={{ view: "desk" }} />
+            <LiveSearch label="Submit Fee — find student" placeholder="Student name, registration no, challan no, father or phone" keep={{ view: "desk" }} />
           </div>
           {!famId && (results.data ?? []).map((r) => (
             <Link key={r.id} href={`/accounts?view=desk&family=${r.id}`} className="row-box bg-white rounded-2xl border border-[#E2E8F0] shadow-sm hover:border-[var(--blue-ring)]"><span className="flex-1"><b>{r.name}</b>{r.kids && <span className="muted block text-[15px]">{r.kids}</span>}</span><span className="muted">{r.phone}</span></Link>
@@ -252,9 +263,9 @@ export default async function FeeDesk({ searchParams }: { searchParams: Promise<
                 <DeskAmount due={Math.max(0, Math.round((balance + previewTotal) / 100))} canDiscount={!!invoice || preview.length > 0} />
                 <div className="grid gap-3 md:grid-cols-2">
                   <label className="field text-[15px] font-extrabold text-[#14213D]">Receipt no.<input className="input min-h-[48px] w-full rounded-xl border-2 border-[#CBD5E1] bg-white px-3 text-[16px] font-semibold text-[#14213D]" name="receipt_no" placeholder="Made by itself if empty" /></label>
-                  <label className="field text-[15px] font-extrabold text-[#14213D]">Reference<input className="input min-h-[48px] w-full rounded-xl border-2 border-[#CBD5E1] bg-white px-3 text-[16px] font-semibold text-[#14213D]" name="reference" placeholder="JazzCash or Easypaisa transaction ID" /></label>
+                  <label className="field text-[15px] font-extrabold text-[#14213D]">Reference<input className="input min-h-[48px] w-full rounded-xl border-2 border-[#CBD5E1] bg-white px-3 text-[16px] font-semibold text-[#14213D]" name="reference" placeholder="JazzCash, Easypaisa or Bank transaction ID" /></label>
                 </div>
-                <button className="btn inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl px-5 text-[16px] font-extrabold self-start" type="submit">Save payment</button>
+                <button className="btn inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl px-5 text-[16px] font-extrabold self-start" type="submit">Submit Fee + Print Receipt</button>
                 <p className="rounded-[14px] border border-[#c9e6f8] bg-[#eef6fd] p-3 text-[12.5px] font-semibold text-[#174a66]">Rule: a saved payment cannot be edited. If there is a mistake, a reversal entry is made and the old record stays. Pressing Save twice still saves only one payment.</p>
               </form>
               {rec && (
