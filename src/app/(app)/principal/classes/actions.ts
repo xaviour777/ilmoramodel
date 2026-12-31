@@ -317,7 +317,7 @@ export async function saveAttendanceSimple(f: FormData) {
   const ids = f.getAll("student_id").map(String).filter(Boolean);
   const rows = ids.map((id) => ({
     campus_id: me.campus_id, section_id: sectionId, student_id: id, date,
-    status: str(f, "status_" + id) === "absent" ? "absent" : "present",
+    status: ["absent", "leave", "late"].includes(str(f, "status_" + id)) ? str(f, "status_" + id) : "present",
     marked_by: me.id, marked_at: new Date().toISOString(),
   }));
   const { error } = rows.length ? await supabase.from("attendance").upsert(rows, { onConflict: "student_id,date" }) : { error: null };
