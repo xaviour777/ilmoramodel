@@ -195,7 +195,10 @@ export async function sendDateSheet(f: FormData) {
   });
   if (q.error) back(flowBack(f), q.error);
   const d = await deliverQueued(supabase);
-  back(flowBack(f), undefined, `sent-${q.queued}-${q.skipped}-${d.sent}`);
+  if (q.queued > 0 && !d.channels.includes("whatsapp")) {
+    back(flowBack(f), "WhatsApp is not set up yet, so nothing was sent. The messages are queued, not sent. Connect WhatsApp (Meta Business API) in Settings, then send again.");
+  }
+  back(flowBack(f), undefined, `sent-${q.queued}-${q.skipped}-${d.sent}-${d.failed}-${d.left}`);
 }
 
 // Teachers whose marks are not all in get a reminder in their app.
@@ -299,7 +302,10 @@ export async function sendResults(f: FormData) {
   });
   if (q.error) back(flowBack(f), q.error);
   const d = await deliverQueued(supabase);
-  back(flowBack(f), undefined, `sent-${q.queued}-${q.skipped}-${d.sent}`);
+  if (q.queued > 0 && !d.channels.includes("whatsapp")) {
+    back(flowBack(f), "WhatsApp is not set up yet, so nothing was sent. The messages are queued, not sent. Connect WhatsApp (Meta Business API) in Settings, then send again.");
+  }
+  back(flowBack(f), undefined, `sent-${q.queued}-${q.skipped}-${d.sent}-${d.failed}-${d.left}`);
 }
 
 // Test Schedule, Add a test: makes a normal class test or monthly test for
@@ -514,7 +520,21 @@ export async function copyDateSheet(f: FormData) {
   if (!target || !source) return back(to, "That section was not found. Nothing was copied.");
   const papers = await allPapers(supabase, examId);
   if (!papers) return back(to, MIGRATION_HINT);
-  const sourcePapers = effectivePapers(papers, sourceId, source.class_id);
+  let sourcePapers = effectivePapers(papers, sourceId, source.class_id);
+  if (!sourcePapers.length) {
+    // The source section may have its sheet under another exam of the
+    // same term (for example a custom test). Copy that sheet instead of
+    // saying the section has none.
+    const { data: thisExam } = await supabase.from("exams").select("term_id").eq("id", examId).maybeSingle();
+    if (thisExam) {
+      const { data: termExams } = await supabase.from("exams").select("id").eq("term_id", thisExam.term_id).neq("id", examId);
+      for (const other of termExams ?? []) {
+        const otherPapers = await allPapers(supabase, other.id);
+        const found = otherPapers ? effectivePapers(otherPapers, sourceId, source.class_id) : [];
+        if (found.length) { sourcePapers = found; break; }
+      }
+    }
+  }
   if (!sourcePapers.length) return back(to, "That section has no date sheet yet. Make it first, or pick another section.");
   const { error: delError } = await supabase.from("exam_papers")
     .delete().eq("exam_id", examId).eq("section_id", sectionId);
@@ -578,6 +598,7 @@ export async function setSectionDateSheetPublished(f: FormData) {
   if (publish) {
     await supabase.from("exams").update({ status: "date_sheet" }).eq("id", examId).eq("status", "draft");
   }
+  revalidatePath("/parent/exams"); revalidatePath("/student/exams"); revalidatePath("/teacher");
   back(to, undefined, publish ? "date-published" : "date-unpublished");
 }
 
@@ -621,12 +642,50 @@ async function saveSmoothSheet(f: FormData): Promise<SmoothSaved | { error: stri
     seen.add(key);
   }
 
-  const [{ data: term }, { data: classRow }, { data: classSections }] = await Promise.all([
-    supabase.from("terms").select("id, name").eq("id", termId).maybeSingle(),
+  const customNameRaw = str(f, "exam_name");
+  const customYear = Number(str(f, "exam_year")) || 0;
+  const [{ data: termRow }, { data: classRow }, { data: classSections }] = await Promise.all([
+    supabase.from("terms").select("id, name, starts_on, session_id").eq("id", termId).maybeSingle(),
     supabase.from("classes").select("id, name").eq("id", classId).maybeSingle(),
     supabase.from("sections").select("id, name").eq("class_id", classId).order("name"),
   ]);
-  if (!term || !classRow) return fail("That exam term or class was not found. Nothing was saved.");
+  if (!termRow || !classRow) return fail("That exam term or class was not found. Nothing was saved.");
+  let term = termRow;
+  // Custom test for another year (2028, 2029...): make that school year
+  // and its three terms if they do not exist yet, then use the same term
+  // name there. The current session is never changed.
+  const termYear = Number(String(term.starts_on).slice(0, 4));
+  if (customNameRaw && customYear && customYear !== termYear) {
+    let { data: session } = await supabase.from("academic_sessions").select("id")
+      .eq("campus_id", me.campus_id).eq("starts_on", `${customYear}-01-01`).maybeSingle();
+    if (!session) {
+      const made = await supabase.from("academic_sessions").insert({
+        campus_id: me.campus_id, name: String(customYear),
+        starts_on: `${customYear}-01-01`, ends_on: `${customYear}-12-31`, is_current: false,
+      }).select("id").single();
+      if (made.error || !made.data) return fail(`School year ${customYear} could not be made: ${made.error?.message ?? "unknown error"}. Nothing was saved.`);
+      session = made.data;
+    }
+    const { data: yearTerms } = await supabase.from("terms").select("id, name, starts_on").eq("session_id", session.id).order("sort");
+    let yearTerm = (yearTerms ?? []).find((t) => t.name.trim().toLowerCase() === term.name.trim().toLowerCase()) ?? (yearTerms ?? [])[0];
+    if (!yearTerm) {
+      const defs = [
+        { name: "First term", starts_on: `${customYear}-01-01`, ends_on: `${customYear}-04-30`, sort: 1 },
+        { name: "Second term", starts_on: `${customYear}-05-01`, ends_on: `${customYear}-09-30`, sort: 2 },
+        { name: "Final term", starts_on: `${customYear}-10-01`, ends_on: `${customYear}-12-31`, sort: 3 },
+      ];
+      const madeTerms = await supabase.from("terms")
+        .insert(defs.map((d) => ({ ...d, campus_id: me.campus_id, session_id: session!.id })))
+        .select("id, name, starts_on");
+      if (madeTerms.error || !madeTerms.data?.length) return fail(`Terms for ${customYear} could not be made: ${madeTerms.error?.message ?? "unknown error"}. Nothing was saved.`);
+      yearTerm = madeTerms.data.find((t) => t.name === term.name) ?? madeTerms.data[0];
+    }
+    term = { ...term, id: yearTerm.id, name: yearTerm.name, starts_on: yearTerm.starts_on };
+  }
+  const examYear = customYear || Number(String(term.starts_on).slice(0, 4));
+  const customName = customNameRaw
+    ? (new RegExp(`\\b${examYear}\\b`).test(customNameRaw) ? customNameRaw : `${customNameRaw} ${examYear}`)
+    : "";
   const sections = classSections ?? [];
   if (!sections.length) return fail(`${classRow.name} has no sections yet. Add a section on Classes first. Nothing was saved.`);
   const targetSections = sectionId === "all" ? sections : sections.filter((s) => s.id === sectionId);
@@ -649,14 +708,19 @@ async function saveSmoothSheet(f: FormData): Promise<SmoothSaved | { error: stri
   // Exam for this term: the one already holding this class sheet, else
   // the term exam that exists, else make it now. Never a second exam
   // when one is already there, so Nursery marks stay where they are.
-  let examId = str(f, "exam_id");
+  let examId = customName ? "" : str(f, "exam_id");
   if (examId) {
     const { data: given } = await supabase.from("exams").select("id, term_id").eq("id", examId).maybeSingle();
-    if (!given || given.term_id !== termId) examId = "";
+    if (!given || given.term_id !== term.id) examId = "";
   }
-  if (!examId) {
+  if (!examId && customName) {
+    const { data: have } = await supabase.from("exams").select("id")
+      .eq("term_id", term.id).ilike("name", customName).maybeSingle();
+    examId = have?.id ?? "";
+  }
+  if (!examId && !customName) {
     const { data: termExams } = await supabase.from("exams")
-      .select("id, starts_on").eq("term_id", termId)
+      .select("id, starts_on").eq("term_id", term.id)
       .order("starts_on", { ascending: false, nullsFirst: false });
     const candidates = (termExams ?? []).map((e) => e.id);
     if (candidates.length) {
@@ -668,7 +732,9 @@ async function saveSmoothSheet(f: FormData): Promise<SmoothSaved | { error: stri
   if (!examId) {
     const { data: scales } = await supabase.from("grading_scales").select("id").limit(1);
     const { data: made, error } = await supabase.from("exams").insert({
-      campus_id: me.campus_id, term_id: termId, name: `${term.name} Exam`, kind: "term",
+      campus_id: me.campus_id, term_id: term.id,
+      name: customName || `${term.name} Exam ${examYear}`,
+      kind: customName ? (/test/i.test(customName) ? "class_test" : "other") : "term",
       status: "draft", total_marks: 30, weight_percent: 50,
       grading_scale_id: scales?.[0]?.id ?? null,
       starts_on: rows.map((r) => r.date).sort()[0],
@@ -757,8 +823,10 @@ export async function saveSmoothDateSheet(f: FormData) {
   back(`${saved.backTo}&exam=${saved.examId}`, undefined, "sheet");
 }
 
-// WhatsApp parents: save, publish this sheet, then send to these parents
-// only (this section, or every section of this class when all same).
+// WhatsApp parents: save and publish this sheet, then show the confirm
+// screen (how many parents, message preview, WhatsApp setup). Nothing is
+// sent until Send is tapped there, so a click never looks like nothing
+// happened and never sends without the office seeing the count first.
 export async function saveAndSendDateSheet(f: FormData) {
   await requireRole("principal", "owner");
   const saved = await saveSmoothSheet(f);
@@ -769,12 +837,8 @@ export async function saveAndSendDateSheet(f: FormData) {
     .eq("exam_id", saved.examId).in("section_id", saved.targetSectionIds);
   if (error) back(saved.backTo, /date_sheet_published|column|schema cache/i.test(error.message) ? MIGRATION_HINT : error.message);
   await supabase.from("exams").update({ status: "date_sheet" }).eq("id", saved.examId).eq("status", "draft");
-  const send = new FormData();
-  send.set("exam_id", saved.examId);
-  send.set("class_id", saved.classId);
-  if (saved.sectionId !== "all") send.set("section_id", saved.sectionId);
-  send.set("back_to", `${saved.backTo}&exam=${saved.examId}`);
-  await sendDateSheet(send);
+  revalidatePath("/parent/exams"); revalidatePath("/student/exams"); revalidatePath("/teacher");
+  back(`${saved.backTo}&exam=${saved.examId}&wa=confirm`, undefined, "wa-confirm");
 }
 
 // ---------- Import marks from a CSV / pasted list ----------

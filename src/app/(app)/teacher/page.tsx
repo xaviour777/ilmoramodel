@@ -9,6 +9,7 @@ import { shortDate, time, todayPK } from "@/lib/format";
 import { saveAttendance } from "./actions";
 import Link from "next/link";
 import { myTimetableAsk, TimetableAsk } from "@/components/timetable-ask";
+import { effectivePapers } from "@/lib/section-exam";
 
 type Search = { section?: string; date?: string; saved?: string; error?: string; alerts?: string };
 
@@ -41,6 +42,30 @@ export default async function TeacherAttendance({ searchParams }: { searchParams
   ]);
 
   const ask = await myTimetableAsk(supabase, me.id);
+  // Published date sheets for my sections, so a sheet the office puts
+  // out shows in the teacher app at once (same rule as parents).
+  const mySectionIds = sections.map((x) => x.id);
+  const myClassIds = [...new Set(sections.map((x) => x.classId))];
+  const [sheetPapersRes, sheetPublishRes] = await Promise.all([
+    myClassIds.length
+      ? supabase.from("exam_papers").select("exam_id, class_id, section_id, subject_id, paper_date, starts_at, syllabus, subjects(name), exams(name, status)")
+          .in("class_id", myClassIds).gte("paper_date", todayPK()).order("paper_date")
+      : Promise.resolve({ data: [], error: null }),
+    mySectionIds.length
+      ? supabase.from("exam_sections").select("exam_id, section_id, date_sheet_published_at").in("section_id", mySectionIds)
+      : Promise.resolve({ data: [], error: null }),
+  ]);
+  type SheetPaper = { exam_id: string; class_id: string; section_id: string | null; subject_id: string; paper_date: string; starts_at: string | null; syllabus: string | null; subjects: { name: string }; exams: { name: string; status: string } };
+  const sheetPapers = (sheetPapersRes.error ? [] : (sheetPapersRes.data ?? [])) as unknown as SheetPaper[];
+  const sheetPublished = new Set(((sheetPublishRes.error ? [] : sheetPublishRes.data ?? []) as { exam_id: string; section_id: string; date_sheet_published_at: string | null }[])
+    .filter((r) => r.date_sheet_published_at).map((r) => `${r.exam_id}:${r.section_id}`));
+  const mySheets = sections.flatMap((sec) =>
+    [...new Set(sheetPapers.map((x) => x.exam_id))].flatMap((examId) =>
+      effectivePapers(sheetPapers.filter((x) => x.exam_id === examId), sec.id, sec.classId)
+        .filter((x) => sheetPublished.has(`${examId}:${sec.id}`) || (sheetPublishRes.error && x.exams.status !== "draft"))
+        .map((x) => ({ ...x, sectionLabel: sec.label })),
+    ),
+  ).sort((a, b) => a.paper_date.localeCompare(b.paper_date)).slice(0, 12);
   const { data: subFor } = await supabase.from("substitutions")
     .select("id, absent_teacher_id, timetable_slots(periods(name, starts_at, sort), subjects(name), sections(name, classes(name)))")
     .eq("substitute_id", me.id).eq("date", date);
@@ -105,6 +130,20 @@ export default async function TeacherAttendance({ searchParams }: { searchParams
           </div>
         </div>
       </section>
+
+      {mySheets.length > 0 && (
+        <section className="rounded-[18px] border-2 border-[#7C3AED] bg-[#F5F3FF] p-4">
+          <h2 className="text-[20px] font-black">Date sheet — my classes</h2>
+          <div className="mt-2 flex flex-col gap-1.5">
+            {mySheets.map((x, i) => (
+              <div key={i} className="flex flex-wrap justify-between gap-2 rounded-xl bg-white px-3 py-2 text-[15px] font-bold">
+                <span>{x.sectionLabel} · {x.exams.name}</span>
+                <span>{shortDate(x.paper_date)} · {x.subjects.name}{x.syllabus ? ` · Syllabus: ${x.syllabus}` : ""}</span>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       <AttendanceTabs current="mark" />
       {me.role === "teacher" && <GetStarted role="teacher" />}
