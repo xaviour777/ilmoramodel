@@ -59,6 +59,10 @@ export async function AttendanceSheet({ sp }: { sp: SheetSearch }) {
     return { p, a, l, pct: p + a + l ? Math.round((p / (p + a + l)) * 100) : null };
   };
   const absentKids = day ? kids.filter((k) => mark.get(`${k.id}|${day}`) === "absent") : [];
+  const { data: dayAtt } = day ? await supabase.from("attendance").select("section_id,status").eq("date", day) : { data: [] };
+  const { data: allKids } = await supabase.from("students").select("section_id").eq("status", "enrolled");
+  const strengthOf = new Map<string, number>(); for (const k of allKids ?? []) strengthOf.set(k.section_id, (strengthOf.get(k.section_id) ?? 0) + 1);
+  const dayMarks = dayAtt ?? [];
 
   let reportRows: { name: string; status: string }[] = [];
   if (sp.report && day && absentKids.length) {
@@ -107,6 +111,7 @@ export async function AttendanceSheet({ sp }: { sp: SheetSearch }) {
         <button className="btn self-end" type="submit">Show sheet</button>
       </form>
 
+      {day && <div className="mt-4 rounded-2xl bg-[#F8FAFC] p-4"><h3 className="text-[17px] font-black">Admin submission report · {shortDate(day)}</h3><div className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{secs.map((sec) => { const sm = dayMarks.filter((m) => m.section_id === sec.id); const strength = strengthOf.get(sec.id) ?? 0; const submitted = strength > 0 && sm.length >= strength; const cn = cls.find((c) => c.id === sec.class_id)?.name ?? ""; return <div key={sec.id} className="rounded-xl bg-white p-3 text-[13px]"><b>{cn}-{sec.name}</b><br />Strength {strength} · Present {sm.filter((m) => m.status === "present" || m.status === "late").length} · Absent {sm.filter((m) => m.status === "absent").length}<br /><b style={{ color: submitted ? "#16A34A" : "#DC2626" }}>{submitted ? "Submitted" : "Not submitted"}</b></div>; })}</div></div>}
       {!chosenSec ? <p className="muted mt-3">No section in this class yet.</p> : (
         <>
           <div className="mt-4 flex flex-wrap items-center gap-2">
