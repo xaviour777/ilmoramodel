@@ -14,11 +14,11 @@ type Stu = { id: string; full_name: string; father_name: string | null; phone: s
 
 const COLORS = ["#2563EB", "#7C3AED", "#16A34A", "#F59E0B", "#DB2777", "#0891B2"];
 const TINTS = ["#DBEAFE", "#EDE9FE", "#DCFCE7", "#FEF3C7", "#FCE7F3", "#CFFAFE"];
-const iconProps = { width: 26, height: 26, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2.2, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true } as const;
+const iconProps = { width: 32, height: 32, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2.2, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true } as const;
 const BookIcon = () => (<svg {...iconProps}><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" /><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2Z" /></svg>);
 const UsersIcon = () => (<svg {...iconProps}><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" /></svg>);
 const PlusIcon = () => (<svg {...iconProps}><path d="M12 5v14M5 12h14" /></svg>);
-const v2Card = "block rounded-[18px] bg-white p-4 shadow-[0_6px_18px_rgba(20,33,61,0.08)] transition hover:-translate-y-0.5 hover:shadow-[0_10px_24px_rgba(20,33,61,0.12)] sm:p-5";
+const v2Card = "block rounded-[20px] bg-white p-[22px] shadow-[0_10px_24px_rgba(20,33,61,0.10)] transition hover:-translate-y-0.5 hover:shadow-[0_14px_30px_rgba(20,33,61,0.14)]";
 const backPill = "inline-flex min-h-[48px] w-fit items-center rounded-full bg-white px-5 text-[15px] font-black text-[#14213D] shadow-sm";
 
 export async function SimpleClasses({ classId, secId, report, date }: { classId?: string; secId?: string; report?: boolean; date?: string }) {
@@ -262,20 +262,20 @@ export async function SimpleClasses({ classId, secId, report, date }: { classId?
           <h2 className="h2">{chosenClass.name}{chosenClass.program ? ` · ${chosenClass.program}` : ""} sections</h2>
           <p className="muted text-[13px]">Choose a section, then students. Strength and attendance on every card.</p>
         </div>
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
+        <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-3">
           {mine.map((sec, i) => (
             <Link key={sec.id} href={`/principal/classes?class=${chosenClass.id}&sec=${sec.id}`}
-              className={v2Card} style={{ borderTop: `6px solid ${COLORS[i % COLORS.length]}` }}>
-              <span className="flex h-[52px] w-[52px] items-center justify-center rounded-2xl" style={{ background: TINTS[i % TINTS.length], color: COLORS[i % COLORS.length] }}><UsersIcon /></span>
-              <b className="mt-3 block text-[18px]">{label(chosenClass, sec)}</b>
-              <span className="block text-[12px] text-[#64748B]">Teacher: {sec.class_teacher_id ? teacher.get(sec.class_teacher_id) ?? "—" : "Not assigned"} · Strength {strength(sec.id)}</span>
+              className={v2Card} style={{ borderTop: `7px solid ${COLORS[i % COLORS.length]}` }}>
+              <span className="flex h-16 w-16 items-center justify-center rounded-[18px]" style={{ background: TINTS[i % TINTS.length], color: COLORS[i % COLORS.length] }}><UsersIcon /></span>
+              <b className="mt-3.5 block text-[20px] leading-snug text-[#14213D]">{label(chosenClass, sec)}</b>
+              <span className="mt-1 block text-[13px] text-[#64748B]">Teacher: {sec.class_teacher_id ? teacher.get(sec.class_teacher_id) ?? "—" : "Not assigned"} · Strength {strength(sec.id)}</span>
               {marked(sec.id)
-                ? <span className="mt-2.5 inline-block rounded-full bg-[#DCFCE7] px-2.5 py-1 text-[11px] font-black text-[#15803D]">Present {present(sec.id)} · Absent {absent(sec.id)}</span>
-                : <span className="mt-2.5 inline-block rounded-full bg-[#FEF3C7] px-2.5 py-1 text-[11px] font-black text-[#92400E]">Attendance not marked</span>}
+                ? <span className="mt-3.5 inline-block rounded-full bg-[#DCFCE7] px-3 py-1.5 text-[12px] font-black text-[#15803D]">Present {present(sec.id)} · Absent {absent(sec.id)}</span>
+                : <span className="mt-3.5 inline-block rounded-full bg-[#FEF3C7] px-3 py-1.5 text-[12px] font-black text-[#92400E]">Attendance not marked</span>}
             </Link>
           ))}
-          <Link href="/principal/classes?tab=classes#add-class" className="flex min-h-[150px] flex-col items-center justify-center gap-1 rounded-[18px] bg-[#14213D] p-4 text-white shadow-[0_6px_18px_rgba(20,33,61,0.18)] transition hover:-translate-y-0.5">
-            <PlusIcon /><b className="text-[17px]">Add section</b>
+          <Link href="/principal/classes?tab=classes#add-class" className="flex min-h-[196px] flex-col items-center justify-center gap-2 rounded-[20px] bg-[#14213D] p-[22px] text-white shadow-[0_10px_24px_rgba(20,33,61,0.16)] transition hover:-translate-y-0.5 hover:shadow-[0_14px_30px_rgba(20,33,61,0.20)]">
+            <PlusIcon /><b className="text-[20px]">Add section</b>
           </Link>
         </div>
         {mine.length === 0 && <p className="muted">No sections in this class yet.</p>}
@@ -292,25 +292,25 @@ export async function SimpleClasses({ classId, secId, report, date }: { classId?
           <p className="muted text-[13px]">Choose a class, then a section, then students.</p>
         </div>
       </div>
-      <div className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="mt-3 grid grid-cols-2 gap-3.5 lg:grid-cols-4">
         {cls.map((c, i) => {
           const mine = secs.filter((s) => s.class_id === c.id);
           const total = mine.reduce((t, s) => t + strength(s.id), 0);
           const anyMarked = mine.some((s) => marked(s.id));
           return (
             <Link key={c.id} href={`/principal/classes?class=${c.id}`}
-              className={v2Card} style={{ borderTop: `6px solid ${COLORS[i % COLORS.length]}` }}>
-              <span className="flex h-[52px] w-[52px] items-center justify-center rounded-2xl" style={{ background: TINTS[i % TINTS.length], color: COLORS[i % COLORS.length] }}><BookIcon /></span>
-              <b className="mt-3 block text-[19px]">{c.name}{c.program ? ` · ${c.program}` : ""}</b>
-              <span className="block text-[12px] text-[#64748B]">{mine.length} sections · Strength {total}</span>
+              className={v2Card} style={{ borderTop: `7px solid ${COLORS[i % COLORS.length]}` }}>
+              <span className="flex h-16 w-16 items-center justify-center rounded-[18px]" style={{ background: TINTS[i % TINTS.length], color: COLORS[i % COLORS.length] }}><BookIcon /></span>
+              <b className="mt-3.5 block text-[20px] leading-snug text-[#14213D]">{c.name}{c.program ? ` · ${c.program}` : ""}</b>
+              <span className="mt-1 block text-[13px] text-[#64748B]">{mine.length} sections · Strength {total}</span>
               {anyMarked
-                ? <span className="mt-2.5 inline-block rounded-full bg-[#DCFCE7] px-2.5 py-1 text-[11px] font-black text-[#15803D]">Present {mine.reduce((t, s) => t + present(s.id), 0)} · Absent {mine.reduce((t, s) => t + absent(s.id), 0)}</span>
-                : <span className="mt-2.5 inline-block rounded-full bg-[#FEF3C7] px-2.5 py-1 text-[11px] font-black text-[#92400E]">Attendance not marked</span>}
+                ? <span className="mt-3.5 inline-block rounded-full bg-[#DCFCE7] px-3 py-1.5 text-[12px] font-black text-[#15803D]">Present {mine.reduce((t, s) => t + present(s.id), 0)} · Absent {mine.reduce((t, s) => t + absent(s.id), 0)}</span>
+                : <span className="mt-3.5 inline-block rounded-full bg-[#FEF3C7] px-3 py-1.5 text-[12px] font-black text-[#92400E]">Attendance not marked</span>}
             </Link>
           );
         })}
-        <Link href="/principal/classes?tab=classes#add-class" className="flex min-h-[150px] flex-col items-center justify-center gap-1 rounded-[18px] bg-[#14213D] p-4 text-white shadow-[0_6px_18px_rgba(20,33,61,0.18)] transition hover:-translate-y-0.5">
-          <PlusIcon /><b className="text-[17px]">Add Class</b>
+        <Link href="/principal/classes?tab=classes#add-class" className="flex min-h-[196px] flex-col items-center justify-center gap-2 rounded-[20px] bg-[#14213D] p-[22px] text-white shadow-[0_10px_24px_rgba(20,33,61,0.16)] transition hover:-translate-y-0.5 hover:shadow-[0_14px_30px_rgba(20,33,61,0.20)]">
+          <PlusIcon /><b className="text-[20px]">Add Class</b>
         </Link>
       </div>
       {cls.length === 0 && <p className="muted mt-3">No classes yet. Add the first class.</p>}
