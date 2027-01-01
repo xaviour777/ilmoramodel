@@ -9,7 +9,7 @@ import { BoardTarget, ExamDayTab, ExamGapsTab, MarksLogTab } from "./day";
 import { ExamFlow } from "./flow";
 import { RoadTab } from "./road";
 import { PrintButton } from "@/app/print/paper-check/[id]/print-button";
-import { ExaminationCards } from "./examination";
+import { ExaminationCards, loadExams, EXAM_STATUS } from "./examination";
 
 type Search = { tab?: string; term?: string; exam?: string; cls?: string; view?: string; show?: string; grade?: string; saved?: string; error?: string; session?: string; sec?: string; subj?: string; teacher?: string; date?: string; room?: string; q?: string; step?: string; tpl?: string; new?: string };
 export default async function ExamsPage({ searchParams }: { searchParams: Promise<Search> }) {
@@ -17,12 +17,29 @@ export default async function ExamsPage({ searchParams }: { searchParams: Promis
   const sp = await searchParams;
   const tab = ["results", "road", "board", "day", "gaps", "log"].includes(sp.tab ?? "") ? sp.tab! : "plan";
   const q = (o: Record<string, string | undefined>) => "/principal/exams?" + new URLSearchParams(Object.entries({ ...o }).filter(([, v]) => v) as [string, string][]);
+  // New version (Shahid, 2027-01-02): home is cards + analytics only.
+  // Term select, exam list and More options open on their own screen,
+  // nothing stacked below the cards.
+  const home = !sp.tab && !sp.new && !sp.term && !sp.exam && !sp.error;
+  if (home) return (
+    <>
+      <PageHead kick="School · Examination" title="Examination" sub="Date Sheet, then Marks Sheet, then Result Card.">
+        <Link href="/principal/exams?new=1#create" className="btn">New exam</Link>
+      </PageHead>
+      <ExamHome />
+      <nav aria-label="More examination pages" className="flex flex-wrap gap-1.5">
+        {[["Exams list", q({ tab: "plan" })], ["Results and reports", q({ tab: "results" })], ["Road to final", q({ tab: "road" })], ["Board prep 9-12", q({ tab: "board" })], ["Exam day", q({ tab: "day" })], ["Checks", q({ tab: "gaps" })], ["Marks log", q({ tab: "log" })]].map(([label, href]) => (
+          <Link key={href} href={href} className="inline-flex min-h-[38px] items-center rounded-full border-2 border-[#E2E8F0] bg-white px-3 text-[14px] font-black text-[#14213D]">{label}</Link>
+        ))}
+      </nav>
+    </>
+  );
   return (
     <>
       <PageHead kick="School · Examination" title="Examination" sub="Three simple steps: Date Sheet, Marks Sheet, Result Card. Plus Admit Cards and Result Report.">
         <Link href="/principal/exams?new=1#create" className="btn">New exam</Link>
       </PageHead>
-      <ExaminationCards />
+      <Link href="/principal/exams" className="inline-flex min-h-[44px] items-center rounded-full bg-white px-4 text-[15px] font-black text-[#14213D] shadow-sm">← Examination</Link>
       <details className="card" open={tab !== "plan"}>
         <summary className="cursor-pointer text-[18px] font-black">More options</summary>
         <div className="mt-3">
@@ -46,6 +63,85 @@ export default async function ExamsPage({ searchParams }: { searchParams: Promis
       {tab === "day" && <ExamDayTab date={sp.date} roomId={sp.room} />}
       {tab === "gaps" && <ExamGapsTab />}
       {tab === "log" && <MarksLogTab q={sp.q} />}
+    </>
+  );
+}
+
+
+// Examination home: 3 step cards with live status, Admit/Report, and
+// instant analytics from the active exam. Real numbers only.
+async function ExamHome() {
+  const supabase = await createClient();
+  const exams = await loadExams(supabase);
+  const active = exams.find((e) => e.current) ?? exams[0];
+  const published = active?.sections.filter((x) => x.resultPublishedAt).length ?? 0;
+  const dateOut = active?.sections.filter((x) => x.dateSheetPublishedAt).length ?? 0;
+  let marksComplete = 0, passPct: number | null = null, entered = 0, expected = 0;
+  if (active && active.sections.length) {
+    const sectionIds = active.sections.map((x) => x.id);
+    const [{ data: students }, papersRes, marks] = await Promise.all([
+      supabase.from("students").select("id, section_id").in("section_id", sectionIds).eq("status", "enrolled").limit(20000),
+      supabase.from("exam_papers").select("subject_id, class_id").eq("exam_id", active.id).limit(20000),
+      fetchAll<{ student_id: string; obtained: number | null; is_absent: boolean }>((a, b) =>
+        supabase.from("marks").select("student_id, obtained, is_absent").eq("exam_id", active.id).order("id").range(a, b) as unknown as PromiseLike<{ data: { student_id: string; obtained: number | null; is_absent: boolean }[] | null; error: unknown }>),
+    ]);
+    const subjectsByClass = new Map<string, Set<string>>();
+    for (const pp of papersRes.data ?? []) {
+      if (!subjectsByClass.has(pp.class_id)) subjectsByClass.set(pp.class_id, new Set());
+      subjectsByClass.get(pp.class_id)!.add(pp.subject_id);
+    }
+    const classOf = new Map(active.sections.map((x) => [x.id, x.class_id]));
+    const byStudent = new Map<string, { n: number; total: number }>();
+    for (const m of marks) {
+      const cur = byStudent.get(m.student_id) ?? { n: 0, total: 0 };
+      cur.n++; cur.total += m.is_absent ? 0 : Number(m.obtained ?? 0);
+      byStudent.set(m.student_id, cur);
+    }
+    const completeBySection = new Map<string, { done: number; all: number }>();
+    let completeStudents = 0, passed = 0;
+    for (const st of students ?? []) {
+      const subjects = subjectsByClass.get(classOf.get(st.section_id) ?? "")?.size ?? 0;
+      if (!subjects) continue;
+      expected += subjects;
+      const got = byStudent.get(st.id);
+      entered += Math.min(got?.n ?? 0, subjects);
+      const row = completeBySection.get(st.section_id) ?? { done: 0, all: 0 };
+      row.all++;
+      if ((got?.n ?? 0) >= subjects) {
+        row.done++; completeStudents++;
+        if ((got?.total ?? 0) >= 0.4 * subjects * active.total_marks) passed++;
+      }
+      completeBySection.set(st.section_id, row);
+    }
+    marksComplete = [...completeBySection.values()].filter((r) => r.all > 0 && r.done === r.all).length;
+    passPct = completeStudents ? Math.round((passed / completeStudents) * 100) : null;
+  }
+  const status: Record<string, string> = active ? {
+    "date-sheet": `${active.name} · ${EXAM_STATUS[active.status] ?? active.status}`,
+    "marks-sheet": expected ? `${entered} of ${expected} marks entered` : "No papers set yet",
+    "result-card": published ? `${published} of ${active.sections.length} sections published` : "Draft — nothing published yet",
+  } : {};
+  const gadgets: [string, string, string][] = [
+    [String(exams.filter((e) => e.current).length), "Active Exams", active ? active.name : "No exam yet"],
+    [`${marksComplete} / ${active?.sections.length ?? 0}`, "Marks Complete", "Sections fully entered"],
+    [`${published} / ${active?.sections.length ?? 0}`, "Results Published", dateOut ? `Date sheet out: ${dateOut} sections` : "Date sheet not out yet"],
+    [passPct === null ? "—" : `${passPct}%`, "Pass %", "Complete results only"],
+  ];
+  return (
+    <>
+      <ExaminationCards status={status} />
+      <section aria-label="Exam analytics" className="rounded-[22px] bg-[#14213D] p-[22px] text-white">
+        <div className="text-[12px] font-black tracking-[0.14em] text-[#7DD3FC]">EXAM ANALYTICS</div>
+        <div className="mt-3.5 grid grid-cols-2 gap-3 lg:grid-cols-4">
+          {gadgets.map(([value, label, sub]) => (
+            <div key={label} className="rounded-[16px] bg-[#1E3A5F] p-4">
+              <div className="text-[28px] font-black">{value}</div>
+              <div className="font-black">{label}</div>
+              <div className="text-[12px] font-bold text-[#BFDBFE]">{sub}</div>
+            </div>
+          ))}
+        </div>
+      </section>
     </>
   );
 }
