@@ -370,17 +370,17 @@ export async function MoveTab({ q, fromSection }: { q?: string; fromSection?: st
   const s = await loadSchool();
   const supabase = await createClient();
   const term = (q ?? "").replace(/[%,()]/g, "").trim();
-  let query = supabase.from("students").select("id, full_name, roll_no, section_id").eq("status", "enrolled").order("full_name").limit(60);
+  let query = supabase.from("students").select("id, full_name, roll_no, section_id, family_id").eq("status", "enrolled").order("full_name").limit(60);
   if (fromSection) query = query.eq("section_id", fromSection);
   if (term) query = query.or(`full_name.ilike.%${term}%,roll_no.ilike.%${term}%,admission_no.ilike.%${term}%`);
   const [{ data: found }, { data: moves }] = await Promise.all([
-    term || fromSection ? query : Promise.resolve({ data: [] as { id: string; full_name: string; roll_no: string | null; section_id: string | null }[] }),
+    term || fromSection ? query : Promise.resolve({ data: [] as { id: string; full_name: string; roll_no: string | null; section_id: string | null; family_id: string | null }[] }),
     supabase.from("student_moves").select("id, batch_id, created_at, kind, reason, effective_on, undone_at, from_section_id, to_section_id, students(full_name)").eq("kind", "move").order("created_at", { ascending: false }).limit(40),
   ]);
   const secName = new Map(s.sections.map((x) => [x.id, `${classTitle(x.cls)}-${x.name}`]));
   // Preview numbers: seats in the target section and unpaid fees that carry forward.
   // Fees stay on the family account, so promotion never clears a balance.
-  const famIds = [...new Set((kids ?? []).map((k) => k.family_id).filter(Boolean))];
+  const famIds = [...new Set((found ?? []).map((k) => k.family_id).filter(Boolean))];
   const ledger = famIds.length ? await fetchAll<{ family_id: string; amount_paisa: number }>((f, to) =>
     supabase.from("ledger_entries").select("family_id, amount_paisa").in("family_id", famIds)
       .order("id").range(f, to) as unknown as PromiseLike<{ data: { family_id: string; amount_paisa: number }[] | null; error: unknown }>) : [];
