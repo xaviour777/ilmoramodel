@@ -28,7 +28,6 @@ export default async function GenerateChallanPage({ searchParams }: { searchPara
     && (!sp.class_id || classOf.get(s.section_id) === sp.class_id)
     && (!sp.section_id || s.section_id === sp.section_id));
   const examHead = (heads ?? []).find((h) => /exam/i.test(h.name));
-  const absentHead = (heads ?? []).find((h) => /absent/i.test(h.name));
   const paperHead = (heads ?? []).find((h) => /paper/i.test(h.name));
   const structAmt = (classId: string, headId?: string) => Number((structures ?? []).find((x) => x.class_id === classId && x.fee_head_id === headId)?.amount_paisa ?? 0);
   // Preview estimate before anything is written: monthly + paper (+ exam if
