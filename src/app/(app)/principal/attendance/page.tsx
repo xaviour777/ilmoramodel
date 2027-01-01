@@ -30,7 +30,7 @@ const LEVELS = [
 const WD = ["", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const WDL = ["", "Mondays", "Tuesdays", "Wednesdays", "Thursdays", "Fridays", "Saturdays"];
 
-type Search = { period?: string; from?: string; to?: string; cls?: string; gender?: string; cmp?: string; sort?: string } & SheetSearch;
+type Search = { view?: string; period?: string; from?: string; to?: string; cls?: string; gender?: string; cmp?: string; sort?: string } & SheetSearch;
 type A = { student_id: string; section_id: string; date: string; status: string; marked_at: string; marked_by: string | null; students: { gender: string | null } | null };
 
 const present = (s: string) => s === "present" || s === "late";
@@ -217,7 +217,7 @@ export default async function PrincipalAttendance({ searchParams }: { searchPara
   if (lateMarkers.length) insights.push(`${lateMarkers.length} teacher${lateMarkers.length === 1 ? " marks" : "s mark"} attendance before 9:00 am less than 80% of the time.`);
 
   const label = from === to ? shortDate(from) : `${shortDate(from)} – ${shortDate(to)}${period === "term" && term ? ` · ${term.name}` : ""}`;
-  const q = (o: Partial<Search>) => "/principal/attendance?" + new URLSearchParams(Object.entries({ period, from: period === "custom" ? from : undefined, to: period === "custom" ? to : undefined, cls: sp.cls, gender: gender || undefined, cmp, sort, ...o }).filter(([, v]) => v) as [string, string][]);
+  const q = (o: Partial<Search>) => "/principal/attendance?" + new URLSearchParams(Object.entries({ view: "today", period, from: period === "custom" ? from : undefined, to: period === "custom" ? to : undefined, cls: sp.cls, gender: gender || undefined, cmp, sort, ...o }).filter(([, v]) => v) as [string, string][]);
   const remindText = (s: Sec) => `Assalamu Alaikum ${s.profiles?.full_name ?? ""}, attendance for ${s.classes.name}-${s.name} isn't marked yet today (${shortDate(today)}). Please mark it in the Prinqo app. Thank you.`;
   const wa = (phone: string | null | undefined, text: string) => phone ? `https://wa.me/${phone.replace(/\D/g, "").replace(/^0/, "92")}?text=${encodeURIComponent(text)}` : null;
   const empty = now.length === 0;
@@ -239,17 +239,58 @@ export default async function PrincipalAttendance({ searchParams }: { searchPara
     return s ? `${s.classes.name}-${s.name}` : "";
   };
 
+  // V2: 4-card home, each card opens only its own screen. No stacked sections.
+  const view = ["today", "sheet", "leave", "print"].includes(sp.view ?? "") ? sp.view!
+    : sp.class || sp.section || sp.month || sp.day || sp.report ? "sheet"
+    : sp.saved === "leave-approved" || sp.saved === "leave-rejected" ? "leave" : "home";
+  const attIcon = { width: 26, height: 26, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2.2, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true } as const;
+  const homeCards = [
+    { id: "today", title: "Today Report", sub: `${marked.size} of ${secs.length} sections submitted`, color: "#16A34A", tint: "#DCFCE7",
+      icon: <svg {...attIcon}><path d="M22 11.1V12a10 10 0 1 1-5.93-9.14" /><path d="m9 11 3 3L22 4" /></svg> },
+    { id: "sheet", title: "Monthly Sheet", sub: "Class, section, month", color: "#2563EB", tint: "#DBEAFE",
+      icon: <svg {...attIcon}><rect x="3" y="4" width="18" height="18" rx="2" /><path d="M16 2v4M8 2v4M3 10h18" /></svg> },
+    { id: "leave", title: "Leave Requests", sub: pendingLeave.length ? `${pendingLeave.length} waiting` : "Approve / Reject", color: "#DB2777", tint: "#FCE7F3",
+      icon: <svg {...attIcon}><rect x="2" y="4" width="20" height="16" rx="2" /><path d="m22 7-10 6L2 7" /></svg> },
+    { id: "print", title: "Print / Excel", sub: "Section, class, all", color: "#F59E0B", tint: "#FEF3C7",
+      icon: <svg {...attIcon}><path d="M6 9V2h12v7" /><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" /><rect x="6" y="14" width="12" height="8" /></svg> },
+  ];
+
   return (
     <>
-      <PageHead kick="Daily" title="Attendance" sub="Teachers mark it in their app. Here you see who is coming, who is slipping and what to do about it.">
+      <PageHead kick="Daily" title="Attendance" sub="Principal sirf report dekhega. Admin attendance submit karega.">
         <LiveRefresh tables={["attendance"]} />
-        {me.is_owner && <Link href="/principal/attendance/campuses" className="btn-ghost">All campuses</Link>}
-        <PrintButton />
-        <a href={`/principal/attendance/export.csv?from=${from}&to=${to}${cls ? `&cls=${cls.id}` : ""}`} className="btn-ghost">Excel</a>
       </PageHead>
       <AcademicsTop current="attendance" />
+      {view === "home" ? (
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          {homeCards.map((c) => (
+            <Link key={c.id} href={`/principal/attendance?view=${c.id}`}
+              className="block rounded-[18px] bg-white p-4 shadow-[0_6px_18px_rgba(20,33,61,0.08)] transition hover:-translate-y-0.5 hover:shadow-[0_10px_24px_rgba(20,33,61,0.12)] sm:p-5"
+              style={{ borderTop: `6px solid ${c.color}` }}>
+              <span className="flex h-[52px] w-[52px] items-center justify-center rounded-2xl" style={{ background: c.tint, color: c.color }}>{c.icon}</span>
+              <b className="mt-3 block text-[17px]">{c.title}</b>
+              <span className="block text-[12px] text-[#64748B]">{c.sub}</span>
+            </Link>
+          ))}
+        </div>
+      ) : (
+        <Link href="/principal/attendance" className="inline-flex min-h-[48px] w-fit items-center rounded-full bg-white px-5 text-[15px] font-black text-[#14213D] shadow-sm">← Attendance</Link>
+      )}
+      {view === "print" && (
+        <section className="card" style={{ borderTop: "6px solid #F59E0B" }}>
+          <h2 className="h2">Print / Excel</h2>
+          <p className="muted text-[13px]">Attendance sheet print karo ya Excel download karo. Sheet par phone number nahi aata.</p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <PrintButton />
+            <a href={`/principal/attendance/export.csv?from=${from}&to=${to}${cls ? `&cls=${cls.id}` : ""}`} className="btn-ghost">Excel download</a>
+            {me.is_owner && <Link href="/principal/attendance/campuses" className="btn-ghost">All campuses</Link>}
+            <a href={`/print/attendance-sheet?all=1&month=${today.slice(5, 7)}&year=${today.slice(0, 4)}`} target="_blank" rel="noreferrer" className="btn" style={{ background: "#DB2777" }}>Print all classes</a>
+            <Link href="/principal/attendance?view=sheet" className="btn" style={{ background: "#2563EB" }}>Print one section / class</Link>
+          </div>
+        </section>
+      )}
 
-      <section id="leave" className="card scroll-mt-6" style={{ borderTop: "8px solid #7C3AED" }}>
+      {view === "leave" && (<section id="leave" className="card scroll-mt-6" style={{ borderTop: "6px solid #DB2777" }}>
         <h2 className="h2">Student Leave{pendingLeave.length ? ` (${pendingLeave.length} waiting)` : ""}</h2>
         <p className="muted text-[13px]">Parents and students ask from their app. Approve and those days become <b>L</b> in attendance. Reject and nothing changes.</p>
         {sp.saved === "leave-approved" && <div className="notice-ok mt-2">Leave approved. Attendance now shows L for those days.</div>}
@@ -292,11 +333,11 @@ export default async function PrincipalAttendance({ searchParams }: { searchPara
             ))}
           </div>
         )}
-      </section>
+      </section>)}
 
-      <AttendanceSheet sp={sp} />
+      {view === "sheet" && <AttendanceSheet sp={sp} />}
 
-      {notMarked.length > 0 && (
+      {view === "today" && notMarked.length > 0 && (
         <section className="card warm flex flex-row flex-wrap items-start gap-4" style={{ background: "#ffffff", borderColor: "#F97316", boxShadow: "0 4px 0 #F97316" }}>
           <span className="ilm-tile t-o" style={{ width: 48, height: 48, borderRadius: 14 }}><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round"><path d="M12 8v5M12 17h.01M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z" /></svg></span>
           <div className="min-w-0 flex-[1_1_300px]">
@@ -324,7 +365,7 @@ export default async function PrincipalAttendance({ searchParams }: { searchPara
         </section>
       )}
 
-      {!empty && (
+      {view === "today" && !empty && (
         <div className="card">
           <div className="flex items-center justify-between gap-2"><h2 className="h2">Chronic absentees</h2><span className="tagx r">below 80%</span></div>
           {chronic.length === 0 && <div className="mt-2"><Empty>Nobody is below 80% this period.</Empty></div>}
@@ -344,7 +385,7 @@ export default async function PrincipalAttendance({ searchParams }: { searchPara
           {chronic.length > 12 && <Link href="/principal/students?f=absent" className="mt-2 inline-block text-[13px] font-black text-[#2563EB]">See all {chronic.length}</Link>}
         </div>
       )}
-      <details className="card" open={Boolean(sp.period || sp.cls || sp.gender || sp.cmp || sp.sort)}>
+      {view === "today" && (<details className="card" open={Boolean(sp.period || sp.cls || sp.gender || sp.cmp || sp.sort)}>
         <summary className="h2 cursor-pointer">Analysis: trend, classes, weekdays, boys vs girls, teachers on time</summary>
         <div className="mt-4 flex flex-col gap-5">
       <form className="card flex flex-row flex-wrap items-end gap-3">
@@ -488,7 +529,7 @@ export default async function PrincipalAttendance({ searchParams }: { searchPara
         </section>
       )}
         </div>
-      </details>
+      </details>)}
     </>
   );
 }

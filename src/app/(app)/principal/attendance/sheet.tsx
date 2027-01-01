@@ -80,13 +80,14 @@ export async function AttendanceSheet({ sp }: { sp: SheetSearch }) {
 
   const sel = "input w-full font-bold";
   return (
-    <section className="card">
-      <h2 className="h2">Attendance Sheet</h2>
+    <section className="card" style={{ borderTop: "6px solid #2563EB" }}>
+      <h2 className="h2">Monthly Sheet</h2>
       <p className="muted text-[14px]">Choose class and section. Teachers mark attendance in their app. Click any date to view that day and send absent WhatsApp.</p>
       {sp.error && <div className="notice-err mt-2">{sp.error}</div>}
       {sp.saved === "day" && <div className="notice-ok mt-2">Attendance saved. Month totals are updated.</div>}
 
       <form method="get" action="/principal/attendance" className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
+        <input type="hidden" name="view" value="sheet" />
         <label className="field">Class
           <select name="class" defaultValue={chosenClass?.id} className={sel}>
             {cls.map((c) => <option key={c.id} value={c.id}>{c.name}{c.program ? ` ${c.program}` : ""}</option>)}
