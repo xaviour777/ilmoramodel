@@ -12,11 +12,13 @@ import { fetchAll } from "@/lib/fetch-all";
 import { editStudentRecord } from "../classes/actions";
 import { NewAdmissionForm } from "./new-admission-form";
 
-// Admissions, simple approved flow: only admission buttons on this screen.
-// New Admission -> Entry Test -> Report -> Search. Academics buttons stay in the sidebar.
-export default async function AdmissionsPage({ searchParams }: { searchParams: Promise<{ saved?: string; error?: string; q?: string; class?: string }> }) {
+// Admissions, simple approved mobile flow: home is only 6 big buttons,
+// nothing stacked below. Each button opens only its own screen (?view=...)
+// with a back link. Academics buttons stay in the sidebar.
+export default async function AdmissionsPage({ searchParams }: { searchParams: Promise<{ saved?: string; error?: string; q?: string; class?: string; view?: string }> }) {
   const me = await requireRole("principal", "owner", "accountant");
   const sp = await searchParams;
+  const view = ["new", "test", "online", "report", "search", "documents"].includes(sp.view ?? "") ? sp.view : null;
   const supabase = await createClient();
   const today = todayPK();
   const weekAgo = new Date(today + "T00:00:00Z"); weekAgo.setUTCDate(weekAgo.getUTCDate() - 6);
@@ -113,22 +115,28 @@ export default async function AdmissionsPage({ searchParams }: { searchParams: P
   const missingOf = (studentId: string) => REQUIRED_DOCS.filter((d) => !docOf.get(`${studentId}:${d.kind}`)?.file_path);
   const missingStudents = allStudents.filter((s) => missingOf(s.id).length > 0);
 
-  const btn = "flex min-h-[56px] items-center justify-center rounded-xl px-3 text-center text-[16px] font-black text-white";
+  const btn = "flex min-h-[72px] w-full items-center justify-center rounded-2xl px-4 text-center text-[18px] font-black text-white";
   return (
     <>
-      <PageHead kick="Academics" title="Admissions" sub="New admission, entry test, report and search. One simple screen." />
+      <PageHead kick="Academics" title="Admissions" sub={view ? "One task on this screen. Use the back button for the other tasks." : "Tap the task you want to do."} />
       {sp.error && <div className="notice-bad">{sp.error}</div>}
       {sp.saved && <div className="notice-ok">Saved.</div>}
 
-      <nav aria-label="Admissions" className="grid grid-cols-2 gap-2 lg:grid-cols-3">
-        <a href="#new" className={btn} style={{ background: "#16A34A" }}>+ New Admission</a>
-        <a href="#online" className={btn} style={{ background: "#0891B2" }}>Online Form{onlineRows.length ? ` (${onlineRows.length} waiting)` : ""}</a>
-        <a href="#test" className={btn} style={{ background: "#7C3AED" }}>Entry Test</a>
-        <a href="#report" className={btn} style={{ background: "#2563EB" }}>Admissions Report</a>
-        <a href="#search" className={btn} style={{ background: "#F59E0B" }}>Search Student</a>
-        <a href="#documents" className={btn} style={{ background: "#DB2777" }}>Documents{missingStudents.length ? ` (${missingStudents.length} missing)` : ""}</a>
-      </nav>
+      {!view && (
+        <nav aria-label="Admissions" className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <Link href="/principal/admissions?view=new" className={btn} style={{ background: "#16A34A" }}>+ New Admission</Link>
+          <Link href="/principal/admissions?view=test" className={btn} style={{ background: "#7C3AED" }}>Entry Test</Link>
+          <Link href="/principal/admissions?view=online" className={btn} style={{ background: "#0891B2" }}>Online Form{onlineRows.length ? ` (${onlineRows.length} waiting)` : ""}</Link>
+          <Link href="/principal/admissions?view=report" className={btn} style={{ background: "#2563EB" }}>Admissions Report</Link>
+          <Link href="/principal/admissions?view=search" className={btn} style={{ background: "#F59E0B" }}>Search Student</Link>
+          <Link href="/principal/admissions?view=documents" className={btn} style={{ background: "#DB2777" }}>Documents</Link>
+        </nav>
+      )}
+      {view && (
+        <Link href="/principal/admissions" className="inline-flex min-h-[48px] items-center rounded-full bg-white px-5 text-[15px] font-black text-[#14213D] shadow-sm">← Admissions</Link>
+      )}
 
+      {view === "report" && (
       <section id="report" className="grid scroll-mt-6 gap-3 sm:grid-cols-3">
         {report.map((r) => (
           <div key={r.label} className="card">
@@ -147,7 +155,9 @@ export default async function AdmissionsPage({ searchParams }: { searchParams: P
           </div>
         ))}
       </section>
+      )}
 
+      {view === "online" && (
       <section id="online" className="card scroll-mt-6">
         <h2 className="h2">Online Admission Form</h2>
         <p className="muted text-[13px]">Share this link with parents. Applications come here for approval, then go through the normal entry test and admit flow. The form opens on the school web address.</p>
@@ -182,22 +192,27 @@ export default async function AdmissionsPage({ searchParams }: { searchParams: P
                       <button className="btn-ghost min-h-[48px]" style={{ color: "#DC2626" }} type="submit">Reject</button>
                     </form>
                   </div>
-                  <p className="muted mt-1 text-[12px]">Entry test first? Save it in Entry Test below, or approve directly here.</p>
+                  <p className="muted mt-1 text-[12px]">Entry test first? Use the Entry Test screen, or approve directly here.</p>
                 </div>
               ))}
             </div>
           )}
       </section>
+      )}
 
+      {view === "new" && (
       <section id="new" className="card scroll-mt-6">
         <h2 className="h2">New Admission</h2>
         <p className="muted text-[13px]">Photo, names and phones. Fee is set by class: Play to Class 4 Rs. 1,800, Class 5 to 8 Rs. 2,100, Pre 9 and Matric Rs. 2,500.</p>
         <NewAdmissionForm campusId={me.campus_id} sections={secs} nextId={nextId ?? null} />
       </section>
+      )}
 
+      {view === "test" && (
       <section id="test" className="card scroll-mt-6">
         <h2 className="h2">Entry Test</h2>
         <form method="get" action="/principal/admissions" className="mt-2 flex flex-wrap items-end gap-2">
+          <input type="hidden" name="view" value="test" />
           <label className="field">Class
             <select className="input" name="class" defaultValue={testClassId}>
               {(classes ?? []).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
@@ -259,10 +274,13 @@ export default async function AdmissionsPage({ searchParams }: { searchParams: P
           </div>
         )}
       </section>
+      )}
 
+      {view === "search" && (
       <section id="search" className="card scroll-mt-6">
         <h2 className="h2">Search Student</h2>
         <form method="get" action="/principal/admissions" className="mt-2 flex flex-wrap gap-2">
+          <input type="hidden" name="view" value="search" />
           <input className="input min-w-[240px] flex-1" name="q" defaultValue={q} placeholder="Name, registration number or phone" />
           <button className="btn min-h-[48px]" style={{ background: "#F59E0B" }} type="submit">Search</button>
         </form>
@@ -277,42 +295,11 @@ export default async function AdmissionsPage({ searchParams }: { searchParams: P
                 <span className="muted">{s.monthly_fee_paisa ? `Fee Rs. ${Math.round(s.monthly_fee_paisa / 100).toLocaleString("en-IN")}` : "Fee not set"}</span>
                 <Link href={`/principal/students/${s.id}`} className="font-black text-[#2563EB]">Open</Link>
               </div>
-              <div className="mt-2 flex flex-col gap-1.5">
-                {REQUIRED_DOCS.map((d) => {
-                  const doc = docOf.get(`${s.id}:${d.kind}`);
-                  return (
-                    <div key={d.kind} className="flex flex-wrap items-center gap-2 text-[13px]">
-                      <b className="w-32">{d.label}</b>
-                      {doc?.file_path ? (
-                        <>
-                          <span className="font-black text-[#16A34A]">Uploaded ✓</span>
-                          <form action={viewStudentDocument}>
-                            <input type="hidden" name="document_id" value={doc.id} />
-                            <input type="hidden" name="back_to" value={`/principal/admissions?q=${encodeURIComponent(q)}`} />
-                            <button className="font-black text-[#2563EB]" type="submit">View</button>
-                          </form>
-                        </>
-                      ) : (
-                        <>
-                          <span className="font-black text-[#DC2626]">Missing</span>
-                          <form action={uploadStudentDocument} className="flex flex-wrap items-center gap-1.5">
-                            <input type="hidden" name="student_id" value={s.id} />
-                            <input type="hidden" name="kind" value={d.kind} />
-                            <input type="hidden" name="back_to" value={`/principal/admissions?q=${encodeURIComponent(q)}`} />
-                            <input className="input w-auto" type="file" name="file" accept=".pdf,image/jpeg,image/png,image/webp" required aria-label={`Upload ${d.label} for ${s.full_name}`} />
-                            <button className="btn-ghost min-h-[40px]" type="submit">Upload</button>
-                          </form>
-                        </>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
               <details className="mt-2">
                 <summary className="cursor-pointer text-[13px] font-black text-[#7C3AED]">Edit student / change section</summary>
                 <form action={editStudentRecord} className="mt-3 flex flex-col gap-3">
                   <input type="hidden" name="student_id" value={s.id} />
-                  <input type="hidden" name="back_to" value={`/principal/admissions?q=${encodeURIComponent(q)}#search`} />
+                  <input type="hidden" name="back_to" value={`/principal/admissions?view=search&q=${encodeURIComponent(q)}`} />
                   <PhotoField campusId={me.campus_id} initial={s.photo_url ?? ""} />
                   <div className="grid gap-3 md:grid-cols-2">
                     <label className="field">Student name<input className="input" name="full_name" defaultValue={s.full_name} required /></label>
@@ -334,22 +321,63 @@ export default async function AdmissionsPage({ searchParams }: { searchParams: P
           ))}
         </div>
       </section>
+      )}
 
-      <section id="documents" className="card scroll-mt-6">
-        <h2 className="h2">Student Documents</h2>
-        <p className="muted text-[13px]">Every student file needs B-Form, father CNIC and previous result. {missingStudents.length === 0 ? "All students are complete." : `${missingStudents.length} of ${allStudents.length} students are missing a document.`} Search the student above to upload or view.</p>
-        <div className="mt-3 flex flex-col gap-1.5">
-          {missingStudents.slice(0, 20).map((s) => (
-            <div key={s.id} className="flex flex-wrap items-center gap-2 border-t border-[#E5E7EB] py-1.5 text-[14px]">
-              <b className="min-w-[160px] flex-1">{s.full_name}</b>
-              <span className="muted">{secLabel(s.section_id)}</span>
-              <span className="font-black text-[#DC2626]">Missing: {missingOf(s.id).map((d) => d.label).join(", ")}</span>
-              <Link href={`/principal/admissions?q=${encodeURIComponent(s.full_name)}#search`} className="font-black text-[#2563EB]">Upload</Link>
+      {view === "documents" && (
+      <section id="documents" className="card">
+        <h2 className="h2">Documents</h2>
+        <p className="muted text-[13px]">Search one student first. Every student file needs B-Form, father CNIC and previous result.</p>
+        <form method="get" action="/principal/admissions" className="mt-3 flex flex-wrap gap-2">
+          <input type="hidden" name="view" value="documents" />
+          <input className="input min-w-[240px] flex-1" name="q" defaultValue={q} placeholder="Student name, registration number or phone" />
+          <button className="btn min-h-[52px]" style={{ background: "#DB2777" }} type="submit">Search</button>
+        </form>
+        {!q && <p className="muted mt-3 text-[13px]">{missingStudents.length} of {allStudents.length} students are missing a document. Search a student to upload.</p>}
+        {q && found.length === 0 && <p className="muted mt-3">No student found for “{q}”.</p>}
+        <div className="mt-3 flex flex-col gap-2">
+          {found.map((s) => (
+            <div key={s.id} className="rounded-xl border-2 border-[#E2E8F0] bg-white p-3">
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[14px]">
+                <b className="min-w-[140px] flex-1">{s.full_name}</b>
+                <span>{secLabel(s.section_id)}</span>
+                <span className="muted">{s.admission_no ?? ""}</span>
+              </div>
+              <div className="mt-2 flex flex-col gap-1.5">
+                {REQUIRED_DOCS.map((d) => {
+                  const doc = docOf.get(`${s.id}:${d.kind}`);
+                  return (
+                    <div key={d.kind} className="flex flex-wrap items-center gap-2 text-[13px]">
+                      <b className="w-32">{d.label}</b>
+                      {doc?.file_path ? (
+                        <>
+                          <span className="font-black text-[#16A34A]">Uploaded ✓</span>
+                          <form action={viewStudentDocument}>
+                            <input type="hidden" name="document_id" value={doc.id} />
+                            <input type="hidden" name="back_to" value={`/principal/admissions?view=documents&q=${encodeURIComponent(q)}`} />
+                            <button className="font-black text-[#2563EB]" type="submit">View</button>
+                          </form>
+                        </>
+                      ) : (
+                        <>
+                          <span className="font-black text-[#DC2626]">Missing</span>
+                          <form action={uploadStudentDocument} className="flex flex-wrap items-center gap-1.5">
+                            <input type="hidden" name="student_id" value={s.id} />
+                            <input type="hidden" name="kind" value={d.kind} />
+                            <input type="hidden" name="back_to" value={`/principal/admissions?view=documents&q=${encodeURIComponent(q)}`} />
+                            <input className="input w-auto" type="file" name="file" accept=".pdf,image/jpeg,image/png,image/webp" required aria-label={`Upload ${d.label} for ${s.full_name}`} />
+                            <button className="btn-ghost min-h-[40px]" type="submit">Upload</button>
+                          </form>
+                        </>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
             </div>
           ))}
-          {missingStudents.length > 20 && <p className="muted text-[13px]">And {missingStudents.length - 20} more. Search by name above.</p>}
         </div>
       </section>
+      )}
     </>
   );
 }
