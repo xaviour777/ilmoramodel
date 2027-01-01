@@ -257,7 +257,7 @@ export default async function PrincipalAttendance({ searchParams }: { searchPara
 
   return (
     <>
-      <PageHead kick="Daily" title="Attendance" sub="Principal sirf report dekhega. Admin attendance submit karega.">
+      <PageHead kick="Daily" title="Attendance" sub="Principal sees the report only. Admin submits attendance.">
         <LiveRefresh tables={["attendance"]} />
       </PageHead>
       <AcademicsTop current="attendance" />
@@ -279,7 +279,7 @@ export default async function PrincipalAttendance({ searchParams }: { searchPara
       {view === "print" && (
         <section className="card" style={{ borderTop: "6px solid #F59E0B" }}>
           <h2 className="h2">Print / Excel</h2>
-          <p className="muted text-[13px]">Attendance sheet print karo ya Excel download karo. Sheet par phone number nahi aata.</p>
+          <p className="muted text-[13px]">Print the attendance sheet or download Excel. No phone number on the sheet.</p>
           <div className="mt-3 flex flex-wrap gap-2">
             <PrintButton />
             <a href={`/principal/attendance/export.csv?from=${from}&to=${to}${cls ? `&cls=${cls.id}` : ""}`} className="btn-ghost">Excel download</a>
