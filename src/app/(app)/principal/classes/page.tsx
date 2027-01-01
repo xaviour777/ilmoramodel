@@ -2,7 +2,6 @@ import Link from "next/link";
 import { requireRole } from "@/lib/me";
 import { createClient } from "@/lib/supabase/server";
 import { ClassesTabs } from "@/components/classes-tabs";
-import { AcademicsTop } from "@/components/academics-top";
 import { SimpleClasses } from "./simple";
 import { PageHead } from "@/components/ilm";
 import { ClassesOverview, GapsTab, MoveTab, PerformanceTab, PromotionTab } from "./views";
@@ -31,7 +30,6 @@ export default async function ClassesPage({ searchParams }: { searchParams: Prom
         sub="Choose class, then section, then students. Strength, present and absent on every card.">
         <Link href="/principal/classes?tab=promote" className="btn-ghost">Promote students</Link>
       </PageHead>
-      <AcademicsTop current={tab === "timetable" || tab === "bells" || tab === "timings" ? "timetable" : "classes"} />
       {tab !== "sections" && <ClassesTabs current={tab} />}
       {sp.error && <div className="notice-bad">{sp.error}</div>}
       {sp.saved && <div className="notice-ok">{savedText(sp.saved)}</div>}

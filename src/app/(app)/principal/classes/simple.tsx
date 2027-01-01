@@ -13,8 +13,7 @@ type Sec = { id: string; name: string; class_id: string; class_teacher_id: strin
 type Stu = { id: string; full_name: string; father_name: string | null; phone: string | null; photo_url: string | null; date_of_birth: string | null; roll_no: string | null; admission_no: string | null; section_id: string; family_id: string };
 
 const COLORS = ["#2563EB", "#7C3AED", "#16A34A", "#F59E0B", "#DB2777", "#0891B2"];
-const TINTS = ["#DBEAFE", "#EDE9FE", "#DCFCE7", "#FEF3C7", "#FCE7F3", "#CFFAFE"];
-const iconProps = { width: 32, height: 32, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2.2, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true } as const;
+const iconProps = { width: 38, height: 38, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2.2, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true } as const;
 const BookIcon = () => (<svg {...iconProps}><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" /><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2Z" /></svg>);
 const UsersIcon = () => (<svg {...iconProps}><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" /></svg>);
 const PlusIcon = () => (<svg {...iconProps}><path d="M12 5v14M5 12h14" /></svg>);
@@ -266,7 +265,7 @@ export async function SimpleClasses({ classId, secId, report, date }: { classId?
           {mine.map((sec, i) => (
             <Link key={sec.id} href={`/principal/classes?class=${chosenClass.id}&sec=${sec.id}`}
               className={v2Card} style={{ borderTop: `7px solid ${COLORS[i % COLORS.length]}` }}>
-              <span className="flex h-16 w-16 items-center justify-center rounded-[18px]" style={{ background: TINTS[i % TINTS.length], color: COLORS[i % COLORS.length] }}><UsersIcon /></span>
+              <span className="flex h-[72px] w-[72px] items-center justify-center rounded-[20px] shadow-sm" style={{ background: COLORS[i % COLORS.length], color: "#FFFFFF" }}><UsersIcon /></span>
               <b className="mt-3.5 block text-[20px] leading-snug text-[#14213D]">{label(chosenClass, sec)}</b>
               <span className="mt-1 block text-[13px] text-[#64748B]">Teacher: {sec.class_teacher_id ? teacher.get(sec.class_teacher_id) ?? "—" : "Not assigned"} · Strength {strength(sec.id)}</span>
               {marked(sec.id)
@@ -300,7 +299,7 @@ export async function SimpleClasses({ classId, secId, report, date }: { classId?
           return (
             <Link key={c.id} href={`/principal/classes?class=${c.id}`}
               className={v2Card} style={{ borderTop: `7px solid ${COLORS[i % COLORS.length]}` }}>
-              <span className="flex h-16 w-16 items-center justify-center rounded-[18px]" style={{ background: TINTS[i % TINTS.length], color: COLORS[i % COLORS.length] }}><BookIcon /></span>
+              <span className="flex h-[72px] w-[72px] items-center justify-center rounded-[20px] shadow-sm" style={{ background: COLORS[i % COLORS.length], color: "#FFFFFF" }}><BookIcon /></span>
               <b className="mt-3.5 block text-[20px] leading-snug text-[#14213D]">{c.name}{c.program ? ` · ${c.program}` : ""}</b>
               <span className="mt-1 block text-[13px] text-[#64748B]">{mine.length} sections · Strength {total}</span>
               {anyMarked

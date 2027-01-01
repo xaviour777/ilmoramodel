@@ -1,6 +1,4 @@
-import Link from "next/link";
-
-// Academics category: same 7 sub-categories in the sidebar and on top of every Academics screen.
+// Academics sub-categories live in the sidebar only. No top button row.
 export const ACADEMICS = [
   { id: "admissions", href: "/principal/admissions", label: "Admissions", color: "#2563EB" },
   { id: "classes", href: "/principal/classes", label: "Classes & Sections", color: "#7C3AED" },
@@ -12,15 +10,6 @@ export const ACADEMICS = [
 ] as const;
 
 export function AcademicsTop({ current }: { current: string }) {
-  return (
-    <nav aria-label="Academics" className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-7">
-      {ACADEMICS.map((a) => (
-        <Link key={a.id} href={a.href} aria-current={a.id === current ? "page" : undefined}
-          className="flex min-h-[52px] items-center justify-center rounded-xl px-3 text-center text-[15px] font-black text-white"
-          style={{ background: a.color, opacity: a.id === current ? 1 : 0.72, outline: a.id === current ? "3px solid #14213D" : "none", outlineOffset: 2 }}>
-          {a.label}
-        </Link>
-      ))}
-    </nav>
-  );
+  void current;
+  return null;
 }

@@ -4,7 +4,6 @@ import { createClient } from "@/lib/supabase/server";
 import { pct, shortDate, todayPK } from "@/lib/format";
 import { LiveRefresh } from "@/components/live-refresh";
 import { PageHead, Chips, Empty, Row } from "@/components/ilm";
-import { AcademicsTop } from "@/components/academics-top";
 import { AttendanceSheet, type SheetSearch } from "./sheet";
 import { decideStudentLeave } from "./actions";
 import { fetchAll } from "@/lib/fetch-all";
@@ -243,15 +242,15 @@ export default async function PrincipalAttendance({ searchParams }: { searchPara
   const view = ["today", "sheet", "leave", "print"].includes(sp.view ?? "") ? sp.view!
     : sp.class || sp.section || sp.month || sp.day || sp.report ? "sheet"
     : sp.saved === "leave-approved" || sp.saved === "leave-rejected" ? "leave" : "home";
-  const attIcon = { width: 32, height: 32, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2.2, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true } as const;
+  const attIcon = { width: 38, height: 38, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2.2, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true } as const;
   const homeCards = [
-    { id: "today", title: "Today Report", sub: `${marked.size} of ${secs.length} sections submitted`, color: "#16A34A", tint: "#DCFCE7",
+    { id: "today", title: "Today Report", sub: `${marked.size} of ${secs.length} sections submitted`, color: "#16A34A",
       icon: <svg {...attIcon}><path d="M22 11.1V12a10 10 0 1 1-5.93-9.14" /><path d="m9 11 3 3L22 4" /></svg> },
-    { id: "sheet", title: "Monthly Sheet", sub: "Class, section, month", color: "#2563EB", tint: "#DBEAFE",
+    { id: "sheet", title: "Monthly Sheet", sub: "Class, section, month", color: "#2563EB",
       icon: <svg {...attIcon}><rect x="3" y="4" width="18" height="18" rx="2" /><path d="M16 2v4M8 2v4M3 10h18" /></svg> },
-    { id: "leave", title: "Leave Requests", sub: pendingLeave.length ? `${pendingLeave.length} waiting` : "Approve / Reject", color: "#DB2777", tint: "#FCE7F3",
+    { id: "leave", title: "Leave Requests", sub: pendingLeave.length ? `${pendingLeave.length} waiting` : "Approve / Reject", color: "#DB2777",
       icon: <svg {...attIcon}><rect x="2" y="4" width="20" height="16" rx="2" /><path d="m22 7-10 6L2 7" /></svg> },
-    { id: "print", title: "Print / Excel", sub: "Section, class, all", color: "#F59E0B", tint: "#FEF3C7",
+    { id: "print", title: "Print / Excel", sub: "Section, class, all", color: "#F59E0B",
       icon: <svg {...attIcon}><path d="M6 9V2h12v7" /><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" /><rect x="6" y="14" width="12" height="8" /></svg> },
   ];
 
@@ -260,14 +259,13 @@ export default async function PrincipalAttendance({ searchParams }: { searchPara
       <PageHead kick="Daily" title="Attendance" sub="Principal sees the report only. Admin submits attendance.">
         <LiveRefresh tables={["attendance"]} />
       </PageHead>
-      <AcademicsTop current="attendance" />
       {view === "home" ? (
         <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
           {homeCards.map((c) => (
             <Link key={c.id} href={`/principal/attendance?view=${c.id}`}
               className="block rounded-[20px] bg-white p-[22px] shadow-[0_10px_24px_rgba(20,33,61,0.10)] transition hover:-translate-y-0.5 hover:shadow-[0_14px_30px_rgba(20,33,61,0.14)]"
               style={{ borderTop: `7px solid ${c.color}` }}>
-              <span className="flex h-16 w-16 items-center justify-center rounded-[18px]" style={{ background: c.tint, color: c.color }}>{c.icon}</span>
+              <span className="flex h-[72px] w-[72px] items-center justify-center rounded-[20px] shadow-sm" style={{ background: c.color, color: "#FFFFFF" }}>{c.icon}</span>
               <b className="mt-3.5 block text-[20px] leading-snug text-[#14213D]">{c.title}</b>
               <span className="mt-1 block text-[13px] text-[#64748B]">{c.sub}</span>
             </Link>

@@ -3,7 +3,6 @@ import { requireRole } from "@/lib/me";
 import { createClient } from "@/lib/supabase/server";
 import { mySections, mySubjects } from "@/lib/teacher";
 import { pct, shortDate, todayPK } from "@/lib/format";
-import { AcademicsTop } from "@/components/academics-top";
 import { Bar, Chips, Empty } from "@/components/ilm";
 import { HomeworkForm, type SectionOpt, type SubjectOpt } from "./form";
 import { addCalendarDay, addChapter, deleteCalendarDay, deleteChapter, deleteHomework, setChapterStatus } from "./actions";
@@ -70,7 +69,6 @@ export default async function HomeworkSyllabusPage({ searchParams }: { searchPar
         <h1 className="h1 text-[32px] leading-[1.1] font-black tracking-tight text-[#14213D] border-l-8 border-l-[#16A34A] pl-3">Homework &amp; Syllabus</h1>
         <p className="muted text-base">Give homework with a photo or file, track syllabus chapters, and keep the school calendar of holidays and events.</p>
       </div>
-      {isAdmin && <AcademicsTop current="homework" />}
       <Chips label="Homework and syllabus" current={tab} items={[
         { id: "homework", label: "Homework", href: "/principal/homework?tab=homework" },
         { id: "syllabus", label: "Syllabus chapters", href: "/principal/homework?tab=syllabus" },
