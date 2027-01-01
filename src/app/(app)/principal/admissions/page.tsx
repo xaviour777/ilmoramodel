@@ -36,7 +36,8 @@ export default async function AdmissionsPage({ searchParams }: { searchParams: P
     .sort((a, b) => (a.classes.sort - b.classes.sort) || a.classes.name.localeCompare(b.classes.name) || a.name.localeCompare(b.name))
     .map((s) => ({ id: s.id, name: s.name, class_id: s.class_id, className: s.classes.name }));
 
-  const adm = admitted ?? [];
+  type Adm = { id: string; child_name: string; guardian_name: string; phone: string; status: string; created_at: string; applying_class_id: string | null; classes: { name: string } | null };
+  const adm = (admitted ?? []) as unknown as Adm[];
   const inRange = (from: string) => adm.filter((r) => r.created_at.slice(0, 10) >= from);
   const report = [
     { label: "Today", rows: inRange(today) },
