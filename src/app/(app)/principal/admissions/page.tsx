@@ -116,6 +116,33 @@ export default async function AdmissionsPage({ searchParams }: { searchParams: P
   const missingOf = (studentId: string) => REQUIRED_DOCS.filter((d) => !docOf.get(`${studentId}:${d.kind}`)?.file_path);
   const missingStudents = allStudents.filter((s) => missingOf(s.id).length > 0);
 
+
+  // Instant analytics under the 6 cards (home only): most-admissions class
+  // this month, entry-test waiting, and fee collected from this month's new
+  // admission families today / this month. All real rows, nothing invented.
+  const monthClassCount = new Map<string, number>();
+  for (const r of report[2].rows) { const n = r.classes?.name; if (n) monthClassCount.set(n, (monthClassCount.get(n) ?? 0) + 1); }
+  const mostClass = [...monthClassCount.entries()].sort((a, b) => b[1] - a[1])[0] ?? null;
+  let admFeeToday = 0;
+  let admFeeMonth = 0;
+  if (!view) {
+    const { data: newKids } = await supabase.from("students").select("family_id").gte("admitted_on", monthFrom).limit(1000);
+    const famIds = [...new Set((newKids ?? []).map((k) => k.family_id).filter(Boolean))] as string[];
+    const monthStart = new Date(monthFrom + "T00:00:00+05:00").getTime();
+    const todayStart = new Date(today + "T00:00:00+05:00").getTime();
+    for (let i = 0; i < famIds.length; i += 100) {
+      const { data: pays } = await supabase.from("payments").select("amount_paisa, received_at")
+        .in("family_id", famIds.slice(i, i + 100))
+        .gte("received_at", new Date(monthStart).toISOString()).limit(2000);
+      for (const pay of pays ?? []) {
+        const amt = Number(pay.amount_paisa ?? 0);
+        admFeeMonth += amt;
+        if (new Date(pay.received_at).getTime() >= todayStart) admFeeToday += amt;
+      }
+    }
+  }
+  const rs = (paisa: number) => "Rs. " + Math.round(paisa / 100).toLocaleString("en-IN");
+
   const iconProps = { width: 38, height: 38, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2.2, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true } as const;
   const cards = [
     {
@@ -175,6 +202,49 @@ export default async function AdmissionsPage({ searchParams }: { searchParams: P
             </Link>
           ))}
         </nav>
+      )}
+
+      {!view && (
+        <section aria-label="Admissions analytics" className="mt-4 rounded-[22px] bg-[#14213D] p-[22px] text-white shadow-[0_10px_24px_rgba(20,33,61,0.18)]">
+          <div className="text-[12px] font-black uppercase tracking-[0.18em] text-[#7DD3FC]">Admissions Analytics</div>
+          <h2 className="text-[24px] font-black leading-tight">Instant Report</h2>
+          <div className="mt-4 grid gap-3 lg:grid-cols-[1.4fr_1fr_1fr]">
+            <div className="rounded-[18px] bg-white p-[18px] text-[#14213D]">
+              <b className="text-[16px]">New Admissions</b>
+              <div className="mt-3 flex gap-8 text-center">
+                <div><div className="text-[32px] font-black leading-none">{report[0].rows.length}</div><span className="text-[11px] font-bold text-[#64748B]">Today</span></div>
+                <div><div className="text-[32px] font-black leading-none">{report[1].rows.length}</div><span className="text-[11px] font-bold text-[#64748B]">This Week</span></div>
+                <div><div className="text-[32px] font-black leading-none">{report[2].rows.length}</div><span className="text-[11px] font-bold text-[#64748B]">This Month</span></div>
+              </div>
+            </div>
+            <Link href="/principal/admissions?view=online" className="block rounded-[18px] bg-white p-[18px] text-[#14213D]">
+              <span className="flex h-[52px] w-[52px] items-center justify-center rounded-[16px] bg-[#0891B2] text-white"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3a15 15 0 0 1 0 18M12 3a15 15 0 0 0 0 18" /></svg></span>
+              <div className="mt-2 text-[30px] font-black leading-none">{onlineRows.length}</div>
+              <b className="text-[15px]">Online Waiting</b>
+              <div className="text-[12px] text-[#64748B]">Waiting for approval</div>
+            </Link>
+            <Link href="/principal/admissions?view=documents" className="block rounded-[18px] bg-[#FEF3C7] p-[18px] text-[#92400E]">
+              <span className="flex h-[52px] w-[52px] items-center justify-center rounded-[16px] bg-[#F59E0B] text-white"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 3 2 20h20Z" /><path d="M12 10v4M12 17.5v.5" /></svg></span>
+              <div className="mt-2 text-[30px] font-black leading-none">{missingStudents.length}</div>
+              <b className="text-[15px]">Documents Missing</b>
+              <div className="text-[12px]">B-Form / CNIC / Result</div>
+            </Link>
+          </div>
+          <div className="mt-3 grid gap-3 sm:grid-cols-3">
+            <div className="rounded-[16px] bg-[#1E3A5F] p-4">
+              <b className="text-[15px]">Most Admissions</b>
+              <div className="mt-1 text-[13px] text-[#BFDBFE]">{mostClass ? `${mostClass[0]} · ${mostClass[1]} this month` : "No admissions this month yet"}</div>
+            </div>
+            <Link href="/principal/admissions?view=test" className="block rounded-[16px] bg-[#1E3A5F] p-4">
+              <b className="text-[15px]">Entry Test Waiting</b>
+              <div className="mt-1 text-[13px] text-[#BFDBFE]">{waitingRows.length} waiting to admit</div>
+            </Link>
+            <div className="rounded-[16px] bg-[#1E3A5F] p-4">
+              <b className="text-[15px]">New Admission Fee</b>
+              <div className="mt-1 text-[13px] text-[#BFDBFE]">Today {rs(admFeeToday)} · This month {rs(admFeeMonth)}</div>
+            </div>
+          </div>
+        </section>
       )}
       {view && (
         <Link href="/principal/admissions" className="inline-flex min-h-[48px] items-center rounded-full bg-white px-5 text-[15px] font-black text-[#14213D] shadow-sm">← Admissions</Link>
