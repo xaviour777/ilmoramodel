@@ -21,7 +21,7 @@ import { loadMessagingConfig, readyChannels } from "@/lib/deliver";
 
 // The school takes fees only in cash or through JazzCash and Easypaisa.
 const MODES = [["cash", "Cash"], ["jazzcash", "JazzCash"], ["easypaisa", "Easypaisa"], ["bank_deposit", "Bank"]];
-const MODE_LABEL: Record<string, string> = { cash: "Cash", jazzcash: "JazzCash", easypaisa: "Easypaisa", bank_deposit: "Bank", cheque: "Cheque", bank_deposit: "Bank deposit", onebill: "1Bill", raast: "Raast", card: "Card" };
+const MODE_LABEL: Record<string, string> = { cash: "Cash", jazzcash: "JazzCash", easypaisa: "Easypaisa", bank_deposit: "Bank deposit", cheque: "Cheque", onebill: "1Bill", raast: "Raast", card: "Card" };
 
 // Find a family by parent name or phone, or by a child's name, roll no or B-form.
 async function searchFamilies(supabase: Awaited<ReturnType<typeof createClient>>, q: string) {

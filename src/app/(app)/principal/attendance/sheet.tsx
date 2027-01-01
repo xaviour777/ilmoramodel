@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { shortDate, todayPK } from "@/lib/format";
 import { mobilePK } from "@/lib/messages";
@@ -10,8 +9,6 @@ import { whatsappAbsentDay } from "./actions";
 export type SheetSearch = { class?: string; section?: string; month?: string; year?: string; day?: string; report?: string; saved?: string; error?: string };
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-const LETTER: Record<string, string> = { present: "P", late: "P", absent: "A", leave: "L" };
-const COLOR: Record<string, string> = { P: "#16A34A", A: "#DC2626", L: "#D97706" };
 
 export async function AttendanceSheet({ sp }: { sp: SheetSearch }) {
   const supabase = await createClient();
@@ -38,8 +35,6 @@ export async function AttendanceSheet({ sp }: { sp: SheetSearch }) {
   const day = sp.day && /^\d{4}-\d{2}-\d{2}$/.test(sp.day) && sp.day >= first && sp.day <= last
     ? sp.day
     : today >= first && today <= last ? today : "";
-  const q = (o: Partial<SheetSearch>) => "/principal/attendance?" + new URLSearchParams(
-    Object.entries({ class: chosenClass?.id, section: chosenSec?.id, month: mm, year: String(year), ...o }).filter(([, v]) => v) as [string, string][]);
 
   type Kid = { id: string; full_name: string; father_name: string | null; roll_no: string | null; admission_no: string | null; family_id: string };
   const kids: Kid[] = chosenSec ? ((await supabase.from("students")
