@@ -260,7 +260,7 @@ export async function SimpleClasses({ classId, secId, report, date }: { classId?
         <Link href="/principal/classes" className={backPill}>← All classes</Link>
         <div>
           <h2 className="h2">{chosenClass.name}{chosenClass.program ? ` · ${chosenClass.program}` : ""} sections</h2>
-          <p className="muted text-[13px]">Section chuno, phir students. Strength aur attendance har card par.</p>
+          <p className="muted text-[13px]">Choose a section, then students. Strength and attendance on every card.</p>
         </div>
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
           {mine.map((sec, i) => (
@@ -289,7 +289,7 @@ export async function SimpleClasses({ classId, secId, report, date }: { classId?
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div>
           <h2 className="h2">Choose class</h2>
-          <p className="muted text-[13px]">Class chuno, phir section, phir students.</p>
+          <p className="muted text-[13px]">Choose a class, then a section, then students.</p>
         </div>
       </div>
       <div className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-4">
