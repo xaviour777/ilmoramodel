@@ -12,9 +12,10 @@ import { fetchAll } from "@/lib/fetch-all";
 import { editStudentRecord } from "../classes/actions";
 import { NewAdmissionForm } from "./new-admission-form";
 
-// Admissions, simple approved mobile flow: home is only 6 big buttons,
-// nothing stacked below. Each button opens only its own screen (?view=...)
-// with a back link. Academics buttons stay in the sidebar.
+// Admissions, simple approved flow with Version 2 light premium home:
+// white cards, top colour border, icon box, title and one-line subtitle.
+// Home is only 6 cards, nothing stacked below. Each card opens only its
+// own screen (?view=...) with a back link. Academics stays in the sidebar.
 export default async function AdmissionsPage({ searchParams }: { searchParams: Promise<{ saved?: string; error?: string; q?: string; class?: string; view?: string }> }) {
   const me = await requireRole("principal", "owner", "accountant");
   const sp = await searchParams;
@@ -115,21 +116,64 @@ export default async function AdmissionsPage({ searchParams }: { searchParams: P
   const missingOf = (studentId: string) => REQUIRED_DOCS.filter((d) => !docOf.get(`${studentId}:${d.kind}`)?.file_path);
   const missingStudents = allStudents.filter((s) => missingOf(s.id).length > 0);
 
-  const btn = "flex min-h-[72px] w-full items-center justify-center rounded-2xl px-4 text-center text-[18px] font-black text-white";
+  const iconProps = { width: 26, height: 26, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2.2, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true } as const;
+  const cards = [
+    {
+      href: "/principal/admissions?view=new", title: "New Admission", sub: "Photo, fee, roll auto", color: "#16A34A", tint: "#DCFCE7",
+      icon: <svg {...iconProps}><path d="M12 5v14M5 12h14" /></svg>,
+    },
+    {
+      href: "/principal/admissions?view=test", title: "Entry Test", sub: "Sample paper, marks", color: "#7C3AED", tint: "#EDE9FE",
+      icon: <svg {...iconProps}><path d="M9 4h6M9 2h6a1 1 0 0 1 1 1v1H8V3a1 1 0 0 1 1-1Z" /><path d="M8 4H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-2" /><path d="m9 15 2 2 4-4" /></svg>,
+    },
+    {
+      href: "/principal/admissions?view=online", title: "Online Form", sub: onlineRows.length ? `${onlineRows.length} waiting for approval` : "Link share, approvals", color: "#0891B2", tint: "#CFFAFE",
+      icon: <svg {...iconProps}><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3a15 15 0 0 1 0 18M12 3a15 15 0 0 0 0 18" /></svg>,
+    },
+    {
+      href: "/principal/admissions?view=report", title: "Admissions Report", sub: "Daily, weekly, monthly", color: "#2563EB", tint: "#DBEAFE",
+      icon: <svg {...iconProps}><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" /></svg>,
+    },
+    {
+      href: "/principal/admissions?view=search", title: "Search Student", sub: "Name, roll, phone", color: "#D97706", tint: "#FEF3C7",
+      icon: <svg {...iconProps}><circle cx="11" cy="11" r="7" /><path d="m20 20-3.8-3.8" /></svg>,
+    },
+    {
+      href: "/principal/admissions?view=documents", title: "Documents", sub: "B-Form, CNIC, result", color: "#DB2777", tint: "#FCE7F3",
+      icon: <svg {...iconProps}><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z" /></svg>,
+    },
+  ];
   return (
     <>
-      <PageHead kick="Academics" title="Admissions" sub={view ? "One task on this screen. Use the back button for the other tasks." : "Tap the task you want to do."} />
+      {view ? (
+        <PageHead kick="Academics" title="Admissions" sub="One task on this screen. Use the back button for the other tasks." />
+      ) : (
+        <header className="mb-1 flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <div className="text-[12px] font-black uppercase tracking-[0.18em] text-[#2563EB]">Academics</div>
+            <h1 className="text-[30px] font-black leading-tight text-[#14213D]">Admissions</h1>
+            <p className="text-[13px] text-[#64748B]">Today {report[0].rows.length} new admission{report[0].rows.length === 1 ? "" : "s"} · This month {report[2].rows.length}</p>
+          </div>
+          <div className="rounded-full bg-[#14213D] px-4 py-2 text-[13px] font-black text-white">{me.campus_name}</div>
+        </header>
+      )}
       {sp.error && <div className="notice-bad">{sp.error}</div>}
       {sp.saved && <div className="notice-ok">Saved.</div>}
 
       {!view && (
-        <nav aria-label="Admissions" className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          <Link href="/principal/admissions?view=new" className={btn} style={{ background: "#16A34A" }}>+ New Admission</Link>
-          <Link href="/principal/admissions?view=test" className={btn} style={{ background: "#7C3AED" }}>Entry Test</Link>
-          <Link href="/principal/admissions?view=online" className={btn} style={{ background: "#0891B2" }}>Online Form{onlineRows.length ? ` (${onlineRows.length} waiting)` : ""}</Link>
-          <Link href="/principal/admissions?view=report" className={btn} style={{ background: "#2563EB" }}>Admissions Report</Link>
-          <Link href="/principal/admissions?view=search" className={btn} style={{ background: "#F59E0B" }}>Search Student</Link>
-          <Link href="/principal/admissions?view=documents" className={btn} style={{ background: "#DB2777" }}>Documents</Link>
+        <nav aria-label="Admissions" className="grid grid-cols-2 gap-3 lg:grid-cols-3">
+          {cards.map((c) => (
+            <Link
+              key={c.href}
+              href={c.href}
+              className="block rounded-[18px] bg-white p-4 shadow-[0_6px_18px_rgba(20,33,61,0.08)] transition hover:-translate-y-0.5 hover:shadow-[0_10px_24px_rgba(20,33,61,0.12)] sm:p-5"
+              style={{ borderTop: `6px solid ${c.color}` }}
+            >
+              <span className="flex h-[52px] w-[52px] items-center justify-center rounded-2xl" style={{ background: c.tint, color: c.color }}>{c.icon}</span>
+              <b className="mt-3 block text-[17px] font-black leading-snug text-[#14213D] sm:text-[18px]">{c.title}</b>
+              <span className="mt-0.5 block text-[12px] text-[#64748B]">{c.sub}</span>
+            </Link>
+          ))}
         </nav>
       )}
       {view && (
