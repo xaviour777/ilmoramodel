@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { GetStarted } from "@/components/school-setup";
 import { FeeFlowNav, FeeMoreLinks } from "@/components/fee-flow-nav";
 import { PageHead } from "@/components/ilm";
 import { FeesOverview } from "./overview";
@@ -17,7 +16,6 @@ import { AutoSend } from "@/components/auto-send";
 import { DeskAmount } from "@/components/desk-amount";
 import { LiveSearch } from "@/components/live-search";
 import { loadMessagingConfig, readyChannels } from "@/lib/deliver";
-import { TodayStrip } from "@/components/today-strip";
 
 // The school takes fees only in cash or through JazzCash and Easypaisa.
 const MODES = [["cash", "Cash"], ["jazzcash", "JazzCash"], ["easypaisa", "Easypaisa"], ["bank_deposit", "Bank"]];
@@ -57,6 +55,7 @@ export default async function FeeDesk({ searchParams }: { searchParams: Promise<
   // principals open on the overview; the accounts office opens on the desk
   // everyone opens on the desk, so taking a fee is one tap away; the overview is a tab
   const overview = sp.view === "overview";
+  const desk = sp.view === "desk" || !!sp.q || !!sp.family || !!sp.saved || !!sp.error || !!sp.receipt;
   if (overview) return (
     <>
       <PageHead kick="Money" title="Fees" sub="Make challans, take payments by cash, JazzCash or Easypaisa, and follow up on defaulters.">
@@ -71,9 +70,8 @@ export default async function FeeDesk({ searchParams }: { searchParams: Promise<
   const today = todayPK();
   const dayStart = new Date(today + "T00:00:00+05:00").toISOString();
 
-  const [{ data: todayPayments }, { data: owing }, results] = await Promise.all([
+  const [{ data: todayPayments }, results] = await Promise.all([
     supabase.from("payments").select("amount_paisa, mode").gte("received_at", dayStart),
-    supabase.from("family_balances").select("family_id, name, balance_paisa").gt("balance_paisa", 0).order("balance_paisa", { ascending: false }).limit(8),
     sp.q
       ? searchFamilies(supabase, sp.q)
       : Promise.resolve({ data: [] as { id: string; name: string; phone: string; kids?: string }[], error: undefined as string | undefined }),
@@ -137,9 +135,37 @@ export default async function FeeDesk({ searchParams }: { searchParams: Promise<
   const monthCollected = (monthPayments ?? []).reduce((t, r) => t + Number(r.amount_paisa), 0);
   const monthBilled = (monthInvoices ?? []).reduce((t, inv) => t + (inv.invoice_lines ?? []).reduce((u: number, l: { amount_paisa: number }) => u + Number(l.amount_paisa), 0), 0);
   const collectionPct = monthBilled > 0 ? Math.round((monthCollected / monthBilled) * 100) : null;
+  const analytics = (
+    <section aria-label="Fee analytics" className="rounded-[22px] bg-[#14213D] p-[22px] text-white">
+      <div className="text-[12px] font-black tracking-[0.14em] text-[#7DD3FC]">FEE ANALYTICS</div>
+      <div className="mt-3.5 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {[
+          [rupees(total), "Collected Today", cash > 0 ? `${rupees(cash)} cash at counter` : "No cash yet today"],
+          [String(owedFamilies), "Families Pending", "Still to pay"],
+          [rupees(owedTotal), "Outstanding", `${waiting ?? 0} messages waiting`],
+          [collectionPct === null ? "—" : `${collectionPct}%`, "Collection", "This month"],
+        ].map(([value, label, sub]) => (
+          <div key={label} className="rounded-[16px] bg-[#1E3A5F] p-4">
+            <div className="text-[26px] font-black">{value}</div>
+            <div className="font-black">{label}</div>
+            <div className="text-[12px] font-bold text-[#BFDBFE]">{sub}</div>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+  // Finance desk home (Shahid, 2027-01-02): only the 4 cards, analytics
+  // and small links. Search/payment opens from the Submit Fee card.
+  if (!desk) return (
+    <>
+      <PageHead kick="Money" title="Fee" sub="Choose a job. Everything else is a small link below." />
+      <FeeFlowNav current="submit" />
+      {analytics}
+      <FeeMoreLinks />
+    </>
+  );
   return (
     <>
-      {me.role === "accountant" && <TodayStrip me={me} />}
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div><div className="kick text-[13px] font-black uppercase tracking-[0.14em] text-[#2563EB]">Money</div><h1 className="h1 text-[32px] leading-[1.1] font-black tracking-tight text-[#14213D] border-l-8 border-l-[#DB2777] pl-3">Fee desk</h1><p className="muted text-base">{shortDate(today)}</p></div>
         <div className="flex items-center gap-3">
@@ -148,67 +174,8 @@ export default async function FeeDesk({ searchParams }: { searchParams: Promise<
         </div>
       </div>
       <FeeFlowNav current="submit" /><FeeMoreLinks />
-      <section aria-label="Fee analytics" className="rounded-[22px] bg-[#14213D] p-[22px] text-white">
-        <div className="text-[12px] font-black tracking-[0.14em] text-[#7DD3FC]">FEE ANALYTICS</div>
-        <div className="mt-3.5 grid grid-cols-2 gap-3 lg:grid-cols-4">
-          {[
-            [rupees(total), "Collected Today", cash > 0 ? `${rupees(cash)} cash at counter` : "No cash yet today"],
-            [String(owedFamilies), "Families Pending", "Still to pay"],
-            [rupees(owedTotal), "Outstanding", `${waiting ?? 0} messages waiting`],
-            [collectionPct === null ? "—" : `${collectionPct}%`, "Collection", "This month"],
-          ].map(([value, label, sub]) => (
-            <div key={label} className="rounded-[16px] bg-[#1E3A5F] p-4">
-              <div className="text-[26px] font-black">{value}</div>
-              <div className="font-black">{label}</div>
-              <div className="text-[12px] font-bold text-[#BFDBFE]">{sub}</div>
-            </div>
-          ))}
-        </div>
-      </section>
-      {me.role === "accountant" && <GetStarted role="accountant" />}
-      {/* Prinqo AI: today tasks first, then the money report, from the real numbers above. */}
-      <section className="card bg-white rounded-2xl border border-[#E2E8F0] border-t-4 border-t-[#DB2777] shadow-sm">
-        <h2 className="h2 text-[22px] leading-tight font-black text-[#14213D] mb-2.5">Today&apos;s 3 tasks</h2>
-        <div className="flex flex-col gap-2">
-          {[
-            cash > 0 && { title: "Deposit the cash in the bank", detail: `${rupees(cash)} cash is at the counter. Deposit it before the deadline.`, href: "/accounts/day-close", action: "Day close", accent: "#8F0709" },
-            owedFamilies > 0 && { title: `${owedFamilies} families still owe fees`, detail: `${rupees(owedTotal)} is still outstanding. Send reminders or open the call list.`, href: "/accounts/dues", action: "See outstanding", accent: "#e8a13a" },
-            (waiting ?? 0) > 0 && { title: `${waiting} messages still to send`, detail: "Receipts and fee reminders are waiting in the queue.", href: "/accounts/messages", action: "Messages", accent: "#2AADE3" },
-            total === 0 && { title: "No fee has come in yet today", detail: "Search for a family and take the first payment. The receipt is made for you.", href: "/accounts?view=desk", action: "Collect fee", accent: "#2AADE3" },
-          ].filter(Boolean).slice(0, 3).map((t, i) => t && (
-            <Link key={t.title} href={t.href} className="flex min-h-[60px] items-center gap-3 rounded-[16px] border-2 border-[#e5e7eb] bg-white px-3 py-2 text-[16px] font-extrabold hover:bg-[#f8fafc]" style={{ borderLeft: `6px solid ${t.accent}` }}>
-              <span className="flex h-8 w-8 flex-none items-center justify-center rounded-full bg-[#191260] text-[14px] font-black text-white">{i + 1}</span>
-              <span className="min-w-0 flex-1"><span className="block">{t.title}</span><span className="muted block text-[14px]">{t.detail}</span></span>
-              <span className="flex-none rounded-full bg-[#191260] px-3 py-1.5 text-[12px] font-black text-white">{t.action}</span>
-            </Link>
-          ))}
-          {cash === 0 && owedFamilies === 0 && !(waiting ?? 0) && total > 0 && <p className="muted">All clear. Cash deposit, outstanding fees and messages: nothing is left.</p>}
-        </div>
-      </section>
-      <section>
-        <h2 className="h2 text-[22px] leading-tight font-black text-[#14213D] mb-2.5">Money report</h2>
-        <div className="grid gap-3.5" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))" }}>
-          <div className="card bg-white rounded-2xl border border-[#E2E8F0] border-t-4 border-t-[#475569] shadow-sm" style={{ borderTop: "6px solid #16A34A" }}>
-            <div className="text-[16px] font-black">💰 How fees came in today</div>
-            <div className="mt-3 flex h-4 overflow-hidden rounded-full bg-[#eef1f7]">
-              {total > 0 && <div style={{ width: `${(cash / total) * 100}%`, background: "#178a4c" }} />}
-              {total > 0 && <div style={{ width: `${((total - cash) / total) * 100}%`, background: "#2AADE3" }} />}
-            </div>
-            <div className="mt-2.5 flex flex-col gap-1 text-[15px] font-extrabold">
-              <div className="flex justify-between"><span>💵 Cash</span><span className="tabular-nums">{rupees(cash)}</span></div>
-              <div className="flex justify-between"><span>📱 JazzCash / Easypaisa</span><span className="tabular-nums">{rupees(total - cash)}</span></div>
-              <div className="flex justify-between border-t pt-1"><span>Total today · {todayPayments?.length ?? 0} receipts</span><span className="tabular-nums" style={{ color: "#178a4c" }}>{rupees(total)}</span></div>
-            </div>
-          </div>
-          <Link href="/accounts/dues" className="card bg-white rounded-2xl border border-[#E2E8F0] border-t-4 border-t-[#14213D] shadow-sm block" style={{ borderTop: "6px solid #DC2626" }}>
-            <div className="text-[16px] font-black">⚠️ Total outstanding</div>
-            <div className="mt-2 text-[32px] leading-10 font-black tabular-nums" style={{ color: owedTotal ? "#b4232a" : "#178a4c" }}>{rupees(owedTotal)}</div>
-            <p className="muted mt-1 text-[12.5px]">{owedFamilies ? `${owedFamilies} families still owe fees. The biggest balances are in Largest balances below. Tap to open the call list.` : "No family owes anything. Well done!"}</p>
-          </Link>
-        </div>
-      </section>
-      <div className="flex flex-col gap-5 xl:flex-row xl:items-start">
-        <section className="card bg-white rounded-2xl border border-[#E2E8F0] border-t-4 border-t-[#2563EB] shadow-sm flex-[2]">
+      {analytics}
+      <section className="card bg-white rounded-2xl border border-[#E2E8F0] border-t-4 border-t-[#2563EB] shadow-sm">
           <div data-guide="a-find">
             <LiveSearch label="Submit Fee — find student" placeholder="Student name, registration no, challan no, father or phone" keep={{ view: "desk" }} />
           </div>
@@ -330,15 +297,6 @@ export default async function FeeDesk({ searchParams }: { searchParams: Promise<
           {sp.q && !results.error && !(results.data ?? []).length && <p className="muted">Nobody found for &ldquo;{sp.q}&rdquo;. Try part of the name, the roll no or the phone number.</p>}
           {!family && !sp.q && <p className="muted">Start typing. The family opens with all its children, this month&apos;s fee and the amount to take.</p>}
         </section>
-        {(owing ?? []).length > 0 && <section className="card bg-white rounded-2xl border border-[#E2E8F0] border-t-4 border-t-[#7C3AED] shadow-sm flex-1">
-          <h2 className="h2 text-[22px] leading-tight font-black text-[#14213D]">Largest balances</h2>
-          {(owing ?? []).map((o) => (
-            <Link key={o.family_id} href={`/accounts?view=desk&family=${o.family_id}`} className="flex justify-between gap-2 font-extrabold hover:underline">
-              <span>{o.name}</span><span className="tabular-nums">{rupees(Number(o.balance_paisa))}</span>
-            </Link>
-          ))}
-        </section>}
-      </div>
     </>
   );
 }
