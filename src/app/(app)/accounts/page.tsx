@@ -128,6 +128,15 @@ export default async function FeeDesk({ searchParams }: { searchParams: Promise<
   const { data: owedRows } = await supabase.from("family_balances").select("balance_paisa").gt("balance_paisa", 0).limit(20000);
   const owedTotal = (owedRows ?? []).reduce((t, r) => t + Number(r.balance_paisa), 0);
   const owedFamilies = (owedRows ?? []).length;
+  // Fee analytics: this month collected against this month billed.
+  const monthStart = new Date(month + "-01T00:00:00+05:00").toISOString();
+  const [{ data: monthPayments }, { data: monthInvoices }] = await Promise.all([
+    supabase.from("payments").select("amount_paisa").gte("received_at", monthStart).limit(20000),
+    supabase.from("invoices").select("invoice_lines(amount_paisa)").gte("billing_month", month + "-01").lt("billing_month", month + "-32").limit(20000),
+  ]);
+  const monthCollected = (monthPayments ?? []).reduce((t, r) => t + Number(r.amount_paisa), 0);
+  const monthBilled = (monthInvoices ?? []).reduce((t, inv) => t + (inv.invoice_lines ?? []).reduce((u: number, l: { amount_paisa: number }) => u + Number(l.amount_paisa), 0), 0);
+  const collectionPct = monthBilled > 0 ? Math.round((monthCollected / monthBilled) * 100) : null;
   return (
     <>
       {me.role === "accountant" && <TodayStrip me={me} />}
@@ -139,10 +148,22 @@ export default async function FeeDesk({ searchParams }: { searchParams: Promise<
         </div>
       </div>
       <FeeFlowNav current="submit" /><FeeMoreLinks />
-      <section className="grid gap-3 md:grid-cols-3">
-        <div className="rounded-2xl border border-[#E2E8F0] bg-white p-4 shadow-sm"><div className="text-[12px] font-black uppercase text-[#64748B]">Today collected</div><div className="text-[26px] font-black text-[#16A34A]">{rupees(total)}</div></div>
-        <div className="rounded-2xl border border-[#E2E8F0] bg-white p-4 shadow-sm"><div className="text-[12px] font-black uppercase text-[#64748B]">Still due</div><div className="text-[26px] font-black text-[#DC2626]">{owedFamilies} families · {rupees(owedTotal)}</div></div>
-        <div className="rounded-2xl border border-[#E2E8F0] bg-white p-4 shadow-sm"><div className="text-[12px] font-black uppercase text-[#64748B]">Messages waiting</div><div className="text-[26px] font-black text-[#14213D]">{waiting ?? 0}</div></div>
+      <section aria-label="Fee analytics" className="rounded-[22px] bg-[#14213D] p-[22px] text-white">
+        <div className="text-[12px] font-black tracking-[0.14em] text-[#7DD3FC]">FEE ANALYTICS</div>
+        <div className="mt-3.5 grid grid-cols-2 gap-3 lg:grid-cols-4">
+          {[
+            [rupees(total), "Collected Today", cash > 0 ? `${rupees(cash)} cash at counter` : "No cash yet today"],
+            [String(owedFamilies), "Families Pending", "Still to pay"],
+            [rupees(owedTotal), "Outstanding", `${waiting ?? 0} messages waiting`],
+            [collectionPct === null ? "—" : `${collectionPct}%`, "Collection", "This month"],
+          ].map(([value, label, sub]) => (
+            <div key={label} className="rounded-[16px] bg-[#1E3A5F] p-4">
+              <div className="text-[26px] font-black">{value}</div>
+              <div className="font-black">{label}</div>
+              <div className="text-[12px] font-bold text-[#BFDBFE]">{sub}</div>
+            </div>
+          ))}
+        </div>
       </section>
       {me.role === "accountant" && <GetStarted role="accountant" />}
       {/* Prinqo AI: today tasks first, then the money report, from the real numbers above. */}
