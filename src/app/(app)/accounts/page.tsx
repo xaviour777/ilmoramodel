@@ -18,6 +18,7 @@ import { AutoSend } from "@/components/auto-send";
 import { DeskAmount } from "@/components/desk-amount";
 import { LiveSearch } from "@/components/live-search";
 import { loadMessagingConfig, readyChannels } from "@/lib/deliver";
+import { TodayStrip } from "@/components/today-strip";
 
 // The school takes fees only in cash or through JazzCash and Easypaisa.
 const MODES = [["cash", "Cash"], ["jazzcash", "JazzCash"], ["easypaisa", "Easypaisa"], ["bank_deposit", "Bank"]];
@@ -131,6 +132,7 @@ export default async function FeeDesk({ searchParams }: { searchParams: Promise<
   const owedFamilies = (owedRows ?? []).length;
   return (
     <>
+      {me.role === "accountant" && <TodayStrip me={me} />}
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div><div className="kick text-[13px] font-black uppercase tracking-[0.14em] text-[#2563EB]">Money</div><h1 className="h1 text-[32px] leading-[1.1] font-black tracking-tight text-[#14213D] border-l-8 border-l-[#DB2777] pl-3">Fee desk</h1><p className="muted text-base">{shortDate(today)}</p></div>
         <div className="flex items-center gap-3">

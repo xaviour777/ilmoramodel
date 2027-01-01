@@ -7,6 +7,7 @@ import { pct, rupees, shortDate, todayPK } from "@/lib/format";
 import { AutoSend } from "@/components/auto-send";
 import { loadMessagingConfig, readyChannels } from "@/lib/deliver";
 import { pkDayRange } from "@/lib/expense-categories";
+import { TodayStrip } from "@/components/today-strip";
 
 const GOAL = 0.9;
 const DAY = 86400000;
@@ -196,6 +197,7 @@ export default async function PrincipalToday() {
         <p className="muted mt-0.5 text-[15px]">{todo.length ? `${todo.length} thing${todo.length === 1 ? "" : "s"} need${todo.length === 1 ? "s" : ""} you today.` : "Nothing urgent right now."} {sub}</p>
       </section>
 
+<TodayStrip me={me} />
 {/* Prinqo AI: today's tasks first, then staff, then the school report */}
       <section className="card">
         <div className="mb-2.5 flex flex-wrap items-center justify-between gap-3"><h2 className="h2">Today&apos;s 3 tasks</h2><span className="flex items-center gap-2.5">

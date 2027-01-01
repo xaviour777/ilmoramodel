@@ -5,6 +5,7 @@ import { HBars, Notes } from "@/components/owner-ui";
 import { decideApproval } from "./actions";
 import { LiveClock, TaskList, type DirectorTask } from "@/components/director-fx";
 import { todayPK } from "@/lib/format";
+import { TodayStrip } from "@/components/today-strip";
 
 type Search = OwnerSearch & { s?: string; saved?: string; error?: string };
 const SORTS = [["score", "Score"], ["profit", "Profit"], ["students", "Students"], ["fees", "Fee collection"]] as const;
@@ -144,6 +145,7 @@ export default async function OwnerHome({ searchParams }: { searchParams: Promis
         </div>
         <div className="flex flex-wrap gap-2"><LiveClock /><Link className="btn-ghost" href="/owner/reports">Download board report</Link><Link className="btn" href="/owner/campuses?new=1">Add a campus</Link></div>
       </div>
+      <TodayStrip me={me} />
       {g.error && <div className="notice-bad">{g.error}</div>}
       {sp.error && <div className="notice-bad">{sp.error}</div>}
       {sp.saved && <div className="notice-ok">Saved.</div>}
