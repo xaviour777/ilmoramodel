@@ -17,6 +17,45 @@ const iconProps = { width: 38, height: 38, viewBox: "0 0 24 24", fill: "none", s
 const BookIcon = () => (<svg {...iconProps}><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" /><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2Z" /></svg>);
 const UsersIcon = () => (<svg {...iconProps}><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" /></svg>);
 const PlusIcon = () => (<svg {...iconProps}><path d="M12 5v14M5 12h14" /></svg>);
+
+// Each class gets its own recognisable symbol, so staff can spot the class
+// by icon alone: Play toy blocks, Nursery pencil, Prep backpack, then
+// numbers, book, science, globe, trophy and on up the school.
+const ToyIcon = () => (<svg {...iconProps}><rect x="3" y="13" width="8" height="8" rx="1.5" /><rect x="13" y="13" width="8" height="8" rx="1.5" /><rect x="8" y="3" width="8" height="8" rx="1.5" /></svg>);
+const PencilIcon = () => (<svg {...iconProps}><path d="M17 3a2.8 2.8 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" /><path d="m15 5 4 4" /></svg>);
+const BackpackIcon = () => (<svg {...iconProps}><path d="M6 21a2 2 0 0 1-2-2v-7a8 8 0 0 1 16 0v7a2 2 0 0 1-2 2Z" /><path d="M9 21v-5a3 3 0 0 1 6 0v5M9 6a3 3 0 0 1 6 0" /></svg>);
+const NumbersIcon = () => (<svg {...iconProps}><path d="M9 4 7 20M17 4l-2 16M4 9h17M3 15h17" /></svg>);
+const OpenBookIcon = () => (<svg {...iconProps}><path d="M12 6c-2-1.5-4.5-2-8-2v14c3.5 0 6 .5 8 2 2-1.5 4.5-2 8-2V4c-3.5 0-6 .5-8 2Z" /><path d="M12 6v14" /></svg>);
+const FlaskIcon = () => (<svg {...iconProps}><path d="M10 2v6L4.5 19a2 2 0 0 0 1.8 3h11.4a2 2 0 0 0 1.8-3L14 8V2" /><path d="M8.5 2h7M7 15h10" /></svg>);
+const GlobeIcon = () => (<svg {...iconProps}><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3a15 15 0 0 1 0 18M12 3a15 15 0 0 0 0 18" /></svg>);
+const TrophyIcon = () => (<svg {...iconProps}><path d="M8 21h8M12 17v4M7 4h10v6a5 5 0 0 1-10 0Z" /><path d="M7 6H4a2 2 0 0 0 0 4h3M17 6h3a2 2 0 0 1 0 4h-3" /></svg>);
+const MicroscopeIcon = () => (<svg {...iconProps}><path d="M9 3h3v6H9zM10.5 9v3a5 5 0 0 0 5 5h.5M6 21h13M8 21v-3h8v3M13 14l3-3" /></svg>);
+const AtomIcon = () => (<svg {...iconProps}><circle cx="12" cy="12" r="1.6" /><ellipse cx="12" cy="12" rx="10" ry="4.2" /><ellipse cx="12" cy="12" rx="10" ry="4.2" transform="rotate(60 12 12)" /><ellipse cx="12" cy="12" rx="10" ry="4.2" transform="rotate(120 12 12)" /></svg>);
+const CapIcon = () => (<svg {...iconProps}><path d="m2 9 10-5 10 5-10 5Z" /><path d="M6 11.5V16c0 1.7 2.7 3 6 3s6-1.3 6-3v-4.5M22 9v5" /></svg>);
+const TargetIcon = () => (<svg {...iconProps}><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="5" /><circle cx="12" cy="12" r="1.4" /></svg>);
+const MedalIcon = () => (<svg {...iconProps}><circle cx="12" cy="14" r="6" /><path d="m9 9-3.5-6h4L12 7l2.5-4h4L15 9" /><path d="m12 11 1 2 2.2.3-1.6 1.5.4 2.2-2-1-2 1 .4-2.2L8.8 13.3 11 13Z" /></svg>);
+function classIcon(name: string) {
+  const n = name.toLowerCase().replace(/[^a-z0-9]/g, "");
+  if (n.includes("play")) return <ToyIcon />;
+  if (n.includes("nursery")) return <PencilIcon />;
+  if (n.includes("prep")) return <BackpackIcon />;
+  if (n.includes("pre9") || n.includes("prematric")) return <TargetIcon />;
+  if (n.includes("matric") || n === "10" || n.includes("class10")) return <MedalIcon />;
+  const num = n.match(/(\d+)$/)?.[1];
+  switch (num) {
+    case "1": return <NumbersIcon />;
+    case "2": return <OpenBookIcon />;
+    case "3": return <FlaskIcon />;
+    case "4": return <GlobeIcon />;
+    case "5": return <TrophyIcon />;
+    case "6": return <MicroscopeIcon />;
+    case "7": return <AtomIcon />;
+    case "8": return <CapIcon />;
+    case "9": return <TargetIcon />;
+    case "10": return <MedalIcon />;
+    default: return <BookIcon />;
+  }
+}
 const v2Card = "block rounded-[20px] bg-white p-[22px] shadow-[0_10px_24px_rgba(20,33,61,0.10)] transition hover:-translate-y-0.5 hover:shadow-[0_14px_30px_rgba(20,33,61,0.14)]";
 const backPill = "inline-flex min-h-[48px] w-fit items-center rounded-full bg-white px-5 text-[15px] font-black text-[#14213D] shadow-sm";
 
@@ -299,7 +338,7 @@ export async function SimpleClasses({ classId, secId, report, date }: { classId?
           return (
             <Link key={c.id} href={`/principal/classes?class=${c.id}`}
               className={v2Card} style={{ borderTop: `7px solid ${COLORS[i % COLORS.length]}` }}>
-              <span className="flex h-[72px] w-[72px] items-center justify-center rounded-[20px] shadow-sm" style={{ background: COLORS[i % COLORS.length], color: "#FFFFFF" }}><BookIcon /></span>
+              <span className="flex h-[72px] w-[72px] items-center justify-center rounded-[20px] shadow-sm" style={{ background: COLORS[i % COLORS.length], color: "#FFFFFF" }}>{classIcon(c.name)}</span>
               <b className="mt-3.5 block text-[20px] leading-snug text-[#14213D]">{c.name}{c.program ? ` · ${c.program}` : ""}</b>
               <span className="mt-1 block text-[13px] text-[#64748B]">{mine.length} sections · Strength {total}</span>
               {anyMarked
