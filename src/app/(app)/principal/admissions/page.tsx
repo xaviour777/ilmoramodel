@@ -116,7 +116,7 @@ export default async function AdmissionsPage({ searchParams }: { searchParams: P
   const missingOf = (studentId: string) => REQUIRED_DOCS.filter((d) => !docOf.get(`${studentId}:${d.kind}`)?.file_path);
   const missingStudents = allStudents.filter((s) => missingOf(s.id).length > 0);
 
-  const iconProps = { width: 26, height: 26, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2.2, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true } as const;
+  const iconProps = { width: 32, height: 32, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2.2, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true } as const;
   const cards = [
     {
       href: "/principal/admissions?view=new", title: "New Admission", sub: "Photo, fee, roll auto", color: "#16A34A", tint: "#DCFCE7",
@@ -161,17 +161,17 @@ export default async function AdmissionsPage({ searchParams }: { searchParams: P
       {sp.saved && <div className="notice-ok">Saved.</div>}
 
       {!view && (
-        <nav aria-label="Admissions" className="grid grid-cols-2 gap-3 lg:grid-cols-3">
+        <nav aria-label="Admissions" className="grid grid-cols-2 gap-3.5 lg:grid-cols-3">
           {cards.map((c) => (
             <Link
               key={c.href}
               href={c.href}
-              className="block rounded-[18px] bg-white p-4 shadow-[0_6px_18px_rgba(20,33,61,0.08)] transition hover:-translate-y-0.5 hover:shadow-[0_10px_24px_rgba(20,33,61,0.12)] sm:p-5"
-              style={{ borderTop: `6px solid ${c.color}` }}
+              className="block rounded-[20px] bg-white p-[22px] shadow-[0_10px_24px_rgba(20,33,61,0.10)] transition hover:-translate-y-0.5 hover:shadow-[0_14px_30px_rgba(20,33,61,0.14)]"
+              style={{ borderTop: `7px solid ${c.color}` }}
             >
-              <span className="flex h-[52px] w-[52px] items-center justify-center rounded-2xl" style={{ background: c.tint, color: c.color }}>{c.icon}</span>
-              <b className="mt-3 block text-[17px] font-black leading-snug text-[#14213D] sm:text-[18px]">{c.title}</b>
-              <span className="mt-0.5 block text-[12px] text-[#64748B]">{c.sub}</span>
+              <span className="flex h-16 w-16 items-center justify-center rounded-[18px]" style={{ background: c.tint, color: c.color }}>{c.icon}</span>
+              <b className="mt-3.5 block text-[20px] font-black leading-snug text-[#14213D]">{c.title}</b>
+              <span className="mt-1 block text-[13px] text-[#64748B]">{c.sub}</span>
             </Link>
           ))}
         </nav>

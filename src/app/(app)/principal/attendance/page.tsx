@@ -243,7 +243,7 @@ export default async function PrincipalAttendance({ searchParams }: { searchPara
   const view = ["today", "sheet", "leave", "print"].includes(sp.view ?? "") ? sp.view!
     : sp.class || sp.section || sp.month || sp.day || sp.report ? "sheet"
     : sp.saved === "leave-approved" || sp.saved === "leave-rejected" ? "leave" : "home";
-  const attIcon = { width: 26, height: 26, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2.2, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true } as const;
+  const attIcon = { width: 32, height: 32, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2.2, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true } as const;
   const homeCards = [
     { id: "today", title: "Today Report", sub: `${marked.size} of ${secs.length} sections submitted`, color: "#16A34A", tint: "#DCFCE7",
       icon: <svg {...attIcon}><path d="M22 11.1V12a10 10 0 1 1-5.93-9.14" /><path d="m9 11 3 3L22 4" /></svg> },
@@ -262,14 +262,14 @@ export default async function PrincipalAttendance({ searchParams }: { searchPara
       </PageHead>
       <AcademicsTop current="attendance" />
       {view === "home" ? (
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
           {homeCards.map((c) => (
             <Link key={c.id} href={`/principal/attendance?view=${c.id}`}
-              className="block rounded-[18px] bg-white p-4 shadow-[0_6px_18px_rgba(20,33,61,0.08)] transition hover:-translate-y-0.5 hover:shadow-[0_10px_24px_rgba(20,33,61,0.12)] sm:p-5"
-              style={{ borderTop: `6px solid ${c.color}` }}>
-              <span className="flex h-[52px] w-[52px] items-center justify-center rounded-2xl" style={{ background: c.tint, color: c.color }}>{c.icon}</span>
-              <b className="mt-3 block text-[17px]">{c.title}</b>
-              <span className="block text-[12px] text-[#64748B]">{c.sub}</span>
+              className="block rounded-[20px] bg-white p-[22px] shadow-[0_10px_24px_rgba(20,33,61,0.10)] transition hover:-translate-y-0.5 hover:shadow-[0_14px_30px_rgba(20,33,61,0.14)]"
+              style={{ borderTop: `7px solid ${c.color}` }}>
+              <span className="flex h-16 w-16 items-center justify-center rounded-[18px]" style={{ background: c.tint, color: c.color }}>{c.icon}</span>
+              <b className="mt-3.5 block text-[20px] leading-snug text-[#14213D]">{c.title}</b>
+              <span className="mt-1 block text-[13px] text-[#64748B]">{c.sub}</span>
             </Link>
           ))}
         </div>
