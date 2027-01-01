@@ -13,6 +13,13 @@ type Sec = { id: string; name: string; class_id: string; class_teacher_id: strin
 type Stu = { id: string; full_name: string; father_name: string | null; phone: string | null; photo_url: string | null; date_of_birth: string | null; roll_no: string | null; admission_no: string | null; section_id: string; family_id: string };
 
 const COLORS = ["#2563EB", "#7C3AED", "#16A34A", "#F59E0B", "#DB2777", "#0891B2"];
+const TINTS = ["#DBEAFE", "#EDE9FE", "#DCFCE7", "#FEF3C7", "#FCE7F3", "#CFFAFE"];
+const iconProps = { width: 26, height: 26, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2.2, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true } as const;
+const BookIcon = () => (<svg {...iconProps}><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" /><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2Z" /></svg>);
+const UsersIcon = () => (<svg {...iconProps}><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" /></svg>);
+const PlusIcon = () => (<svg {...iconProps}><path d="M12 5v14M5 12h14" /></svg>);
+const v2Card = "block rounded-[18px] bg-white p-4 shadow-[0_6px_18px_rgba(20,33,61,0.08)] transition hover:-translate-y-0.5 hover:shadow-[0_10px_24px_rgba(20,33,61,0.12)] sm:p-5";
+const backPill = "inline-flex min-h-[48px] w-fit items-center rounded-full bg-white px-5 text-[15px] font-black text-[#14213D] shadow-sm";
 
 export async function SimpleClasses({ classId, secId, report, date }: { classId?: string; secId?: string; report?: boolean; date?: string }) {
   const supabase = await createClient();
@@ -91,8 +98,8 @@ export async function SimpleClasses({ classId, secId, report, date }: { classId?
     const failed = reportRows.filter((r) => r.status.startsWith("Failed")).length;
     return (
       <div className="flex flex-col gap-4">
-        <Link href={`/principal/classes?class=${secClass.id}`} className="text-[14px] font-black text-[#2563EB]">← {secClass.name} sections</Link>
-        <section className="card">
+        <Link href={`/principal/classes?class=${secClass.id}`} className={backPill}>← {secClass.name} sections</Link>
+        <section className="card" style={{ borderTop: "6px solid #7C3AED" }}>
           <h2 className="h2">{label(secClass, chosenSec)}</h2>
           <p className="muted text-[14px]">Strength {kids.length} · <b className="text-[#16A34A]">Present {present(chosenSec.id)}</b> · <b className="text-[#DC2626]">Absent {absent(chosenSec.id)}</b>
             {chosenSec.class_teacher_id ? ` · Teacher ${teacher.get(chosenSec.class_teacher_id) ?? ""}` : ""}</p>
@@ -114,7 +121,7 @@ export async function SimpleClasses({ classId, secId, report, date }: { classId?
           )}
         </section>
 
-        <section className="card">
+        <section className="card" style={{ borderTop: "6px solid #2563EB" }}>
           <h3 className="h2">Subject teachers — {label(secClass, chosenSec)}</h3>
           <p className="muted text-[13px]">One teacher for each subject in this section. This is the same allocation the timetable and marks use.</p>
           <div className="mt-2 flex flex-col">
@@ -155,7 +162,7 @@ export async function SimpleClasses({ classId, secId, report, date }: { classId?
           </form>
         </section>
 
-        <section className="card">
+        <section className="card" style={{ borderTop: "6px solid #16A34A" }}>
           <h3 className="h2">Students</h3><p className="text-[15px] font-black">Attendance date: {dateLabel} · Present {present(chosenSec.id)} · Absent {absent(chosenSec.id)}</p><form method="get" action="/principal/classes" className="mt-2 flex items-end gap-2"><input type="hidden" name="class" value={secClass.id}/><input type="hidden" name="sec" value={chosenSec.id}/><label className="field">Attendance date<input type="date" name="date" defaultValue={today} className="input font-bold"/></label><button className="btn">Show date</button></form>
           <div>
             <input type="hidden" name="class_id" value={secClass.id} /><input type="hidden" name="section_id" value={chosenSec.id} />
@@ -230,7 +237,7 @@ export async function SimpleClasses({ classId, secId, report, date }: { classId?
           <p className="muted mt-2 text-[12px]">Remove makes the student inactive (left). The record and history stay — nothing is deleted.</p>
         </section>
 
-        <section className="card">
+        <section className="card" style={{ borderTop: "6px solid #F59E0B" }}>
           <h3 className="h2">Add student to {label(secClass, chosenSec)}</h3>
           <form action={addStudentSimple} className="mt-2 grid gap-2 sm:grid-cols-2">
             <input type="hidden" name="class_id" value={secClass.id} /><input type="hidden" name="section_id" value={chosenSec.id} />
@@ -250,56 +257,63 @@ export async function SimpleClasses({ classId, secId, report, date }: { classId?
     const mine = secs.filter((s) => s.class_id === chosenClass.id);
     return (
       <div className="flex flex-col gap-4">
-        <Link href="/principal/classes" className="text-[14px] font-black text-[#2563EB]">← All classes</Link>
-        <section className="card">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="h2">{chosenClass.name}{chosenClass.program ? ` · ${chosenClass.program}` : ""} sections</h2>
-            <Link href="/principal/classes?tab=classes#add-class" className="btn-ghost">+ Add section</Link>
-          </div>
-          <div className="mt-3 grid gap-3 sm:grid-cols-2">
-            {mine.map((s) => (
-              <Link key={s.id} href={`/principal/classes?class=${chosenClass.id}&sec=${s.id}`}
-                className="rounded-2xl border-2 border-[#E2E8F0] bg-white p-4 hover:border-[#7C3AED]">
-                <b className="text-[18px]">{label(chosenClass, s)}</b>
-                <div className="text-[14px]">Teacher: {s.class_teacher_id ? teacher.get(s.class_teacher_id) ?? "—" : "Not assigned"}</div>
-                <div className="text-[14px]">Strength <b>{strength(s.id)}</b></div>
-                {marked(s.id)
-                  ? <div className="text-[14px]"><b className="text-[#16A34A]">Present {present(s.id)}</b> · <b className="text-[#DC2626]">Absent {absent(s.id)}</b></div>
-                  : <div className="text-[14px] text-[#64748B]">Attendance not marked today</div>}
-              </Link>
-            ))}
-            {mine.length === 0 && <p className="muted">No sections in this class yet.</p>}
-          </div>
-        </section>
+        <Link href="/principal/classes" className={backPill}>← All classes</Link>
+        <div>
+          <h2 className="h2">{chosenClass.name}{chosenClass.program ? ` · ${chosenClass.program}` : ""} sections</h2>
+          <p className="muted text-[13px]">Section chuno, phir students. Strength aur attendance har card par.</p>
+        </div>
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
+          {mine.map((sec, i) => (
+            <Link key={sec.id} href={`/principal/classes?class=${chosenClass.id}&sec=${sec.id}`}
+              className={v2Card} style={{ borderTop: `6px solid ${COLORS[i % COLORS.length]}` }}>
+              <span className="flex h-[52px] w-[52px] items-center justify-center rounded-2xl" style={{ background: TINTS[i % TINTS.length], color: COLORS[i % COLORS.length] }}><UsersIcon /></span>
+              <b className="mt-3 block text-[18px]">{label(chosenClass, sec)}</b>
+              <span className="block text-[12px] text-[#64748B]">Teacher: {sec.class_teacher_id ? teacher.get(sec.class_teacher_id) ?? "—" : "Not assigned"} · Strength {strength(sec.id)}</span>
+              {marked(sec.id)
+                ? <span className="mt-2.5 inline-block rounded-full bg-[#DCFCE7] px-2.5 py-1 text-[11px] font-black text-[#15803D]">Present {present(sec.id)} · Absent {absent(sec.id)}</span>
+                : <span className="mt-2.5 inline-block rounded-full bg-[#FEF3C7] px-2.5 py-1 text-[11px] font-black text-[#92400E]">Attendance not marked</span>}
+            </Link>
+          ))}
+          <Link href="/principal/classes?tab=classes#add-class" className="flex min-h-[150px] flex-col items-center justify-center gap-1 rounded-[18px] bg-[#14213D] p-4 text-white shadow-[0_6px_18px_rgba(20,33,61,0.18)] transition hover:-translate-y-0.5">
+            <PlusIcon /><b className="text-[17px]">Add section</b>
+          </Link>
+        </div>
+        {mine.length === 0 && <p className="muted">No sections in this class yet.</p>}
       </div>
     );
   }
 
   // ---- 1. Choose class ----
   return (
-    <section className="card">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="h2">Choose class</h2>
-        <Link href="/principal/classes?tab=classes#add-class" className="btn">+ Add class</Link>
+    <div>
+      <div className="flex flex-wrap items-end justify-between gap-2">
+        <div>
+          <h2 className="h2">Choose class</h2>
+          <p className="muted text-[13px]">Class chuno, phir section, phir students.</p>
+        </div>
       </div>
-      <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-4">
         {cls.map((c, i) => {
           const mine = secs.filter((s) => s.class_id === c.id);
           const total = mine.reduce((t, s) => t + strength(s.id), 0);
           const anyMarked = mine.some((s) => marked(s.id));
           return (
             <Link key={c.id} href={`/principal/classes?class=${c.id}`}
-              className="rounded-2xl border-2 bg-white p-4" style={{ borderColor: COLORS[i % COLORS.length] }}>
-              <b className="text-[19px]">{c.name}{c.program ? ` · ${c.program}` : ""}</b>
-              <div className="text-[14px]">{mine.length} sections · Strength {total}</div>
+              className={v2Card} style={{ borderTop: `6px solid ${COLORS[i % COLORS.length]}` }}>
+              <span className="flex h-[52px] w-[52px] items-center justify-center rounded-2xl" style={{ background: TINTS[i % TINTS.length], color: COLORS[i % COLORS.length] }}><BookIcon /></span>
+              <b className="mt-3 block text-[19px]">{c.name}{c.program ? ` · ${c.program}` : ""}</b>
+              <span className="block text-[12px] text-[#64748B]">{mine.length} sections · Strength {total}</span>
               {anyMarked
-                ? <div className="text-[14px]"><b className="text-[#16A34A]">Present {mine.reduce((t, s) => t + present(s.id), 0)}</b> · <b className="text-[#DC2626]">Absent {mine.reduce((t, s) => t + absent(s.id), 0)}</b></div>
-                : <div className="text-[14px] text-[#64748B]">Attendance not marked today</div>}
+                ? <span className="mt-2.5 inline-block rounded-full bg-[#DCFCE7] px-2.5 py-1 text-[11px] font-black text-[#15803D]">Present {mine.reduce((t, s) => t + present(s.id), 0)} · Absent {mine.reduce((t, s) => t + absent(s.id), 0)}</span>
+                : <span className="mt-2.5 inline-block rounded-full bg-[#FEF3C7] px-2.5 py-1 text-[11px] font-black text-[#92400E]">Attendance not marked</span>}
             </Link>
           );
         })}
-        {cls.length === 0 && <p className="muted">No classes yet. Add the first class.</p>}
+        <Link href="/principal/classes?tab=classes#add-class" className="flex min-h-[150px] flex-col items-center justify-center gap-1 rounded-[18px] bg-[#14213D] p-4 text-white shadow-[0_6px_18px_rgba(20,33,61,0.18)] transition hover:-translate-y-0.5">
+          <PlusIcon /><b className="text-[17px]">Add Class</b>
+        </Link>
       </div>
-    </section>
+      {cls.length === 0 && <p className="muted mt-3">No classes yet. Add the first class.</p>}
+    </div>
   );
 }
