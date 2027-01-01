@@ -116,30 +116,30 @@ export default async function AdmissionsPage({ searchParams }: { searchParams: P
   const missingOf = (studentId: string) => REQUIRED_DOCS.filter((d) => !docOf.get(`${studentId}:${d.kind}`)?.file_path);
   const missingStudents = allStudents.filter((s) => missingOf(s.id).length > 0);
 
-  const iconProps = { width: 32, height: 32, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2.2, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true } as const;
+  const iconProps = { width: 38, height: 38, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2.2, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true } as const;
   const cards = [
     {
-      href: "/principal/admissions?view=new", title: "New Admission", sub: "Photo, fee, roll auto", color: "#16A34A", tint: "#DCFCE7",
+      href: "/principal/admissions?view=new", title: "New Admission", sub: "Photo, fee, roll auto", color: "#16A34A",
       icon: <svg {...iconProps}><path d="M12 5v14M5 12h14" /></svg>,
     },
     {
-      href: "/principal/admissions?view=test", title: "Entry Test", sub: "Sample paper, marks", color: "#7C3AED", tint: "#EDE9FE",
+      href: "/principal/admissions?view=test", title: "Entry Test", sub: "Sample paper, marks", color: "#7C3AED",
       icon: <svg {...iconProps}><path d="M9 4h6M9 2h6a1 1 0 0 1 1 1v1H8V3a1 1 0 0 1 1-1Z" /><path d="M8 4H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-2" /><path d="m9 15 2 2 4-4" /></svg>,
     },
     {
-      href: "/principal/admissions?view=online", title: "Online Form", sub: onlineRows.length ? `${onlineRows.length} waiting for approval` : "Link share, approvals", color: "#0891B2", tint: "#CFFAFE",
+      href: "/principal/admissions?view=online", title: "Online Form", sub: onlineRows.length ? `${onlineRows.length} waiting for approval` : "Link share, approvals", color: "#0891B2",
       icon: <svg {...iconProps}><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3a15 15 0 0 1 0 18M12 3a15 15 0 0 0 0 18" /></svg>,
     },
     {
-      href: "/principal/admissions?view=report", title: "Admissions Report", sub: "Daily, weekly, monthly", color: "#2563EB", tint: "#DBEAFE",
+      href: "/principal/admissions?view=report", title: "Admissions Report", sub: "Daily, weekly, monthly", color: "#2563EB",
       icon: <svg {...iconProps}><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" /></svg>,
     },
     {
-      href: "/principal/admissions?view=search", title: "Search Student", sub: "Name, roll, phone", color: "#D97706", tint: "#FEF3C7",
+      href: "/principal/admissions?view=search", title: "Search Student", sub: "Name, roll, phone", color: "#D97706",
       icon: <svg {...iconProps}><circle cx="11" cy="11" r="7" /><path d="m20 20-3.8-3.8" /></svg>,
     },
     {
-      href: "/principal/admissions?view=documents", title: "Documents", sub: "B-Form, CNIC, result", color: "#DB2777", tint: "#FCE7F3",
+      href: "/principal/admissions?view=documents", title: "Documents", sub: "B-Form, CNIC, result", color: "#DB2777",
       icon: <svg {...iconProps}><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z" /></svg>,
     },
   ];
@@ -169,7 +169,7 @@ export default async function AdmissionsPage({ searchParams }: { searchParams: P
               className="block rounded-[20px] bg-white p-[22px] shadow-[0_10px_24px_rgba(20,33,61,0.10)] transition hover:-translate-y-0.5 hover:shadow-[0_14px_30px_rgba(20,33,61,0.14)]"
               style={{ borderTop: `7px solid ${c.color}` }}
             >
-              <span className="flex h-16 w-16 items-center justify-center rounded-[18px]" style={{ background: c.tint, color: c.color }}>{c.icon}</span>
+              <span className="flex h-[72px] w-[72px] items-center justify-center rounded-[20px] shadow-sm" style={{ background: c.color, color: "#FFFFFF" }}>{c.icon}</span>
               <b className="mt-3.5 block text-[20px] font-black leading-snug text-[#14213D]">{c.title}</b>
               <span className="mt-1 block text-[13px] text-[#64748B]">{c.sub}</span>
             </Link>
