@@ -205,7 +205,7 @@ export async function ClassesOverview({ classId, level }: { classId?: string; le
 }
 
 // ---------- 2. Promotion ----------
-export async function PromotionTab({ sectionId, batch, all }: { sectionId?: string; batch?: string; all?: boolean }) {
+export async function PromotionTab({ sectionId, targetId, batch, all }: { sectionId?: string; targetId?: string; batch?: string; all?: boolean }) {
   const s = await loadSchool();
   const supabase = await createClient();
   const live = s.sections.filter((x) => x.students > 0);
@@ -217,7 +217,7 @@ export async function PromotionTab({ sectionId, batch, all }: { sectionId?: stri
   const programs = s.classes.filter((c) => c.lvl === "intermediate" && c.program && s.sections.some((x) => x.class_id === c.id));
   const notStartedPrograms = s.classes.filter((c) => c.lvl === "intermediate" && c.program && !s.sections.some((x) => x.class_id === c.id));
   const targets = s.sections.filter((x) => x.cls.sort === nextSort && (!toMatric || x.cls.lvl !== "intermediate"));
-  const defaultTarget = targets.find((x) => x.name === sec.name) ?? targets[0];
+  const defaultTarget = targets.find((x) => x.id === targetId) ?? targets.find((x) => x.name === sec.name) ?? targets[0];
   const [{ data: kids }, finals] = await Promise.all([
     supabase.from("students").select("id, full_name, roll_no, family_id").eq("section_id", sec.id).eq("status", "enrolled").order("roll_no").order("full_name"),
     supabase.from("exams").select("id, name, total_marks, kind, terms!inner(academic_sessions!inner(is_current))").eq("status", "results").in("kind", ["final", "sendup"]).eq("terms.academic_sessions.is_current", true),
@@ -243,7 +243,6 @@ export async function PromotionTab({ sectionId, batch, all }: { sectionId?: stri
     const why = [overall != null ? pct(overall) : "no annual result", failed.length ? `failed ${failed.join(", ")}` : "", ar != null ? `attendance ${pct(ar)}` : ""].filter(Boolean).join(" · ");
     return { ...k, overall, failed, ar, suggest, why };
   });
-  const count = (k: string) => rows.filter((r) => r.suggest === k).length;
   const { data: recent } = await supabase.from("student_moves").select("batch_id, created_at, kind, undone_at").eq("from_section_id", sec.id).in("kind", ["promote", "conditional", "detain", "leave", "pass_out"]).order("created_at", { ascending: false }).limit(200);
   const batches = [...new Map((recent ?? []).filter((r) => !r.undone_at).map((r) => [r.batch_id, r])).values()].slice(0, 3);
   // Preview numbers: seats in the target section and unpaid fees that carry forward.
@@ -262,105 +261,123 @@ export async function PromotionTab({ sectionId, batch, all }: { sectionId?: stri
   const pick = (sug: string) => { const v = all ? "promote" : sug; return !defaultTarget && (!toMatric || programs.length === 0) && (v === "promote" || v === "conditional") ? "pass_out" : v; };
   const movingCount = rows.filter((r) => pick(r.suggest) === "promote" || pick(r.suggest) === "conditional").length;
 
+  const decisionCount = (k: string) => rows.filter((r) => pick(r.suggest) === k).length;
+  const seatsAfter = defaultTarget ? defaultTarget.students + movingCount : 0;
+  const overCapacity = !!defaultTarget?.capacity && seatsAfter > defaultTarget.capacity;
+  const promoteHref = `/principal/classes?tab=promote&section=${sec.id}${defaultTarget ? `&target=${defaultTarget.id}` : ""}`;
+
   return (
     <>
-      <section className="card flex flex-row flex-wrap gap-3">
-        {[["1 · Results", annual.length ? `${annual.map((e) => e.name).join(", ")} published` : "No annual result published yet", annual.length > 0],
-          ["2 · Decide", "Promote, conditional, detain or leaving", true], ["3 · Place", "New class, section and rolls", true], ["4 · Confirm", "Fees stay, parents told", true]].map(([l, t, ok]) => (
-          <div key={l as string} className={`min-w-[160px] flex-1 rounded-[14px] border-2 p-3 ${ok ? "border-[#CBD5E1]" : "border-[#F97316] bg-white"}`}><div className="kick">{l as string}</div><div className="font-black">{t as string}</div></div>
-        ))}
-      </section>
-      <form className="flex flex-wrap items-end gap-2.5">
-        <input type="hidden" name="tab" value="promote" />
-        <label className="field">Promote from<select className="input" name="section" defaultValue={sec.id}>{live.map((x) => <option key={x.id} value={x.id}>{classTitle(x.cls)}-{x.name} ({x.students})</option>)}</select></label>
-        <button className="btn-ghost" type="submit">Open</button>
+      {/* Promotion simple (Shahid, 2027-01-02): 3 steps only — section,
+          destination, preview. No repeated boxes, no 5 buttons per student. */}
+      <div className="grid gap-3.5 lg:grid-cols-3">
+        <form className="grid gap-3.5 sm:grid-cols-2 lg:col-span-2">
+          <input type="hidden" name="tab" value="promote" />
+          {all && <input type="hidden" name="all" value="1" />}
+          <section className="rounded-[20px] border-t-[7px] border-t-[#2563EB] bg-white p-[22px] shadow-[0_10px_24px_rgba(20,33,61,0.10)]">
+            <div className="text-[12px] font-black tracking-[0.14em] text-[#2563EB]">STEP 1</div>
+            <h2 className="mt-1 text-[20px] font-black text-[#14213D]">Choose section</h2>
+            <select className="input mt-3 w-full" name="section" defaultValue={sec.id} aria-label="Promote from section">
+              {live.map((x) => <option key={x.id} value={x.id}>{classTitle(x.cls)}-{x.name} ({x.students} students)</option>)}
+            </select>
+            <p className="muted mt-2 text-[12px] font-bold">{annual.length ? `${annual.map((e) => e.name).join(", ")} published` : "No annual result published yet"}</p>
+          </section>
+          <section className="rounded-[20px] border-t-[7px] border-t-[#16A34A] bg-white p-[22px] shadow-[0_10px_24px_rgba(20,33,61,0.10)]">
+            <div className="text-[12px] font-black tracking-[0.14em] text-[#16A34A]">STEP 2</div>
+            <h2 className="mt-1 text-[20px] font-black text-[#14213D]">Where they go</h2>
+            {toMatric ? (
+              <p className="muted mt-3 text-[14px] font-bold">Class 11 — group is chosen for each student below.</p>
+            ) : (
+              <select className="input mt-3 w-full" name="target" defaultValue={defaultTarget?.id ?? ""} aria-label="Move promoted students to">
+                {!targets.length && <option value="">No next class yet</option>}
+                {targets.map((x) => <option key={x.id} value={x.id}>{classTitle(x.cls)}-{x.name} ({x.students}/{x.capacity ?? "—"})</option>)}
+              </select>
+            )}
+            <button className="btn-ghost mt-3" type="submit">Show preview</button>
+          </section>
+        </form>
+        <section className="rounded-[20px] bg-[#14213D] p-[22px] text-white shadow-[0_10px_24px_rgba(20,33,61,0.10)]" aria-label="Promotion preview">
+          <div className="text-[12px] font-black tracking-[0.14em] text-[#7DD3FC]">STEP 3 · PREVIEW</div>
+          <h2 className="mt-1 text-[20px] font-black">{classTitle(sec.cls)}-{sec.name} → {toMatric ? "Class 11" : defaultTarget ? `${classTitle(defaultTarget.cls)}-${defaultTarget.name}` : "No next class"}</h2>
+          <div className="mt-3 flex flex-col gap-1.5 text-[14px] font-bold text-[#BFDBFE]">
+            <span>{decisionCount("promote")} promote · {decisionCount("conditional")} conditional · {decisionCount("detain")} detain</span>
+            {!toMatric && defaultTarget && <span className={overCapacity ? "text-[#FCA5A5]" : undefined}>Seats {seatsAfter} / {defaultTarget.capacity ?? "—"}{overCapacity ? " — over capacity" : ""}</span>}
+            <span>Unpaid fee Rs. {feeCarryRs.toLocaleString("en-IN")} carries forward{familiesWithDues ? ` (${familiesWithDues} ${familiesWithDues === 1 ? "family" : "families"})` : ""}</span>
+          </div>
+        </section>
+      </div>
+      {toMatric && programs.length === 0 && <div className="notice-warn text-[14px]">No Class 11 group has a section yet{notStartedPrograms.length ? ` (${notStartedPrograms.map((c) => c.program).join(", ")} not started)` : ""}. Add one on the Classes tab first.</div>}
+      <form action={promoteSection} className="flex flex-col gap-3.5">
+        <input type="hidden" name="section_id" value={sec.id} />
+        <input type="hidden" name="target" value={toMatric ? "" : defaultTarget?.id ?? ""} />
+        <section className="rounded-[20px] bg-white p-[22px] shadow-[0_10px_24px_rgba(20,33,61,0.10)]">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-[20px] font-black text-[#14213D]">{classTitle(sec.cls)}-{sec.name} students</h2>
+              <p className="muted text-[12px] font-bold">Suggestion: pass mark {R.pass_mark}% in every subject, attendance {R.promote_min_attendance}%+.</p>
+            </div>
+            {all ? <Link href={promoteHref} className="btn-ghost" style={sm}>Use suggestion</Link>
+              : <Link href={`${promoteHref}&all=1`} className="btn" style={sm}>Promote whole class</Link>}
+          </div>
+          <div className="mt-3 flex flex-col gap-2.5">
+            {rows.map((r) => {
+              const decision = pick(r.suggest);
+              const decisionLabel = DEC.find(([v]) => v === decision)?.[1] ?? decision;
+              return (
+                <div key={r.id} className="flex flex-wrap items-center gap-3 rounded-[14px] bg-[#F8FAFC] p-3.5">
+                  <input type="hidden" name="student_id" value={r.id} /><input type="hidden" name={`score:${r.id}`} value={r.overall ?? 0} /><input type="hidden" name={`name:${r.id}`} value={r.full_name} />
+                  <div className="min-w-[160px] flex-1">
+                    <div className="font-black text-[#14213D]">{r.roll_no ? `${r.roll_no}. ` : ""}<Link href={`/principal/students/${r.id}?tab=history`} className="text-[#2563EB]">{r.full_name}</Link></div>
+                    <div className={`text-[12px] font-bold ${r.failed.length ? "text-[#B91C1C]" : "text-[#64748B]"}`}>{r.why} · {decisionLabel}</div>
+                  </div>
+                  {toMatric && (
+                    <select className="input" style={{ minHeight: 48 }} name={`prog:${r.id}`} defaultValue={programs[0]?.program ?? ""} aria-label={`Class 11 group for ${r.full_name}`}>
+                      {programs.map((c) => <option key={c.id} value={c.program!}>{c.program}</option>)}
+                    </select>
+                  )}
+                  <div className="flex items-center gap-2" role="radiogroup" aria-label={`Decision for ${r.full_name}`}>
+                    <label className="seg p"><input type="radio" name={`dec:${r.id}`} value="promote" defaultChecked={decision === "promote"} /><span className="px-3.5">Promote</span></label>
+                    <details className="relative">
+                      <summary className="btn-ghost cursor-pointer list-none" style={sm}>Change</summary>
+                      <div className="absolute right-0 z-10 mt-2 flex w-[220px] flex-col gap-1.5 rounded-[14px] border-2 border-[#E2E8F0] bg-white p-2.5 shadow-[0_10px_24px_rgba(20,33,61,0.16)]">
+                        {DEC.filter(([v]) => v !== "promote").map(([v, l, c]) => (
+                          <label key={v} className={`seg ${c}`}><input type="radio" name={`dec:${r.id}`} value={v} defaultChecked={decision === v} /><span className="px-3">{l}</span></label>
+                        ))}
+                      </div>
+                    </details>
+                  </div>
+                </div>
+              );
+            })}
+            {rows.length === 0 && <Empty>No students in this section.</Empty>}
+          </div>
+          <details className="mt-4 rounded-[14px] border-2 border-[#E2E8F0] p-3.5">
+            <summary className="cursor-pointer font-black text-[#14213D]">Rolls, date and parent message</summary>
+            <div className="mt-3 grid gap-3 sm:grid-cols-2">
+              <label className="field">Roll numbers<select className="input" name="rolls" defaultValue="keep"><option value="keep">Keep the same number</option><option value="merit">Renumber by result</option><option value="name">Renumber by name</option></select></label>
+              <label className="field">From date<input className="input" type="date" name="effective_on" defaultValue={todayPK()} /></label>
+              <label className="flex items-center gap-2.5 text-[14px] font-extrabold"><input type="checkbox" name="notify" defaultChecked className="h-5 w-5" /> Tell parents in the app</label>
+              <label className="flex items-center gap-2.5 text-[14px] font-extrabold"><input type="checkbox" name="phones" className="h-5 w-5" /> Also on WhatsApp / SMS</label>
+            </div>
+            <p className="muted mt-2 text-[12px]">Attendance, marks, documents and fee history stay on each student record. You can undo for 7 days.</p>
+          </details>
+          <button className="btn mt-4" type="submit" disabled={!rows.length}>Confirm promotion</button>
+        </section>
       </form>
       {batches.length > 0 && (
-        <div className="card flex flex-col gap-1">
-          <div className="kick">Recent promotions from this section</div>
-          {batches.map((b) => (
-            <form key={b.batch_id} action={undoMoves}><Row>
-              <input type="hidden" name="batch_id" value={b.batch_id} /><input type="hidden" name="back" value={`/principal/classes?tab=promote&section=${sec.id}`} />
-              <span className="flex-1 font-bold">{new Date(b.created_at).toLocaleString("en-GB", { timeZone: "Asia/Karachi", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}{batch === b.batch_id ? " · just now" : ""}</span>
-              {Date.parse(b.created_at) > week ? <button className="btn-ghost" style={sm} type="submit">Undo</button> : <span className="tagx">Locked</span>}
-            </Row></form>
-          ))}
-        </div>
+        <details className="rounded-[14px] bg-white p-3.5">
+          <summary className="cursor-pointer font-black text-[#14213D]">Recent promotions / Undo</summary>
+          <div className="mt-2 flex flex-col gap-1">
+            {batches.map((b) => (
+              <form key={b.batch_id} action={undoMoves}><Row>
+                <input type="hidden" name="batch_id" value={b.batch_id} /><input type="hidden" name="back" value={promoteHref} />
+                <span className="flex-1 font-bold">{new Date(b.created_at).toLocaleString("en-GB", { timeZone: "Asia/Karachi", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}{batch === b.batch_id ? " · just now" : ""}</span>
+                {Date.parse(b.created_at) > week ? <button className="btn-ghost" style={sm} type="submit">Undo</button> : <span className="tagx">Locked</span>}
+              </Row></form>
+            ))}
+          </div>
+        </details>
       )}
-      <form action={promoteSection} className="flex flex-wrap items-start gap-5">
-        <input type="hidden" name="section_id" value={sec.id} />
-        <div className="card min-w-0 flex-[3_1_520px]">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="h2">{classTitle(sec.cls)}-{sec.name} → {toMatric ? "Class 11 (choose group)" : defaultTarget ? classTitle(defaultTarget.cls) : "no next class"}</h2>
-            {all ? <Link href={`/principal/classes?tab=promote&section=${sec.id}`} className="btn-ghost" style={sm}>Use suggestion</Link>
-              : <Link href={`/principal/classes?tab=promote&section=${sec.id}&all=1`} className="btn-ghost" style={sm}>Promote whole class</Link>}
-          </div>
-          <p className="muted text-[13px]">Suggestion uses your rules: pass mark {R.pass_mark}% in every subject, attendance {R.promote_min_attendance}%+. One failed subject = conditional (supplementary exam); two or more, or low attendance = detain.</p>
-          {toMatric && programs.length === 0 && <div className="notice-warn mt-2 text-[14px]">No Class 11 group has a section yet{notStartedPrograms.length ? ` (${notStartedPrograms.map((c) => c.program).join(", ")} not started)` : ""}. Add one on the Classes tab first.</div>}
-          {rows.map((r) => (
-            <Row key={r.id}>
-              <input type="hidden" name="student_id" value={r.id} /><input type="hidden" name={`score:${r.id}`} value={r.overall ?? 0} /><input type="hidden" name={`name:${r.id}`} value={r.full_name} />
-              <div className="min-w-[160px] flex-1"><div className="font-black">{r.roll_no ? `${r.roll_no}. ` : ""}<Link href={`/principal/students/${r.id}?tab=history`} className="text-[#2563EB]">{r.full_name}</Link></div><div className={`text-[12px] font-bold ${r.failed.length ? "text-[#b91c1c]" : "text-[#475569]"}`}>{r.why}</div></div>
-              {toMatric && (
-                <select className="input" style={{ minHeight: 48 }} name={`prog:${r.id}`} defaultValue={programs[0]?.program ?? ""} aria-label={`Class 11 group for ${r.full_name}`}>
-                  {programs.map((c) => <option key={c.id} value={c.program!}>{c.program}</option>)}
-                </select>
-              )}
-              <div className="flex gap-1" role="radiogroup" aria-label={`Decision for ${r.full_name}`}>
-                {DEC.map(([v, l, c]) => (
-                  <label key={v} className={`seg ${c}`}><input type="radio" name={`dec:${r.id}`} value={v} defaultChecked={pick(r.suggest) === v} /><span className="px-2 text-[12px]">{l}</span></label>
-                ))}
-              </div>
-            </Row>
-          ))}
-          {rows.length === 0 && <Empty>No students in this section.</Empty>}
-        </div>
-        <div className="flex min-w-0 flex-[2_1_320px] flex-col gap-5">
-          <div className="card" style={{ borderTop: "8px solid #7C3AED" }}>
-            <h2 className="h2">Preview before you confirm</h2>
-            <Row><span className="flex-1 font-bold">From</span><span className="tagx">{classTitle(sec.cls)}-{sec.name} · {rows.length} students</span></Row>
-            <Row><span className="flex-1 font-bold">To</span><span className="tagx">{toMatric ? "Class 11 (group per student)" : defaultTarget ? `${classTitle(defaultTarget.cls)}-${defaultTarget.name}` : "No next class"}</span></Row>
-            {!toMatric && defaultTarget && (
-              <Row><span className="flex-1 font-bold">Seats after promotion</span>
-                <span className={`tagx ${defaultTarget.capacity && defaultTarget.students + movingCount > defaultTarget.capacity ? "r" : "g"}`}>
-                  {defaultTarget.students + movingCount} / {defaultTarget.capacity ?? "—"}
-                </span></Row>
-            )}
-            <Row><span className="flex-1 font-bold">Moving up (suggested)</span><span className="tagx g">{movingCount}</span></Row>
-            <Row><span className="flex-1 font-bold">Unpaid fees carried forward</span><span className="tagx y">Rs. {feeCarryRs.toLocaleString("en-IN")}</span></Row>
-            <p className="muted mt-1 text-[12px]">
-              {familiesWithDues ? `${familiesWithDues} ${familiesWithDues === 1 ? "family has" : "families have"} dues. ` : "No dues in this section. "}
-              Balances stay on each family account. Attendance, marks, documents and fee history stay on each student record — tap a name to see the history. Every promotion is saved in the move history and can be undone for 7 days.
-            </p>
-          </div>
-          <div className="card">
-            <h2 className="h2">Suggested</h2>
-            <Row><span className="flex-1 font-bold">Promote</span><span className="tagx g">{count("promote")}</span></Row>
-            <Row><span className="flex-1 font-bold">Conditional</span><span className="tagx y">{count("conditional")}</span></Row>
-            <Row><span className="flex-1 font-bold">Detain (repeat class)</span><span className="tagx r">{count("detain")}</span></Row>
-            <p className="muted mt-1 text-[12px]">Change any choice on the left before confirming.</p>
-          </div>
-          <div className="card flex flex-col gap-3">
-            <h2 className="h2">Place them</h2>
-            {!toMatric && (
-              <label className="field">Move promoted students to
-                <select className="input" name="target" defaultValue={defaultTarget?.id ?? ""}>
-                  {!targets.length && <option value="">No next class yet</option>}
-                  {targets.map((x) => <option key={x.id} value={x.id}>{classTitle(x.cls)}-{x.name} ({x.students}/{x.capacity ?? "—"})</option>)}
-                </select>
-              </label>
-            )}
-            {toMatric && <p className="muted text-[13px]">Each student goes to the first section of the group chosen on the left.</p>}
-            <label className="field">Roll numbers<select className="input" name="rolls" defaultValue="keep"><option value="keep">Keep the same number</option><option value="merit">Renumber by result</option><option value="name">Renumber by name</option></select></label>
-            <label className="field">From date<input className="input" type="date" name="effective_on" defaultValue={todayPK()} /></label>
-            <p className="rounded-[12px] bg-[#f8fafc] p-2.5 text-[13px] font-bold text-[#4b5563]">Unpaid fees stay on each family&apos;s account and carry forward. Attendance, marks and report cards stay on each student&apos;s record.</p>
-            <label className="flex items-center gap-2.5 text-[14px] font-extrabold"><input type="checkbox" name="notify" defaultChecked className="h-5 w-5" /> Tell parents in the app</label>
-            <label className="flex items-center gap-2.5 text-[14px] font-extrabold"><input type="checkbox" name="phones" className="h-5 w-5" /> Also on WhatsApp / SMS</label>
-            <button className="btn" type="submit" disabled={!rows.length}>Confirm promotion</button>
-            <p className="muted text-[12px]">You can undo for 7 days.</p>
-          </div>
-        </div>
-      </form>
     </>
   );
 }
