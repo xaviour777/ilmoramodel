@@ -10,6 +10,7 @@ import { saveAttendance } from "./actions";
 import Link from "next/link";
 import { myTimetableAsk, TimetableAsk } from "@/components/timetable-ask";
 import { effectivePapers } from "@/lib/section-exam";
+import { TodayStrip } from "@/components/today-strip";
 
 type Search = { section?: string; date?: string; saved?: string; error?: string; alerts?: string };
 
@@ -85,6 +86,7 @@ export default async function TeacherAttendance({ searchParams }: { searchParams
 
   return (
     <>
+      {me.role === "teacher" && <TodayStrip me={me} />}
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="h1">Assalam-o-Alaikum, {me.full_name.split(" ")[0]}</h1>

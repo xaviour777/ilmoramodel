@@ -7,6 +7,7 @@ import { LiveRefresh } from "@/components/live-refresh";
 import { ChildSwitch, ParentTabs } from "@/components/family-tabs";
 import { familyUrdu, KID_SELECT, type Kid } from "@/lib/learning";
 import { PhotoUpload } from "@/components/photo-upload";
+import { TodayStrip } from "@/components/today-strip";
 
 // My Child Today: one screen a parent understands in 30 seconds.
 export default async function ParentHome({ searchParams }: { searchParams: Promise<{ child?: string }> }) {
@@ -34,6 +35,7 @@ export default async function ParentHome({ searchParams }: { searchParams: Promi
       </div>
       <ParentTabs current="today" child={child?.id} ur={ur} />
       <GetStarted role="parent" />
+      <TodayStrip me={me} />
       <ChildSwitch kids={list} current={child?.id} path="/parent" />
       {child ? <ChildToday kid={child} ur={ur} due={due} challan={invoice ?? null} /> : <p className="muted">No children linked to your account yet. Please contact the school office.</p>}
       {child && (
