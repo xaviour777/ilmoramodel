@@ -118,6 +118,55 @@ export default async function PrincipalAttendance({ searchParams }: { searchPara
     .sort((a, b) => a.classes.sort - b.classes.sort || a.classes.name.localeCompare(b.classes.name) || a.name.localeCompare(b.name));
   const nowHM = pkTime(new Date().toISOString());
 
+  // ---------- today analytics (home): real campus numbers, no report needed ----------
+  const secIds = secs.map((s) => s.id);
+  const [todayStudents, todayRows] = secIds.length ? await Promise.all([
+    fetchAll<{ id: string; family_id: string | null; section_id: string }>((f, t) => supabase.from("students")
+      .select("id, family_id, section_id").eq("status", "enrolled").in("section_id", secIds).order("id").range(f, t) as unknown as PromiseLike<{ data: { id: string; family_id: string | null; section_id: string }[] | null; error: unknown }>),
+    fetchAll<{ student_id: string; status: string }>((f, t) => supabase.from("attendance")
+      .select("student_id, status").eq("date", today).in("section_id", secIds).order("student_id").range(f, t) as unknown as PromiseLike<{ data: { student_id: string; status: string }[] | null; error: unknown }>),
+  ]) : [[], []];
+  const todayStatus = new Map(todayRows.map((r) => [r.student_id, r.status]));
+  const totalStudents = todayStudents.length;
+  const presentToday = todayStudents.filter((s) => present(todayStatus.get(s.id) ?? "")).length;
+  const absentToday = todayStudents.filter((s) => todayStatus.get(s.id) === "absent").length;
+  const leaveToday = todayStudents.filter((s) => todayStatus.get(s.id) === "leave").length;
+  const lateToday = todayStudents.filter((s) => todayStatus.get(s.id) === "late").length;
+  const notMarkedToday = Math.max(0, totalStudents - presentToday - absentToday - leaveToday);
+  const absentFamilies = [...new Set(todayStudents.filter((s) => todayStatus.get(s.id) === "absent").map((s) => s.family_id).filter(Boolean))] as string[];
+  const { data: absentMsgs } = absentFamilies.length
+    ? await supabase.from("messages").select("family_id, status, channel").eq("kind", "absent").in("family_id", absentFamilies)
+      .like("dedupe_key", `absent:f:%:${today}%`)
+    : { data: [] };
+  const informedFamilies = new Set((absentMsgs ?? []).filter((m) => m.status === "sent").map((m) => m.family_id));
+  const queuedFamilies = new Set((absentMsgs ?? []).filter((m) => m.status === "queued" && !informedFamilies.has(m.family_id)).map((m) => m.family_id));
+  const failedFamilies = new Set((absentMsgs ?? []).filter((m) => m.status === "failed" && !informedFamilies.has(m.family_id) && !queuedFamilies.has(m.family_id)).map((m) => m.family_id));
+  const pctOf = (n: number) => totalStudents ? Math.round((n / totalStudents) * 100) : 0;
+  const attendancePct = pctOf(presentToday);
+  // Best / weak class from today's real marked attendance, class by class.
+  const classToday = (classes ?? []).map((c) => {
+    const ids = new Set(secs.filter((x) => x.class_id === c.id).map((x) => x.id));
+    const students = todayStudents.filter((x) => ids.has(x.section_id));
+    const presentCount = students.filter((x) => present(todayStatus.get(x.id) ?? "")).length;
+    const markedCount = students.filter((x) => todayStatus.has(x.id)).length;
+    return { id: c.id, name: c.name, total: students.length, present: presentCount, marked: markedCount, rate: markedCount ? presentCount / markedCount : null };
+  }).filter((c) => c.total > 0 && c.rate != null);
+  const bestClass = classToday.length ? [...classToday].sort((a, b) => b.rate! - a.rate! || b.present - a.present)[0] : null;
+  const weakClass = classToday.length > 1 ? [...classToday].sort((a, b) => a.rate! - b.rate! || a.present - b.present)[0] : null;
+  const donut = [
+    { label: "Present", value: presentToday, color: "#16A34A" },
+    { label: "Absent", value: absentToday, color: "#DC2626" },
+    { label: "Leave", value: leaveToday, color: "#F59E0B" },
+    { label: "Not marked", value: notMarkedToday, color: "#CBD5E1" },
+  ];
+  let donutOffset = 25;
+  const donutSegments = donut.map((d) => {
+    const share = totalStudents ? (d.value / totalStudents) * 100 : 0;
+    const segment = { ...d, share, offset: donutOffset };
+    donutOffset -= share;
+    return segment;
+  });
+
   // ---------- trend: this period vs comparison, bucketed ----------
   const unit = span <= 14 ? "day" : span <= 92 ? "week" : "month";
   const bucket = (d: string, start: string) => unit === "day" ? Math.round((Date.parse(d) - Date.parse(start)) / DAY)
@@ -239,7 +288,7 @@ export default async function PrincipalAttendance({ searchParams }: { searchPara
   };
 
   // V2: 4-card home, each card opens only its own screen. No stacked sections.
-  const view = ["today", "sheet", "leave", "print"].includes(sp.view ?? "") ? sp.view!
+  const view = ["today", "sheet", "waiting", "call", "leave", "print"].includes(sp.view ?? "") ? sp.view!
     : sp.class || sp.section || sp.month || sp.day || sp.report ? "sheet"
     : sp.saved === "leave-approved" || sp.saved === "leave-rejected" ? "leave" : "home";
   const attIcon = { width: 38, height: 38, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2.2, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true } as const;
@@ -248,10 +297,10 @@ export default async function PrincipalAttendance({ searchParams }: { searchPara
       icon: <svg {...attIcon}><path d="M22 11.1V12a10 10 0 1 1-5.93-9.14" /><path d="m9 11 3 3L22 4" /></svg> },
     { id: "sheet", title: "Monthly Sheet", sub: "Class, section, month", color: "#2563EB",
       icon: <svg {...attIcon}><rect x="3" y="4" width="18" height="18" rx="2" /><path d="M16 2v4M8 2v4M3 10h18" /></svg> },
-    { id: "leave", title: "Leave Requests", sub: pendingLeave.length ? `${pendingLeave.length} waiting` : "Approve / Reject", color: "#DB2777",
-      icon: <svg {...attIcon}><rect x="2" y="4" width="20" height="16" rx="2" /><path d="m22 7-10 6L2 7" /></svg> },
-    { id: "print", title: "Print / Excel", sub: "Section, class, all", color: "#F59E0B",
-      icon: <svg {...attIcon}><path d="M6 9V2h12v7" /><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" /><rect x="6" y="14" width="12" height="8" /></svg> },
+    { id: "waiting", title: "Sections Waiting", sub: notMarked.length ? `${notMarked.length} not submitted` : "All sections submitted", color: "#DC2626",
+      icon: <svg {...attIcon}><circle cx="12" cy="12" r="10" /><path d="M12 6v6l4 2" /></svg> },
+    { id: "call", title: "Call List", sub: chronic.length ? `Chronic absent ${chronic.length}` : "No chronic absent", color: "#F59E0B",
+      icon: <svg {...attIcon}><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.79 19.79 0 0 1 2.12 4.18 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z" /></svg> },
   ];
 
   return (
@@ -273,6 +322,92 @@ export default async function PrincipalAttendance({ searchParams }: { searchPara
         </div>
       ) : (
         <Link href="/principal/attendance" className="inline-flex min-h-[48px] w-fit items-center rounded-full bg-white px-5 text-[15px] font-black text-[#14213D] shadow-sm">← Attendance</Link>
+      )}
+      {view === "home" && (
+        <>
+          <div className="mt-3 flex flex-wrap justify-end gap-2 text-[13px] font-black">
+            <Link href="/principal/attendance?view=leave" className="rounded-full bg-white px-4 py-2 text-[#DB2777] shadow-sm">Leave Requests{pendingLeave.length ? ` (${pendingLeave.length})` : ""}</Link>
+            <Link href="/principal/attendance?view=print" className="rounded-full bg-white px-4 py-2 text-[#D97706] shadow-sm">Print / Excel</Link>
+          </div>
+          <section className="mt-5 rounded-[22px] bg-[#14213D] p-5 text-white shadow-[0_12px_28px_rgba(20,33,61,0.18)] sm:p-6">
+            <div className="text-[12px] font-black tracking-[2px] text-[#7DD3FC]">TODAY ANALYTICS</div>
+            <h2 className="mt-1 text-[28px] font-black">Attendance Today</h2>
+            <div className="mt-4 grid gap-3.5 lg:grid-cols-4">
+              <div className="rounded-[20px] bg-white p-5 text-[#14213D] shadow-[0_10px_24px_rgba(0,0,0,0.12)] lg:col-span-2">
+                <div className="flex flex-wrap items-center gap-5">
+                  <div className="relative h-[150px] w-[150px] shrink-0" role="img" aria-label={`Attendance ${attendancePct} percent. Present ${presentToday}, absent ${absentToday}, leave ${leaveToday}, not marked ${notMarkedToday} of ${totalStudents} students`}>
+                    <svg viewBox="0 0 42 42" className="h-full w-full -rotate-0">
+                      <circle cx="21" cy="21" r="15.915" fill="none" stroke="#E2E8F0" strokeWidth="6" />
+                      {donutSegments.filter((d) => d.share > 0).map((d) => (
+                        <circle key={d.label} cx="21" cy="21" r="15.915" fill="none" stroke={d.color} strokeWidth="6"
+                          strokeDasharray={`${d.share} ${100 - d.share}`} strokeDashoffset={d.offset} />
+                      ))}
+                    </svg>
+                    <div className="absolute inset-0 flex flex-col items-center justify-center">
+                      <b className="text-[30px] leading-none tabular-nums">{attendancePct}%</b>
+                      <span className="mt-1 text-[11px] font-bold text-[#64748B]">Attendance</span>
+                    </div>
+                  </div>
+                  <div className="min-w-[190px] flex-1">
+                    <b className="text-[22px]">{totalStudents.toLocaleString("en-IN")} Students</b>
+                    <div className="mt-2 grid gap-1.5 text-[15px] font-bold">
+                      <span><span className="text-[#16A34A]">●</span> Present {presentToday.toLocaleString("en-IN")} · Late {lateToday}</span>
+                      <span><span className="text-[#DC2626]">●</span> Absent {absentToday.toLocaleString("en-IN")} · Leave {leaveToday}</span>
+                      <span><span className="text-[#94A3B8]">●</span> Not marked {notMarkedToday.toLocaleString("en-IN")}</span>
+                      <span className="text-[13px] text-[#64748B]">Sections submitted {marked.size} / {secs.length}</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div className="rounded-[20px] bg-white p-5 text-[#14213D] shadow-[0_10px_24px_rgba(0,0,0,0.12)]" style={{ borderTop: "7px solid #F59E0B" }}>
+                <span className="flex h-[64px] w-[64px] items-center justify-center rounded-[18px] bg-[#F59E0B] text-white">
+                  <svg {...attIcon}><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" /></svg>
+                </span>
+                <div className="mt-3 text-[32px] leading-none font-black tabular-nums">{informedFamilies.size} / {absentFamilies.length}</div>
+                <b className="mt-2 block text-[18px]">Parents Informed</b>
+                <span className="mt-1 block text-[13px] text-[#64748B]">{absentFamilies.length ? `WhatsApp / App sent${queuedFamilies.size ? ` · ${queuedFamilies.size} queued` : ""}${failedFamilies.size ? ` · ${failedFamilies.size} failed` : ""}` : "No absent parents to inform"}</span>
+              </div>
+              <div className="rounded-[20px] bg-[#FEF3C7] p-5 text-[#92400E] shadow-[0_10px_24px_rgba(0,0,0,0.08)]">
+                <span className="flex h-[64px] w-[64px] items-center justify-center rounded-[18px] bg-[#DC2626] text-white">
+                  <svg {...attIcon}><circle cx="12" cy="12" r="10" /><path d="M12 6v6l4 2" /></svg>
+                </span>
+                <div className="mt-3 text-[32px] leading-none font-black tabular-nums">{notMarked.length}</div>
+                <b className="mt-2 block text-[18px]">Sections Waiting</b>
+                <span className="mt-1 block text-[13px]">{marked.size} / {secs.length} submitted</span>
+              </div>
+            </div>
+            <div className="mt-3.5 grid gap-3.5 md:grid-cols-2">
+              <div className="rounded-[20px] bg-[#1E3A5F] p-5">
+                <div className="flex items-center gap-3">
+                  <span className="flex h-[52px] w-[52px] items-center justify-center rounded-[16px] bg-[#F59E0B] text-white">
+                    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6" /><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18" /><path d="M4 22h16" /><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22" /><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22" /><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z" /></svg>
+                  </span>
+                  <div>
+                    <b className="text-[20px]">Best Class</b>
+                    <div className="text-[14px] font-bold text-[#BFDBFE]">{bestClass ? `${bestClass.name} · ${Math.round(bestClass.rate! * 100)}% · ${bestClass.present}/${bestClass.total} present` : "No attendance marked yet today"}</div>
+                  </div>
+                </div>
+              </div>
+              <div className="rounded-[20px] bg-[#1E3A5F] p-5">
+                <div className="flex items-center gap-3">
+                  <span className="flex h-[52px] w-[52px] items-center justify-center rounded-[16px] bg-[#DC2626] text-white">
+                    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m22 17-8.5-8.5-5 5L2 7" /><path d="M16 17h6v-6" /></svg>
+                  </span>
+                  <div>
+                    <b className="text-[20px]">Weak Class</b>
+                    <div className="text-[14px] font-bold text-[#BFDBFE]">{weakClass ? `${weakClass.name} · ${Math.round(weakClass.rate! * 100)}% · ${weakClass.present}/${weakClass.total} present` : bestClass ? "Only one class marked yet today" : "No attendance marked yet today"}</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+        </>
+      )}
+      {view === "waiting" && notMarked.length === 0 && (
+        <section className="card" style={{ borderTop: "6px solid #16A34A" }}>
+          <h2 className="h2">Sections Waiting</h2>
+          <p className="muted text-[14px]">{schoolDay ? "All sections have submitted attendance today." : "Today is a holiday or Sunday, so no sections are waiting."}</p>
+        </section>
       )}
       {view === "print" && (
         <section className="card" style={{ borderTop: "6px solid #F59E0B" }}>
@@ -335,7 +470,7 @@ export default async function PrincipalAttendance({ searchParams }: { searchPara
 
       {view === "sheet" && <AttendanceSheet sp={sp} />}
 
-      {view === "today" && notMarked.length > 0 && (
+      {(view === "today" || view === "waiting") && notMarked.length > 0 && (
         <section className="card warm flex flex-row flex-wrap items-start gap-4" style={{ background: "#ffffff", borderColor: "#F97316", boxShadow: "0 4px 0 #F97316" }}>
           <span className="ilm-tile t-o" style={{ width: 48, height: 48, borderRadius: 14 }}><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round"><path d="M12 8v5M12 17h.01M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z" /></svg></span>
           <div className="min-w-0 flex-[1_1_300px]">
@@ -363,9 +498,9 @@ export default async function PrincipalAttendance({ searchParams }: { searchPara
         </section>
       )}
 
-      {view === "today" && !empty && (
+      {(view === "today" || view === "call") && (
         <div className="card">
-          <div className="flex items-center justify-between gap-2"><h2 className="h2">Chronic absentees</h2><span className="tagx r">below 80%</span></div>
+          <div className="flex items-center justify-between gap-2"><h2 className="h2">{view === "call" ? "Call List — Chronic Absent" : "Chronic absentees"}</h2><span className="tagx r">below 80%</span></div>
           {chronic.length === 0 && <div className="mt-2"><Empty>Nobody is below 80% this period.</Empty></div>}
           {chronic.slice(0, 12).map(([id, c]) => {
             const s = info.get(id); const sec = secById.get(c.section);
