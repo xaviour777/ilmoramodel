@@ -1,10 +1,11 @@
 /* eslint-disable @next/next/no-img-element -- student photos come from the school photos bucket */
 import Link from "next/link";
+import type { ReactNode } from "react";
 import { requireRole } from "@/lib/me";
 import { createClient } from "@/lib/supabase/server";
 import { pct, rupees } from "@/lib/format";
-import { PageHead, Stats, Stat, Chips, Empty } from "@/components/ilm";
-import { Tabs } from "@/components/tabs";
+import { PageHead, Chips, Empty } from "@/components/ilm";
+import { fetchAll } from "@/lib/fetch-all";
 import {
   bulkFamilies, bulkFinalText, classGroups, classSectionLabel, enrichAttendance,
   fetchStudents, loadListContext, parentPhone, parseIds, parseReport, parseView,
@@ -51,6 +52,13 @@ export default async function StudentsPage({ searchParams }: { searchParams: Pro
     supabase.from("certificate_requests").select("id", { count: "exact", head: true }).eq("status", "pending"),
   ]);
 
+  // Siblings: enrolled students who share a family with another enrolled student
+  const famRows = await fetchAll<{ family_id: string | null }>((a, b) =>
+    supabase.from("students").select("family_id").eq("status", "enrolled").order("id").range(a, b) as never);
+  const famCount = new Map<string, number>();
+  for (const r of famRows) if (r.family_id) famCount.set(r.family_id, (famCount.get(r.family_id) ?? 0) + 1);
+  const siblings = famRows.filter((r) => r.family_id && (famCount.get(r.family_id) ?? 0) > 1).length;
+
   // All Students rows for the current search and filter
   const page = Math.max(0, Number(sp.page) || 0);
   const allRows = view === "all"
@@ -93,12 +101,48 @@ export default async function StudentsPage({ searchParams }: { searchParams: Pro
         <Link href="/principal/students?view=all&add=1#add" className="btn">Add student</Link>
       </PageHead>
 
-      <Tabs current={view} tabs={[
-        { id: "all", label: "All Students", href: "/principal/students?view=all" },
-        { id: "classes", label: "Class Lists", href: "/principal/students?view=classes" },
-        { id: "sections", label: "Section Lists", href: "/principal/students?view=sections" },
-        { id: "reports", label: "Reports / Export", href: "/principal/students?view=reports" },
-      ]} />
+      {/* V4: principal sees the state first, then the action */}
+      <section className="grid gap-3.5" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))" }}>
+        <div className="col-span-full rounded-[22px] p-[22px] text-white min-[900px]:col-span-2" style={{ background: "#14213D" }}>
+          <div className="text-[42px] leading-none font-black tabular-nums">{ctx.enrolled.toLocaleString("en-IN")}</div>
+          <div className="mt-1 text-[17px] font-black">Enrolled Students</div>
+          <div className="mt-2 text-[13px] leading-6 font-bold" style={{ color: "#BFDBFE" }}>
+            {ctx.sections.length} sections · {siblings} siblings · {ctx.newThisSession} new this session<br />
+            Fee due {ctx.owingFam.size} families ({rupees(ctx.owingTotalPaisa)}) · At risk {ctx.atRisk} students
+          </div>
+        </div>
+        <Link href="/principal/students?view=all" className="block rounded-[20px] bg-white p-[22px] shadow-[0_10px_24px_rgba(20,33,61,.10)]"
+          style={{ borderTop: "7px solid #2563EB", outline: view === "all" ? "3px solid #14213D" : undefined }}>
+          <IconBox color="#2563EB"><circle cx="11" cy="11" r="7" /><path d="m21 21-4.3-4.3" /></IconBox>
+          <span className="mt-3 block text-[19px] font-black">Find Student</span>
+          <span className="muted block text-[12px]">Name, roll, phone, reg no</span>
+        </Link>
+        <Link href="/principal/students?view=all&f=absent" className="block rounded-[20px] p-[22px] shadow-[0_10px_24px_rgba(20,33,61,.08)]" style={{ background: "#FEF3C7" }}>
+          <IconBox color="#F59E0B"><path d="M12 3 2 20h20L12 3Z" /><path d="M12 10v4M12 17.5v.5" /></IconBox>
+          <span className="mt-3 block text-[19px] font-black">Attention List</span>
+          <span className="block text-[12px] font-bold" style={{ color: "#92400E" }}>
+            {ctx.atRisk} at risk · Absent often, below 50%, fee due
+          </span>
+        </Link>
+      </section>
+      <section className="grid gap-3.5" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))" }}>
+        {([
+          ["classes", "#7C3AED", "Class Lists", "Strength, print, Excel", <><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V2H6.5A2.5 2.5 0 0 0 4 4.5v15Z" /><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5" /></>],
+          ["sections", "#16A34A", "Section Lists", "Roll order, phone, fee", <><path d="M8 6h13M8 12h13M8 18h13" /><path d="M3.5 6h.01M3.5 12h.01M3.5 18h.01" /></>],
+          ["reports", "#DB2777", "Reports", "Left, struck off, passed out, export", <><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" /></>],
+        ] as const).map(([id, color, label, sub, icon]) => (
+          <Link key={id} href={`/principal/students?view=${id}`} className="block rounded-[18px] bg-white p-[18px] shadow-[0_8px_20px_rgba(20,33,61,.08)]"
+            style={{ borderTop: `7px solid ${color}`, outline: view === id ? "3px solid #14213D" : undefined }}>
+            <span className="flex items-center gap-3">
+              <IconBox color={color} small>{icon}</IconBox>
+              <span>
+                <span className="block text-[18px] font-black">{label}</span>
+                <span className="muted block text-[12px]">{sub}</span>
+              </span>
+            </span>
+          </Link>
+        ))}
+      </section>
 
       {sp.error && <div className="notice-bad">{sp.error}</div>}
       {sp.moved !== undefined && (
@@ -118,18 +162,6 @@ export default async function StudentsPage({ searchParams }: { searchParams: Pro
         </div>
       )}
 
-      <Stats>
-        <Stat label="Enrolled" value={ctx.enrolled.toLocaleString("en-IN")}
-          sub={ctx.boys + ctx.girls ? `${ctx.boys} boys · ${ctx.girls} girls` : "gender not recorded"} />
-        <Stat label="New this session" value={ctx.newThisSession} tone="#15803d"
-          sub={`${ctx.leftThisSession} left, struck off or passed out`} />
-        <Stat label="Fee due" value={rupees(ctx.owingTotalPaisa)} tone={ctx.owingTotalPaisa ? "#b45309" : undefined}
-          sub={`${ctx.feeDueStudents} students in ${ctx.owingFam.size} families`}
-          href="/principal/students?view=all&f=fees" />
-        <Stat label="At risk" value={ctx.atRisk} tone={ctx.atRisk ? "#b91c1c" : undefined}
-          sub="3+ absences in 3 weeks, or below 50%"
-          href="/principal/students?view=all&f=absent" />
-      </Stats>
 
       {view === "all" && (
         <>
@@ -471,6 +503,15 @@ export default async function StudentsPage({ searchParams }: { searchParams: Pro
         </>
       )}
     </>
+  );
+}
+
+function IconBox({ color, small, children }: { color: string; small?: boolean; children: ReactNode }) {
+  const size = small ? 52 : 64;
+  return (
+    <span className="flex flex-none items-center justify-center" style={{ width: size, height: size, borderRadius: 18, background: color }}>
+      <svg width={small ? 26 : 32} height={small ? 26 : 32} viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{children}</svg>
+    </span>
   );
 }
 

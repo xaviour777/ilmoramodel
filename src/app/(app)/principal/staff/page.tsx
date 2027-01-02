@@ -1,9 +1,10 @@
 import Link from "next/link";
+import type { ReactNode } from "react";
 import { requireRole } from "@/lib/me";
 import { StaffTabs } from "@/components/staff-tabs";
 import { createClient } from "@/lib/supabase/server";
 import { pct, rupees, shortDate, time, todayPK } from "@/lib/format";
-import { PageHead, Stats, Stat, Chips, Insight, Empty, Bar, Row } from "@/components/ilm";
+import { PageHead, Chips, Insight, Empty, Bar, Row } from "@/components/ilm";
 import { addStaff, assignSubstitute, decideLeave, saveStaffAttendance } from "../actions";
 import { giveLogin } from "./actions";
 import { LoginButton } from "@/components/login-button";
@@ -45,7 +46,7 @@ export default async function StaffPage({ searchParams }: { searchParams: Promis
     supabase.from("staff_attendance").select("profile_id, date, status").gte("date", from).lte("date", to),
     supabase.from("substitutions").select("id", { count: "exact", head: true }).gte("date", from).lte("date", to).not("substitute_id", "is", null),
     supabase.from("salary_payments").select("net_paisa, status").eq("month", monthStart),
-    supabase.from("staff_details").select("profile_id, staff_category"),
+    supabase.from("staff_details").select("profile_id, staff_category, basic_salary_paisa, allowance_paisa"),
     supabase.from("leave_requests").select("profile_id, from_on, to_on").eq("status", "approved").gte("to_on", today.slice(0, 4) + "-01-01"),
   ]);
   const onDay = new Map((marked ?? []).filter((m) => m.date === day).map((m) => [m.profile_id, m.status as string]));
@@ -82,6 +83,16 @@ export default async function StaffPage({ searchParams }: { searchParams: Promis
     return { s, free };
   });
 
+  // V4 headline numbers: today first, honest when nothing is marked yet
+  const todayMarks = (marked ?? []).filter((m) => m.date === today);
+  const presentToday = todayMarks.filter((m) => m.status === "present" || m.status === "late").length;
+  const lateToday = todayMarks.filter((m) => m.status === "late").length;
+  const absentToday = todayMarks.filter((m) => m.status === "absent").length;
+  const staffIds = new Set((staff ?? []).map((x) => x.id));
+  const monthlySalaries = (cats ?? []).filter((c) => staffIds.has(c.profile_id))
+    .reduce((t, c) => t + Number(c.basic_salary_paisa ?? 0) + Number(c.allowance_paisa ?? 0), 0);
+  const attentionCount = absentToday + (pending ?? []).length + coverIdeas.length;
+
   return (
     <>
       <PageHead kick="School · Staff" title="Staff, leave and salaries" sub="Track attendance and leave over any period, cover periods, and run monthly salaries.">
@@ -104,18 +115,57 @@ export default async function StaffPage({ searchParams }: { searchParams: Promis
         ) : <span className="kick">{rangeLabel}{period === "term" && term ? ` · ${term.name}` : ""}</span>}
       </div>
 
-      <Stats>
-        <Stat label="Attendance" value={ra.length ? pct(inCount / ra.length) : "—"} sub={ra.length ? `${inCount} of ${ra.length} staff-days` : "nothing marked in this period"} />
-        <Stat label="Leave days" value={n("leave")} sub={`${(pending ?? []).length} request${(pending ?? []).length === 1 ? "" : "s"} waiting`} />
-        <Stat label="Late arrivals" value={n("late")} sub={`${n("absent")} absent day${n("absent") === 1 ? "" : "s"}`} tone={n("late") ? "#c2410c" : undefined} />
-        <Stat label="Periods covered" value={covered ?? 0} sub="by substitutes" />
-        <Stat label="Payroll" value={pay?.length ? rupees(payNet) : "—"} sub={pay?.length ? `${new Date(monthStart + "T00:00:00Z").toLocaleDateString("en-GB", { month: "long", timeZone: "UTC" })} · ${payPaid} of ${pay.length} paid` : "sheet not made this month"} href="/principal/staff/salaries" />
-      </Stats>
+      {/* V4: principal sees the state first, then the action */}
+      <section className="grid gap-3.5" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))" }}>
+        <div className="col-span-full rounded-[22px] p-[22px] text-white min-[900px]:col-span-2" style={{ background: "#14213D" }}>
+          <div className="text-[42px] leading-none font-black tabular-nums">{(staff ?? []).length}</div>
+          <div className="mt-1 text-[17px] font-black">Total Staff</div>
+          <div className="mt-2 text-[13px] leading-6 font-bold" style={{ color: "#BFDBFE" }}>
+            {todayMarks.length ? `Present today ${presentToday} · Late ${lateToday} · Absent ${absentToday}` : "Attendance not marked yet today"}<br />
+            Monthly salaries {monthlySalaries ? rupees(monthlySalaries) : "—"} · Leave waiting {(pending ?? []).length}
+          </div>
+        </div>
+        <Link href="/principal/staff#staff-list" className="block rounded-[20px] bg-white p-[22px] shadow-[0_10px_24px_rgba(20,33,61,.10)]" style={{ borderTop: "7px solid #DB2777" }}>
+          <IconBox color="#DB2777"><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20c.8-3.2 3.4-5 6.5-5s5.7 1.8 6.5 5" /><path d="M16 5.5a3.5 3.5 0 0 1 0 6.4M18.5 15.4c1.6.7 2.7 2.2 3 4.6" /></IconBox>
+          <span className="mt-3 block text-[19px] font-black">All Staff</span>
+          <span className="muted block text-[12px]">Teaching / Non-teaching · {teachers.length} teaching</span>
+        </Link>
+        <Link href="/principal/staff#leave" className="block rounded-[20px] p-[22px] shadow-[0_10px_24px_rgba(20,33,61,.08)]" style={{ background: "#FEF3C7" }}>
+          <IconBox color="#F59E0B"><path d="M12 3 2 20h20L12 3Z" /><path d="M12 10v4M12 17.5v.5" /></IconBox>
+          <span className="mt-3 block text-[19px] font-black">Attention</span>
+          <span className="block text-[12px] font-bold" style={{ color: "#92400E" }}>
+            {attentionCount ? `${absentToday} absent today · ${(pending ?? []).length} leave waiting · ${coverIdeas.length} periods need cover` : "Nothing waiting today"}
+          </span>
+        </Link>
+      </section>
+      <section className="grid gap-3.5" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))" }}>
+        <Link href="/principal/staff#attendance" className="block rounded-[18px] bg-white p-[18px] shadow-[0_8px_20px_rgba(20,33,61,.08)]" style={{ borderTop: "7px solid #16A34A" }}>
+          <span className="flex items-center gap-3">
+            <IconBox color="#16A34A" small><path d="M20 6 9 17l-5-5" /></IconBox>
+            <span><span className="block text-[18px] font-black">Attendance</span>
+            <span className="muted block text-[12px]">Present, late, absent · {ra.length ? `${pct(inCount / ra.length)} this period` : "nothing marked"}</span></span>
+          </span>
+        </Link>
+        <Link href="/principal/staff/salaries" className="block rounded-[18px] bg-white p-[18px] shadow-[0_8px_20px_rgba(20,33,61,.08)]" style={{ borderTop: "7px solid #F59E0B" }}>
+          <span className="flex items-center gap-3">
+            <IconBox color="#F59E0B" small><rect x="2" y="6" width="20" height="12" rx="2" /><circle cx="12" cy="12" r="2.6" /></IconBox>
+            <span><span className="block text-[18px] font-black">Salaries</span>
+            <span className="muted block text-[12px]">Payroll, payslip, advance{pay?.length ? ` · ${payPaid} of ${pay.length} paid` : ""}</span></span>
+          </span>
+        </Link>
+        <Link href="/principal/staff#leave" className="block rounded-[18px] bg-white p-[18px] shadow-[0_8px_20px_rgba(20,33,61,.08)]" style={{ borderTop: "7px solid #2563EB" }}>
+          <span className="flex items-center gap-3">
+            <IconBox color="#2563EB" small><rect x="2" y="5" width="20" height="14" rx="2" /><path d="m3 7 9 6 9-6" /></IconBox>
+            <span><span className="block text-[18px] font-black">Leave</span>
+            <span className="muted block text-[12px]">Approve / Reject · {(pending ?? []).length} waiting</span></span>
+          </span>
+        </Link>
+      </section>
 
       {tab === "staff" ? (
         <>
           <section className="flex flex-wrap items-start gap-5">
-            <div className="card min-w-0 flex-[3_1_420px]">
+            <div id="leave" className="card min-w-0 flex-[3_1_420px] scroll-mt-6">
               <div className="flex items-center justify-between gap-2"><h2 className="h2">Leave requests</h2>{(pending ?? []).length > 0 && <span className="tagx y">{(pending ?? []).length} waiting</span>}</div>
               {(pending ?? []).length === 0 && <div className="mt-2"><Empty>Nothing waiting.</Empty></div>}
               {(pending ?? []).map((l) => (
@@ -165,7 +215,7 @@ export default async function StaffPage({ searchParams }: { searchParams: Promis
             </div>
           </section>
 
-          <section className="card">
+          <section id="attendance" className="card scroll-mt-6">
             <div className="flex flex-wrap items-end justify-between gap-2.5">
               <div>
                 <h2 className="h2">Mark attendance · {shortDate(day)}</h2>
@@ -208,7 +258,7 @@ export default async function StaffPage({ searchParams }: { searchParams: Promis
           </section>
 
           <section className="flex flex-wrap items-start gap-5">
-            <div className="card min-w-0 flex-[3_1_420px]">
+            <div id="staff-list" className="card min-w-0 flex-[3_1_420px] scroll-mt-6">
               <h2 className="h2">Staff</h2>
               <p className="muted text-[13px]">Open a name for the full record: CNIC, education, previous schools, bank, salary and advances.</p>
               {(staff ?? []).map((s) => (
@@ -322,5 +372,14 @@ async function Reports({ staff, rows, from, to, rangeLabel }: { staff: { id: str
         </table></div>
       </section>
     </>
+  );
+}
+
+function IconBox({ color, small, children }: { color: string; small?: boolean; children: ReactNode }) {
+  const size = small ? 52 : 64;
+  return (
+    <span className="flex flex-none items-center justify-center" style={{ width: size, height: size, borderRadius: 18, background: color }}>
+      <svg width={small ? 26 : 32} height={small ? 26 : 32} viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{children}</svg>
+    </span>
   );
 }
